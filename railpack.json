@@ -2,5 +2,13 @@
     "$schema": "https://schema.railpack.com",
     "packages": {
         "node": "22"
+    },
+    "steps": {
+        "extensions": {
+            "commands": [
+                "install-php-extensions redis-6.3.0",
+                "..."
+            ]
+        }
     }
 }
