@@ -8,7 +8,8 @@
             "commands": [
                 "install-php-extensions redis-6.3.0",
                 "..."
-            ]
+            ],
+            "deployOutputs": []
         }
     }
 }
