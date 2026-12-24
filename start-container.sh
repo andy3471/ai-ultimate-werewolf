@@ -12,4 +12,14 @@ if [ -n "${NIGHTWATCH_TOKEN:-}" ]; then
     php artisan nightwatch:agent &
 fi
 
+# Websockets: Reverb runs in this container on port 8080 when
+# BROADCAST_CONNECTION=reverb. Browsers keep using the pusher protocol and
+# VITE_PUSHER_*. Nothing else supervises it, so restart it if it exits.
+if [ "${BROADCAST_CONNECTION:-null}" = "reverb" ]; then
+    while true; do
+        php artisan reverb:start --host="${REVERB_SERVER_HOST:-0.0.0.0}" --port="${REVERB_SERVER_PORT:-8080}" --no-interaction || true
+        sleep 1
+    done &
+fi
+
 exec docker-php-entrypoint --config /Caddyfile --adapter caddyfile
