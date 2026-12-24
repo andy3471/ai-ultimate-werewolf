@@ -15,6 +15,7 @@
     "require": {
         "php": "^8.5",
         "ext-intl": "*",
+        "ext-pcntl": "*",
         "ext-pdo_mysql": "*",
         "ext-pdo_pgsql": "*",
         "ext-redis": "*",
