@@ -55,5 +55,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
       - name: Tests
         run: ./vendor/bin/pest
