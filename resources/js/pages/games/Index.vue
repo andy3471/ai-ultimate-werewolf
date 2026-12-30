@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import GameQuota from '@/components/game/GameQuota.vue';
 import GameLayout from '@/layouts/GameLayout.vue';
 import { winnerDisplay } from '@/lib/game';
 import { routes } from '@/routes';
 import type { GameData, GameTeam } from '@/types';
 
+type Quota = {
+    limit: number;
+    used: number;
+    remaining: number;
+    resets_at: string;
+};
+
 const props = defineProps<{
     games: GameData[];
+    quota: Quota;
 }>();
 
 const liveCount = computed(
@@ -125,12 +134,14 @@ function avatarTone(name: string): string {
                         >
                     </p>
                 </div>
-                <Link
-                    :href="routes.games.create"
-                    class="btn-brand-solid shrink-0 self-start sm:self-auto"
+                <div
+                    class="flex shrink-0 flex-col items-start gap-2 sm:items-end"
                 >
-                    New game
-                </Link>
+                    <GameQuota :quota="quota" />
+                    <Link :href="routes.games.create" class="btn-brand-solid">
+                        New game
+                    </Link>
+                </div>
             </div>
 
             <div

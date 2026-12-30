@@ -49,19 +49,24 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	user := models.CurrentUser(r)
+	quota, err := actions.GameQuotaFor(r, user.ID, services.From(r).MonthlyGameLimit)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	games := make([]models.GameData, 0, len(gameModels))
 	for _, gameModel := range gameModels {
 		sort.SliceStable(gameModel.Players, func(i, j int) bool { return gameModel.Players[i].Order < gameModel.Players[j].Order })
 		games = append(games, gameModel.ToData())
 	}
 
-	return inertia.Render("games/Index", inertia.Props{"games": games})
+	return inertia.Render("games/Index", inertia.Props{"games": games, "quota": quota})
 }
 
 func Create(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	limit := services.From(r).MonthlyGameLimit
-	created, err := actions.GamesCreatedThisMonth(r, user.ID)
+	quota, err := actions.GameQuotaFor(r, user.ID, services.From(r).MonthlyGameLimit)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -69,8 +74,7 @@ func Create(r *web.Request) *web.Response {
 	return inertia.Render("games/Create", inertia.Props{
 		"availableProviders":     availableProviders(r),
 		"availablePersonalities": availablePersonalities(),
-		"monthlyGameLimit":       limit,
-		"gamesCreatedThisMonth":  created,
+		"quota":                  quota,
 	})
 }
 
@@ -81,15 +85,12 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
-	limit := services.From(r).MonthlyGameLimit
-	if limit > 0 {
-		created, err := actions.GamesCreatedThisMonth(r, user.ID)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if created >= limit {
-			return web.Invalid("limit", fmt.Sprintf("You have reached this month's limit of %d games. Your quota resets on the first of next month.", limit))
-		}
+	quota, err := actions.GameQuotaFor(r, user.ID, services.From(r).MonthlyGameLimit)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if quota.Limit > 0 && quota.Remaining <= 0 {
+		return web.Invalid("limit", fmt.Sprintf("You have reached this month's limit of %d games. Your quota resets on %s.", quota.Limit, quota.ResetsAt.Format("2 Jan")))
 	}
 
 	slots := make([]game.PlayerSlot, 0, len(form.Players))

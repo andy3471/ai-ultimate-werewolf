@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import GameQuota from '@/components/game/GameQuota.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import GameLayout from '@/layouts/GameLayout.vue';
 import { routes } from '@/routes';
@@ -23,11 +24,17 @@ interface PlayerSlot {
     personality: string;
 }
 
+type Quota = {
+    limit: number;
+    used: number;
+    remaining: number;
+    resets_at: string;
+};
+
 const props = defineProps<{
     availableProviders: ProviderOption[];
     availablePersonalities: string[];
-    monthlyGameLimit: number;
-    gamesCreatedThisMonth: number;
+    quota: Quota;
 }>();
 
 const page = usePage();
@@ -35,14 +42,8 @@ const serverError = computed(() => {
     const errors = page.props.errors as Record<string, string> | undefined;
     return errors?.limit ?? errors?.players ?? null;
 });
-const remainingGames = computed(() => {
-    if (props.monthlyGameLimit <= 0) {
-        return null;
-    }
-    return Math.max(0, props.monthlyGameLimit - props.gamesCreatedThisMonth);
-});
 const hasQuota = computed(
-    () => remainingGames.value === null || remainingGames.value > 0,
+    () => props.quota.limit <= 0 || props.quota.remaining > 0,
 );
 
 const playerNames = [
@@ -266,13 +267,9 @@ const roleBreakdown = computed(() => {
                             Set the table for {{ players.length }} players
                             (5–12). Roles are shuffled at kickoff.
                         </p>
-                        <p
-                            v-if="remainingGames !== null"
-                            class="mt-2 text-xs text-slate-500"
-                        >
-                            {{ remainingGames }} of {{ monthlyGameLimit }}
-                            games remaining this month.
-                        </p>
+                        <div class="mt-3">
+                            <GameQuota :quota="quota" />
+                        </div>
                     </div>
                 </div>
             </div>
@@ -282,8 +279,15 @@ const roleBreakdown = computed(() => {
                 class="mb-6 border border-accent-yellow/30 bg-accent-yellow/5 px-5 py-4 text-sm text-accent-yellow"
                 role="alert"
             >
-                You have used all {{ monthlyGameLimit }} games for this month.
-                Your quota resets on the first of next month.
+                You have used all {{ quota.limit }} games for this month. Your
+                quota resets on
+                {{
+                    new Date(quota.resets_at).toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        timeZone: 'UTC',
+                    })
+                }}.
             </div>
 
             <div

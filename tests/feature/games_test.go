@@ -48,7 +48,11 @@ func TestGameIndexCreateAndStore(t *testing.T) {
 	}))
 	user := client.Create(factories.User)
 
-	client.ActingAs(&user).Get("/games").AssertOK().AssertInertia("games/Index")
+	client.ActingAs(&user).Get("/games").
+		AssertOK().
+		AssertInertia("games/Index").
+		AssertProp("quota.limit", 5).
+		AssertProp("quota.remaining", 5)
 	client.ActingAs(&user).Get("/games/create").AssertOK().AssertInertia("games/Create").
 		AssertPropCount("availableProviders", 1).
 		AssertProp("availableProviders.0.id", "openai")
@@ -166,8 +170,9 @@ func TestGameStoreEnforcesMonthlyLimit(t *testing.T) {
 	client.ActingAs(&user).Get("/games/create").
 		AssertOK().
 		AssertInertia("games/Create").
-		AssertProp("monthlyGameLimit", 2).
-		AssertProp("gamesCreatedThisMonth", 2)
+		AssertProp("quota.limit", 2).
+		AssertProp("quota.used", 2).
+		AssertProp("quota.remaining", 0)
 
 	count, err := model.Query[models.Game]().WhereEq("user_id", user.ID).Count(client.Context())
 	if err != nil {
