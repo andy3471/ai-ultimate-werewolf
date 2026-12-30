@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import { index, store } from '@/actions/App/Http/Controllers/GameController';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import GameLayout from '@/layouts/GameLayout.vue';
+import { routes } from '@/routes';
 
 interface ModelOption {
     id: string;
@@ -29,8 +29,18 @@ const props = defineProps<{
 }>();
 
 const playerNames = [
-    'Mara', 'Felix', 'June', 'Oren', 'Silas', 'Nora',
-    'Hazel', 'Ivo', 'Tessa', 'Bram', 'Lena', 'Casper',
+    'Mara',
+    'Felix',
+    'June',
+    'Oren',
+    'Silas',
+    'Nora',
+    'Hazel',
+    'Ivo',
+    'Tessa',
+    'Bram',
+    'Lena',
+    'Casper',
 ];
 
 function nextName(existingNames: string[]): string {
@@ -39,7 +49,8 @@ function nextName(existingNames: string[]): string {
         return available;
     }
 
-    const base = playerNames[existingNames.length % playerNames.length] ?? 'Player';
+    const base =
+        playerNames[existingNames.length % playerNames.length] ?? 'Player';
     let i = 2;
     while (existingNames.includes(`${base} ${i}`)) {
         i++;
@@ -80,11 +91,15 @@ function buildDefaultPlayers(): PlayerSlot[] {
 }
 
 const players = ref<PlayerSlot[]>(buildDefaultPlayers());
-const hasProviders = computed(() => props.availableProviders.some((provider) => provider.models.length > 0));
+const hasProviders = computed(() =>
+    props.availableProviders.some((provider) => provider.models.length > 0),
+);
 const submitting = ref(false);
 
 function getModelsForProvider(providerId: string): ModelOption[] {
-    return props.availableProviders.find((p) => p.id === providerId)?.models ?? [];
+    return (
+        props.availableProviders.find((p) => p.id === providerId)?.models ?? []
+    );
 }
 
 function addPlayer() {
@@ -92,7 +107,8 @@ function addPlayer() {
         return;
     }
 
-    const providerIndex = players.value.length % props.availableProviders.length;
+    const providerIndex =
+        players.value.length % props.availableProviders.length;
     const provider = props.availableProviders[providerIndex];
     const model = provider?.models[0];
     if (!provider || !model) {
@@ -103,7 +119,10 @@ function addPlayer() {
         name: nextName(players.value.map((p) => p.name)),
         provider: provider.id,
         model: model.id,
-        personality: props.availablePersonalities[players.value.length % props.availablePersonalities.length],
+        personality:
+            props.availablePersonalities[
+                players.value.length % props.availablePersonalities.length
+            ],
     });
 }
 
@@ -123,15 +142,22 @@ function onProviderChange(index: number) {
 
 function submit() {
     submitting.value = true;
-    router.post(store.url(), { players: players.value }, {
-        onFinish: () => {
-            submitting.value = false;
+    router.post(
+        routes.games.store,
+        { players: players.value },
+        {
+            onFinish: () => {
+                submitting.value = false;
+            },
         },
-    });
+    );
 }
 
 const canSubmit = computed(
-    () => hasProviders.value && players.value.length >= 5 && players.value.length <= 12,
+    () =>
+        hasProviders.value &&
+        players.value.length >= 5 &&
+        players.value.length <= 12,
 );
 
 const roleBreakdown = computed(() => {
@@ -140,16 +166,65 @@ const roleBreakdown = computed(() => {
     const specialCount = wolves + 3 + (n >= 7 ? 1 : 0);
     const villagers = Math.max(0, n - specialCount);
 
-    const roles: { name: string; icon: string; count: number; team: string; teamColor: string; bg: string }[] = [
-        { name: 'Werewolf', icon: 'W', count: wolves, team: 'Werewolf', teamColor: 'text-red-400', bg: 'bg-red-950/40 ring-1 ring-red-900/40' },
-        { name: 'Seer', icon: 'S', count: 1, team: 'Village', teamColor: 'text-sky-400', bg: 'bg-sky-950/30 ring-1 ring-sky-900/30' },
-        { name: 'Bodyguard', icon: 'B', count: 1, team: 'Village', teamColor: 'text-emerald-400', bg: 'bg-emerald-950/30 ring-1 ring-emerald-900/30' },
-        { name: 'Hunter', icon: 'H', count: 1, team: 'Village', teamColor: 'text-amber-400', bg: 'bg-amber-950/30 ring-1 ring-amber-900/30' },
+    const roles: {
+        name: string;
+        icon: string;
+        count: number;
+        team: string;
+        teamColor: string;
+        bg: string;
+    }[] = [
+        {
+            name: 'Werewolf',
+            icon: 'W',
+            count: wolves,
+            team: 'Werewolf',
+            teamColor: 'text-red-400',
+            bg: 'bg-red-950/40 ring-1 ring-red-900/40',
+        },
+        {
+            name: 'Seer',
+            icon: 'S',
+            count: 1,
+            team: 'Village',
+            teamColor: 'text-sky-400',
+            bg: 'bg-sky-950/30 ring-1 ring-sky-900/30',
+        },
+        {
+            name: 'Bodyguard',
+            icon: 'B',
+            count: 1,
+            team: 'Village',
+            teamColor: 'text-emerald-400',
+            bg: 'bg-emerald-950/30 ring-1 ring-emerald-900/30',
+        },
+        {
+            name: 'Hunter',
+            icon: 'H',
+            count: 1,
+            team: 'Village',
+            teamColor: 'text-amber-400',
+            bg: 'bg-amber-950/30 ring-1 ring-amber-900/30',
+        },
     ];
     if (n >= 7) {
-        roles.push({ name: 'Tanner', icon: 'T', count: 1, team: 'Neutral', teamColor: 'text-accent-yellow', bg: 'bg-yellow-950/30 ring-1 ring-yellow-900/30' });
+        roles.push({
+            name: 'Tanner',
+            icon: 'T',
+            count: 1,
+            team: 'Neutral',
+            teamColor: 'text-accent-yellow',
+            bg: 'bg-yellow-950/30 ring-1 ring-yellow-900/30',
+        });
     }
-    roles.push({ name: 'Villager', icon: 'V', count: villagers, team: 'Village', teamColor: 'text-accent-blue', bg: 'bg-blue-950/30 ring-1 ring-blue-900/30' });
+    roles.push({
+        name: 'Villager',
+        icon: 'V',
+        count: villagers,
+        team: 'Village',
+        teamColor: 'text-accent-blue',
+        bg: 'bg-blue-950/30 ring-1 ring-blue-900/30',
+    });
 
     return roles;
 });
@@ -161,14 +236,17 @@ const roleBreakdown = computed(() => {
 
         <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
             <div class="mb-8">
-                <Link :href="index.url()" class="link-quiet text-sm">
+                <Link :href="routes.games.index" class="text-sm link-quiet">
                     ← Back to games
                 </Link>
-                <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
+                <div
+                    class="mt-3 flex flex-wrap items-end justify-between gap-3"
+                >
                     <div>
                         <h1 class="page-title">Create game</h1>
                         <p class="mt-2 text-sm text-slate-400">
-                            Set the table for {{ players.length }} players (5–12). Roles are shuffled at kickoff.
+                            Set the table for {{ players.length }} players
+                            (5–12). Roles are shuffled at kickoff.
                         </p>
                     </div>
                 </div>
@@ -179,9 +257,15 @@ const roleBreakdown = computed(() => {
                 class="border border-accent-yellow/30 bg-accent-yellow/5 px-5 py-5 text-accent-yellow"
                 role="alert"
             >
-                <h2 class="font-semibold text-accent-yellow">No providers configured</h2>
+                <h2 class="font-semibold text-accent-yellow">
+                    No providers configured
+                </h2>
                 <p class="mt-2 text-sm text-accent-yellow/80">
-                    Add at least one provider key from <code class="rounded bg-black/30 px-1.5 py-0.5">.env.example</code> to the environment, then redeploy.
+                    Add at least one provider key from
+                    <code class="rounded bg-black/30 px-1.5 py-0.5"
+                        >.env.example</code
+                    >
+                    to the environment, then redeploy.
                 </p>
             </div>
 
@@ -202,7 +286,10 @@ const roleBreakdown = computed(() => {
                         <div class="min-w-0 flex-1 space-y-3">
                             <div class="flex flex-wrap items-end gap-3">
                                 <div class="min-w-[12rem] flex-1">
-                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`name-${index}`">
+                                    <label
+                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
+                                        :for="`name-${index}`"
+                                    >
                                         Name
                                     </label>
                                     <input
@@ -212,10 +299,13 @@ const roleBreakdown = computed(() => {
                                         placeholder="Player name"
                                         maxlength="30"
                                         class="field-brand"
-                                    >
+                                    />
                                 </div>
                                 <div class="min-w-[11rem] flex-1">
-                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`personality-${index}`">
+                                    <label
+                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
+                                        :for="`personality-${index}`"
+                                    >
                                         Personality
                                     </label>
                                     <select
@@ -228,7 +318,12 @@ const roleBreakdown = computed(() => {
                                             :key="personality"
                                             :value="personality"
                                         >
-                                            {{ personality.length > 48 ? personality.slice(0, 48) + '…' : personality }}
+                                            {{
+                                                personality.length > 48
+                                                    ? personality.slice(0, 48) +
+                                                      '…'
+                                                    : personality
+                                            }}
                                         </option>
                                     </select>
                                 </div>
@@ -236,7 +331,10 @@ const roleBreakdown = computed(() => {
 
                             <div class="grid gap-3 sm:grid-cols-2">
                                 <div>
-                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`provider-${index}`">
+                                    <label
+                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
+                                        :for="`provider-${index}`"
+                                    >
                                         Provider
                                     </label>
                                     <select
@@ -256,7 +354,10 @@ const roleBreakdown = computed(() => {
                                 </div>
 
                                 <div>
-                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`model-${index}`">
+                                    <label
+                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
+                                        :for="`model-${index}`"
+                                    >
                                         Model
                                     </label>
                                     <select
@@ -265,7 +366,9 @@ const roleBreakdown = computed(() => {
                                         class="field-brand"
                                     >
                                         <option
-                                            v-for="model in getModelsForProvider(player.provider)"
+                                            v-for="model in getModelsForProvider(
+                                                player.provider,
+                                            )"
                                             :key="model.id"
                                             :value="model.id"
                                         >
@@ -283,7 +386,13 @@ const roleBreakdown = computed(() => {
                             :aria-label="`Remove player ${index + 1}`"
                             @click="removePlayer(index)"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="h-4 w-4"
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                                aria-hidden="true"
+                            >
                                 <path
                                     fill-rule="evenodd"
                                     d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
@@ -308,14 +417,26 @@ const roleBreakdown = computed(() => {
 
             <div v-if="hasProviders" class="mt-8 border-t border-white/10 pt-6">
                 <div class="mb-5 flex flex-wrap items-center gap-2">
-                    <span class="mr-1 text-xs font-medium tracking-wide text-slate-500 uppercase">{{ players.length }} players · role mix</span>
+                    <span
+                        class="mr-1 text-xs font-medium tracking-wide text-slate-500 uppercase"
+                        >{{ players.length }} players · role mix</span
+                    >
                     <RoleTooltip
                         v-for="role in roleBreakdown"
                         :key="role.name"
                         :role="role.name"
                     >
-                        <span :class="['inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-medium text-gray-100', role.bg]">
-                            <span class="text-[10px] font-semibold text-slate-400" aria-hidden="true">{{ role.icon }}</span>
+                        <span
+                            :class="[
+                                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-medium text-gray-100',
+                                role.bg,
+                            ]"
+                        >
+                            <span
+                                class="text-[10px] font-semibold text-slate-400"
+                                aria-hidden="true"
+                                >{{ role.icon }}</span
+                            >
                             <span>{{ role.count }}× {{ role.name }}</span>
                         </span>
                     </RoleTooltip>

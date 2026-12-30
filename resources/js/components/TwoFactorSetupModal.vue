@@ -21,7 +21,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useAppearance } from '@/composables/useAppearance';
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
-import { confirm } from '@/routes/two-factor';
+import { routes } from '@/routes';
 import type { TwoFactorConfigContent } from '@/types';
 
 type Props = {
@@ -237,7 +237,8 @@ watch(
 
                 <template v-else>
                     <Form
-                        v-bind="confirm.form()"
+                        :action="routes.twoFactor.confirm"
+                        method="post"
                         reset-on-error
                         @finish="code = ''"
                         @success="isOpen = false"

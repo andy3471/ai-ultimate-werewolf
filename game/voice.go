@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
+	"app/agents"
 	"app/models"
 )
 
@@ -245,7 +246,7 @@ func (s *VoiceService) generateNarrationText(ctx context.Context, game *models.G
 		return "", err
 	}
 
-	text, err := agentsNarration(ctx, contextText)
+	text, err := agents.Narration(ctx, contextText)
 	if err != nil {
 		return "", err
 	}

@@ -1,7 +1,6 @@
 import type { Channel } from 'laravel-echo';
 import { onMounted, onUnmounted, ref } from 'vue';
-
-export type GameEventData = App.Data.GameEventData;
+import type { GameEventData } from '@/types';
 
 export interface PhaseChangedEvent {
     gameId: string;
@@ -35,7 +34,10 @@ export interface UseGameChannelOptions {
     onPhaseChanged?: (data: PhaseChangedEvent) => void;
 }
 
-export function useGameChannel(gameId: string, options: UseGameChannelOptions = {}) {
+export function useGameChannel(
+    gameId: string,
+    options: UseGameChannelOptions = {},
+) {
     const currentPhase = ref<string>('');
     const currentRound = ref<number>(0);
     const phaseDescription = ref<string>('');
@@ -70,12 +72,15 @@ export function useGameChannel(gameId: string, options: UseGameChannelOptions = 
             options.onEvent?.(data.event);
         });
 
-        gameChannel.listen('.player.eliminated', (data: PlayerEliminatedEvent) => {
-            events.value.push(data.event);
-            eliminatedPlayerIds.value.add(data.playerId);
-            revealedRoles.value.set(data.playerId, data.role);
-            options.onEvent?.(data.event);
-        });
+        gameChannel.listen(
+            '.player.eliminated',
+            (data: PlayerEliminatedEvent) => {
+                events.value.push(data.event);
+                eliminatedPlayerIds.value.add(data.playerId);
+                revealedRoles.value.set(data.playerId, data.role);
+                options.onEvent?.(data.event);
+            },
+        );
 
         gameChannel.listen('.game.ended', (data: GameEndedEvent) => {
             winner.value = data.winner;

@@ -65,7 +65,7 @@ npm run dev:vite
 | Layer | Location |
 |-------|----------|
 | Route wiring | `routes/web.go`, `routes/channels.go` |
-| HTTP handlers | `handlers/games`, `handlers/gamestarts`, `handlers/sessions`, `handlers/settings`, `handlers/twofactor`, ... |
+| HTTP handlers | `handlers/games`, `handlers/gamestarts`, `handlers/gamestates`, `handlers/profiles`, `handlers/userpasswords`, `handlers/appearances`, ... |
 | Models / policies / enums | `models/` |
 | Game engine & rules | `game/` (roles, phase steps, context, AI orchestration, voice/narration) |
 | AI agent definitions | `agents/` |

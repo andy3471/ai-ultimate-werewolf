@@ -9,16 +9,19 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/appearances"
 	"app/handlers/games"
 	"app/handlers/gamestarts"
+	"app/handlers/gamestates"
 	"app/handlers/home"
 	"app/handlers/passwordconfirmations"
 	"app/handlers/passwords"
+	"app/handlers/profiles"
 	"app/handlers/registrations"
 	"app/handlers/rules"
 	"app/handlers/sessions"
-	"app/handlers/settings"
 	"app/handlers/twofactor"
+	"app/handlers/userpasswords"
 	"app/handlers/verifications"
 )
 
@@ -46,10 +49,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games", games.Store).Name("games.store")
 		route.Get("/games/{game}", games.Show).Name("games.show")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
-		route.Get("/api/games/{game}/state", games.State).Name("games.state")
+		route.Get("/api/games/{game}/state", gamestates.Show).Name("games.state")
 
-		route.Get("/settings/profile", settings.ProfileEdit).Name("profile.edit")
-		route.Patch("/settings/profile", settings.ProfileUpdate).Name("profile.update")
+		route.Get("/settings/profile", profiles.Edit).Name("profile.edit")
+		route.Patch("/settings/profile", profiles.Update).Name("profile.update")
 
 		route.Get("/email/verify", verifications.Notice).Name("verification.notice")
 		route.Get("/email/verify/{id}/{hash}", verifications.Verify).Name("verification.verify")
@@ -72,10 +75,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 
 	route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {
-		route.Delete("/settings/profile", settings.ProfileDestroy).Name("profile.destroy")
-		route.Get("/settings/password", settings.PasswordEdit).Name("user-password.edit")
-		route.Put("/settings/password", settings.PasswordUpdate).Name("user-password.update").Middleware(middleware.ThrottlePerMinute(6))
-		route.Get("/settings/appearance", settings.AppearanceEdit).Name("appearance.edit")
+		route.Delete("/settings/profile", profiles.Destroy).Name("profile.destroy")
+		route.Get("/settings/password", userpasswords.Edit).Name("user-password.edit")
+		route.Put("/settings/password", userpasswords.Update).Name("user-password.update").Middleware(middleware.ThrottlePerMinute(6))
+		route.Get("/settings/appearance", appearances.Edit).Name("appearance.edit")
 	})
 
 	route.Redirect("/settings", "/settings/profile")

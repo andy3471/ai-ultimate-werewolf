@@ -8,9 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import AuthBase from '@/layouts/AuthLayout.vue';
-import { register } from '@/routes';
-import { store } from '@/routes/login';
-import { request } from '@/routes/password';
+import { routes } from '@/routes';
 
 defineProps<{
     status?: string;
@@ -34,7 +32,8 @@ defineProps<{
         </div>
 
         <Form
-            v-bind="store.form()"
+            :action="routes.login"
+            method="post"
             :reset-on-success="['password']"
             v-slot="{ errors, processing }"
             class="flex flex-col gap-6"
@@ -60,7 +59,7 @@ defineProps<{
                         <Label for="password">Password</Label>
                         <TextLink
                             v-if="canResetPassword"
-                            :href="request()"
+                            :href="routes.forgotPassword"
                             class="text-sm"
                             :tabindex="5"
                         >
@@ -103,7 +102,9 @@ defineProps<{
                 v-if="canRegister"
             >
                 Don't have an account?
-                <TextLink :href="register()" :tabindex="5">Sign up</TextLink>
+                <TextLink :href="routes.register" :tabindex="5"
+                    >Sign up</TextLink
+                >
             </div>
         </Form>
     </AuthBase>

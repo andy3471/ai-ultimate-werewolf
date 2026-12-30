@@ -6,7 +6,7 @@ This is a full-stack Laravel for Go application with an Inertia + Vue 3 + TypeSc
 
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
 - `routes/` — Route definitions only (`web.go`, `api.go`, `channels.go`).
-- `handlers/` — Request handler packages organized by resource (`games`, `gamestarts`, `sessions`, `settings`, `twofactor`, ...).
+- `handlers/` — Request handler packages organized by resource (`games`, `gamestarts`, `gamestates`, `profiles`, `userpasswords`, `appearances`, `sessions`, `twofactor`, ...).
 - `models/` — Database models, enums, policies, and `CurrentUser`.
 - `game/` — Domain package: roles, phase engine, night/day resolution, AI context, voice/narration.
 - `agents/` — Laravel AI SDK agent definitions and structured output types.
@@ -16,7 +16,7 @@ This is a full-stack Laravel for Go application with an Inertia + Vue 3 + TypeSc
 - `events/` & `listeners/` — Application and broadcast events.
 - `database/` — Migrations, seeders, and factories.
 - `resources/js/pages/` — Inertia Vue page components.
-- `resources/js/routes`, `resources/js/actions` — Committed route helpers used by the frontend.
+- `resources/js/routes.ts` — Typed client-side route paths used by the frontend.
 - `tests/feature/` — Feature and direct component tests using `tests.New(t)`.
 
 ## Commands

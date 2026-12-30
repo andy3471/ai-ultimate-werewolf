@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { modelLabel, providerColor } from '@/features/games/modelMeta';
-import { roleMeta } from '@/features/games/roleMeta';
+import { modelLabel, providerColor } from '@/lib/game';
+import { roleMeta } from '@/lib/game';
 import RoleTooltip from './RoleTooltip.vue';
 
 const props = defineProps<{
@@ -78,23 +78,45 @@ const isAlive = computed(() => props.player.is_alive && !props.isEliminated);
             </div>
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
-                    <span class="truncate text-sm font-semibold text-gray-100">{{ player.name }}</span>
-                    <span v-if="!isAlive" class="shrink-0 text-[10px] font-medium tracking-wide text-red-400/80 uppercase">
+                    <span
+                        class="truncate text-sm font-semibold text-gray-100"
+                        >{{ player.name }}</span
+                    >
+                    <span
+                        v-if="!isAlive"
+                        class="shrink-0 text-[10px] font-medium tracking-wide text-red-400/80 uppercase"
+                    >
                         Out
                     </span>
                 </div>
                 <div class="mt-0.5 flex items-center justify-between gap-2">
                     <RoleTooltip v-if="roleDisplay" :role="roleDisplay.label">
                         <div class="flex items-center gap-1.5">
-                            <span class="text-[10px] font-semibold text-slate-500" aria-hidden="true">{{ roleDisplay.mark }}</span>
-                            <span :class="['text-xs font-medium', roleDisplay.color]">{{ roleDisplay.label }}</span>
+                            <span
+                                class="text-[10px] font-semibold text-slate-500"
+                                aria-hidden="true"
+                                >{{ roleDisplay.mark }}</span
+                            >
+                            <span
+                                :class="[
+                                    'text-xs font-medium',
+                                    roleDisplay.color,
+                                ]"
+                                >{{ roleDisplay.label }}</span
+                            >
                         </div>
                     </RoleTooltip>
                     <div v-else class="text-xs text-slate-500">Role hidden</div>
                     <span
-                        :class="['truncate text-[10px] font-medium', isAlive ? providerColor(player.provider) : 'text-slate-600']"
+                        :class="[
+                            'truncate text-[10px] font-medium',
+                            isAlive
+                                ? providerColor(player.provider)
+                                : 'text-slate-600',
+                        ]"
                         :title="modelLabel(player.provider, player.model)"
-                    >{{ modelLabel(player.provider, player.model) }}</span>
+                        >{{ modelLabel(player.provider, player.model) }}</span
+                    >
                 </div>
             </div>
         </div>

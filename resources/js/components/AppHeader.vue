@@ -2,7 +2,6 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { BookOpen, Folder, LayoutGrid, Menu, Search } from 'lucide-vue-next';
 import { computed } from 'vue';
-import { index as gamesIndex } from '@/actions/App/Http/Controllers/GameController';
 import AppLogo from '@/components/AppLogo.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
@@ -36,6 +35,7 @@ import UserMenuContent from '@/components/UserMenuContent.vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { getInitials } from '@/composables/useInitials';
 import { toUrl } from '@/lib/utils';
+import { routes } from '@/routes';
 import type { BreadcrumbItem, NavItem } from '@/types';
 
 type Props = {
@@ -56,7 +56,7 @@ const activeItemStyles =
 const mainNavItems: NavItem[] = [
     {
         title: 'Games',
-        href: gamesIndex(),
+        href: routes.games.index,
         icon: LayoutGrid,
     },
 ];
@@ -146,7 +146,10 @@ const rightNavItems: NavItem[] = [
                     </Sheet>
                 </div>
 
-                <Link :href="gamesIndex()" class="flex items-center gap-x-2">
+                <Link
+                    :href="routes.games.index"
+                    class="flex items-center gap-x-2"
+                >
                     <AppLogo />
                 </Link>
 
