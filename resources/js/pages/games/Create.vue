@@ -28,52 +28,55 @@ const props = defineProps<{
     availablePersonalities: string[];
 }>();
 
-function uniqueName(baseName: string, existingNames: string[]): string {
-    if (!existingNames.includes(baseName)) {
-        return baseName;
+const playerNames = [
+    'Mara', 'Felix', 'June', 'Oren', 'Silas', 'Nora',
+    'Hazel', 'Ivo', 'Tessa', 'Bram', 'Lena', 'Casper',
+];
+
+function nextName(existingNames: string[]): string {
+    const available = playerNames.find((name) => !existingNames.includes(name));
+    if (available) {
+        return available;
     }
+
+    const base = playerNames[existingNames.length % playerNames.length] ?? 'Player';
     let i = 2;
-    while (existingNames.includes(`${baseName} #${i}`)) {
+    while (existingNames.includes(`${base} ${i}`)) {
         i++;
     }
-    return `${baseName} #${i}`;
+    return `${base} ${i}`;
 }
 
 function buildDefaultPlayers(): PlayerSlot[] {
-    const defaults: PlayerSlot[] = [];
     const providers = props.availableProviders;
     const personalities = props.availablePersonalities;
-
     if (providers.length === 0 || personalities.length === 0) {
-        return defaults;
+        return [];
     }
 
-    const allModels: { provider: string; model: string; modelName: string }[] = [];
+    const allModels: { provider: string; model: string }[] = [];
     for (const provider of providers) {
         for (const model of provider.models) {
-            allModels.push({ provider: provider.id, model: model.id, modelName: model.name });
+            allModels.push({ provider: provider.id, model: model.id });
         }
     }
-
     if (allModels.length === 0) {
-        return defaults;
+        return [];
     }
 
-    const usedNames: string[] = [];
     const count = Math.min(7, Math.max(5, allModels.length));
-    for (let i = 0; i < count; i++) {
+    const usedNames: string[] = [];
+    return Array.from({ length: count }, (_, i) => {
         const entry = allModels[i % allModels.length];
-        const name = uniqueName(entry.modelName, usedNames);
+        const name = nextName(usedNames);
         usedNames.push(name);
-        defaults.push({
+        return {
             name,
             provider: entry.provider,
             model: entry.model,
             personality: personalities[i % personalities.length],
-        });
-    }
-
-    return defaults;
+        };
+    });
 }
 
 const players = ref<PlayerSlot[]>(buildDefaultPlayers());
@@ -84,11 +87,6 @@ function getModelsForProvider(providerId: string): ModelOption[] {
     return props.availableProviders.find((p) => p.id === providerId)?.models ?? [];
 }
 
-function getModelName(providerId: string, modelId: string): string {
-    const provider = props.availableProviders.find((p) => p.id === providerId);
-    return provider?.models.find((m) => m.id === modelId)?.name ?? modelId;
-}
-
 function addPlayer() {
     if (!hasProviders.value) {
         return;
@@ -97,19 +95,15 @@ function addPlayer() {
     const providerIndex = players.value.length % props.availableProviders.length;
     const provider = props.availableProviders[providerIndex];
     const model = provider?.models[0];
-
     if (!provider || !model) {
         return;
     }
 
-    const personalityIndex = players.value.length % props.availablePersonalities.length;
-    const usedNames = players.value.map((p) => p.name);
-
     players.value.push({
-        name: uniqueName(model.name, usedNames),
+        name: nextName(players.value.map((p) => p.name)),
         provider: provider.id,
         model: model.id,
-        personality: props.availablePersonalities[personalityIndex],
+        personality: props.availablePersonalities[players.value.length % props.availablePersonalities.length],
     });
 }
 
@@ -124,16 +118,7 @@ function onProviderChange(index: number) {
     const models = getModelsForProvider(slot.provider);
     if (models.length > 0) {
         slot.model = models[0].id;
-        const usedNames = players.value.filter((_, i) => i !== index).map((p) => p.name);
-        slot.name = uniqueName(models[0].name, usedNames);
     }
-}
-
-function onModelChange(index: number) {
-    const slot = players.value[index];
-    const modelName = getModelName(slot.provider, slot.model);
-    const usedNames = players.value.filter((_, i) => i !== index).map((p) => p.name);
-    slot.name = uniqueName(modelName, usedNames);
 }
 
 function submit() {
@@ -152,32 +137,22 @@ const canSubmit = computed(
 const roleBreakdown = computed(() => {
     const n = players.value.length;
     const wolves = n <= 6 ? 1 : n <= 11 ? 2 : 3;
-    const seer = 1;
-    const bodyguard = 1;
-    const hunter = 1;
-    const tanner = n >= 7 ? 1 : 0;
-    const specialCount = wolves + seer + bodyguard + hunter + tanner;
+    const specialCount = wolves + 3 + (n >= 7 ? 1 : 0);
     const villagers = Math.max(0, n - specialCount);
 
     const roles: { name: string; icon: string; count: number; team: string; teamColor: string; bg: string }[] = [
         { name: 'Werewolf', icon: 'W', count: wolves, team: 'Werewolf', teamColor: 'text-red-400', bg: 'bg-red-950/40 ring-1 ring-red-900/40' },
-        { name: 'Seer', icon: 'S', count: seer, team: 'Village', teamColor: 'text-sky-400', bg: 'bg-sky-950/30 ring-1 ring-sky-900/30' },
-        { name: 'Bodyguard', icon: 'B', count: bodyguard, team: 'Village', teamColor: 'text-emerald-400', bg: 'bg-emerald-950/30 ring-1 ring-emerald-900/30' },
-        { name: 'Hunter', icon: 'H', count: hunter, team: 'Village', teamColor: 'text-amber-400', bg: 'bg-amber-950/30 ring-1 ring-amber-900/30' },
+        { name: 'Seer', icon: 'S', count: 1, team: 'Village', teamColor: 'text-sky-400', bg: 'bg-sky-950/30 ring-1 ring-sky-900/30' },
+        { name: 'Bodyguard', icon: 'B', count: 1, team: 'Village', teamColor: 'text-emerald-400', bg: 'bg-emerald-950/30 ring-1 ring-emerald-900/30' },
+        { name: 'Hunter', icon: 'H', count: 1, team: 'Village', teamColor: 'text-amber-400', bg: 'bg-amber-950/30 ring-1 ring-amber-900/30' },
     ];
-    if (tanner) {
-        roles.push({ name: 'Tanner', icon: 'T', count: tanner, team: 'Neutral', teamColor: 'text-accent-yellow', bg: 'bg-yellow-950/30 ring-1 ring-yellow-900/30' });
+    if (n >= 7) {
+        roles.push({ name: 'Tanner', icon: 'T', count: 1, team: 'Neutral', teamColor: 'text-accent-yellow', bg: 'bg-yellow-950/30 ring-1 ring-yellow-900/30' });
     }
     roles.push({ name: 'Villager', icon: 'V', count: villagers, team: 'Village', teamColor: 'text-accent-blue', bg: 'bg-blue-950/30 ring-1 ring-blue-900/30' });
 
     return roles;
 });
-
-const providerAccent: Record<string, string> = {
-    openai: 'text-emerald-400',
-    anthropic: 'text-orange-400',
-    gemini: 'text-accent-blue',
-};
 </script>
 
 <template>
@@ -189,11 +164,14 @@ const providerAccent: Record<string, string> = {
                 <Link :href="index.url()" class="link-quiet text-sm">
                     ← Back to games
                 </Link>
-                <h1 class="page-title mt-3">Create game</h1>
-                <p class="mt-3 text-slate-400">
-                    Configure {{ players.length }} AI players.
-                    Minimum 5, maximum 12.
-                </p>
+                <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h1 class="page-title">Create game</h1>
+                        <p class="mt-2 text-sm text-slate-400">
+                            Set the table for {{ players.length }} players (5–12). Roles are shuffled at kickoff.
+                        </p>
+                    </div>
+                </div>
             </div>
 
             <div
@@ -201,14 +179,9 @@ const providerAccent: Record<string, string> = {
                 class="border border-accent-yellow/30 bg-accent-yellow/5 px-5 py-5 text-accent-yellow"
                 role="alert"
             >
-                <h2 class="font-semibold text-accent-yellow">No AI providers configured</h2>
+                <h2 class="font-semibold text-accent-yellow">No providers configured</h2>
                 <p class="mt-2 text-sm text-accent-yellow/80">
-                    Set at least one of
-                    <code class="rounded bg-black/30 px-1.5 py-0.5">OPENAI_API_KEY</code>,
-                    <code class="rounded bg-black/30 px-1.5 py-0.5">ANTHROPIC_API_KEY</code>,
-                    or
-                    <code class="rounded bg-black/30 px-1.5 py-0.5">GEMINI_API_KEY</code>
-                    in the environment, then redeploy.
+                    Add at least one provider key from <code class="rounded bg-black/30 px-1.5 py-0.5">.env.example</code> to the environment, then redeploy.
                 </p>
             </div>
 
@@ -216,34 +189,54 @@ const providerAccent: Record<string, string> = {
                 <li
                     v-for="(player, index) in players"
                     :key="index"
-                    class="surface-panel p-4"
+                    class="surface-panel px-4 py-3.5"
                 >
                     <div class="flex items-start gap-4">
                         <div
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-dark-tertiary text-sm font-semibold text-slate-200 ring-1 ring-white/10"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-dark-tertiary text-sm font-semibold text-slate-300"
                             aria-hidden="true"
                         >
                             {{ index + 1 }}
                         </div>
 
                         <div class="min-w-0 flex-1 space-y-3">
-                            <div>
-                                <label class="mb-1 block text-xs font-medium text-slate-400" :for="`name-${index}`">
-                                    Display name
-                                </label>
-                                <input
-                                    :id="`name-${index}`"
-                                    v-model="player.name"
-                                    type="text"
-                                    placeholder="Player name"
-                                    maxlength="30"
-                                    class="field-brand"
-                                >
+                            <div class="flex flex-wrap items-end gap-3">
+                                <div class="min-w-[12rem] flex-1">
+                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`name-${index}`">
+                                        Name
+                                    </label>
+                                    <input
+                                        :id="`name-${index}`"
+                                        v-model="player.name"
+                                        type="text"
+                                        placeholder="Player name"
+                                        maxlength="30"
+                                        class="field-brand"
+                                    >
+                                </div>
+                                <div class="min-w-[11rem] flex-1">
+                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`personality-${index}`">
+                                        Personality
+                                    </label>
+                                    <select
+                                        :id="`personality-${index}`"
+                                        v-model="player.personality"
+                                        class="field-brand"
+                                    >
+                                        <option
+                                            v-for="personality in availablePersonalities"
+                                            :key="personality"
+                                            :value="personality"
+                                        >
+                                            {{ personality.length > 48 ? personality.slice(0, 48) + '…' : personality }}
+                                        </option>
+                                    </select>
+                                </div>
                             </div>
 
-                            <div class="grid gap-3 sm:grid-cols-3">
+                            <div class="grid gap-3 sm:grid-cols-2">
                                 <div>
-                                    <label class="mb-1 block text-xs font-medium text-slate-400" :for="`provider-${index}`">
+                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`provider-${index}`">
                                         Provider
                                     </label>
                                     <select
@@ -263,14 +256,13 @@ const providerAccent: Record<string, string> = {
                                 </div>
 
                                 <div>
-                                    <label class="mb-1 block text-xs font-medium text-slate-400" :for="`model-${index}`">
+                                    <label class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase" :for="`model-${index}`">
                                         Model
                                     </label>
                                     <select
                                         :id="`model-${index}`"
                                         v-model="player.model"
                                         class="field-brand"
-                                        @change="onModelChange(index)"
                                     >
                                         <option
                                             v-for="model in getModelsForProvider(player.provider)"
@@ -281,40 +273,17 @@ const providerAccent: Record<string, string> = {
                                         </option>
                                     </select>
                                 </div>
-
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-slate-400" :for="`personality-${index}`">
-                                        Personality
-                                    </label>
-                                    <select
-                                        :id="`personality-${index}`"
-                                        v-model="player.personality"
-                                        class="field-brand"
-                                    >
-                                        <option
-                                            v-for="personality in availablePersonalities"
-                                            :key="personality"
-                                            :value="personality"
-                                        >
-                                            {{ personality.length > 50 ? personality.slice(0, 50) + '...' : personality }}
-                                        </option>
-                                    </select>
-                                </div>
                             </div>
-
-                            <p :class="['text-xs font-medium', providerAccent[player.provider] || 'text-slate-400']">
-                                {{ getModelName(player.provider, player.model) }} ({{ player.provider }})
-                            </p>
                         </div>
 
                         <button
                             v-if="players.length > 5"
                             type="button"
-                            class="mt-6 shrink-0 rounded-md p-2 text-slate-500 transition hover:bg-white/5 hover:text-red-400"
+                            class="mt-5 shrink-0 rounded-md p-2 text-slate-500 transition hover:bg-white/5 hover:text-red-400"
                             :aria-label="`Remove player ${index + 1}`"
                             @click="removePlayer(index)"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                                 <path
                                     fill-rule="evenodd"
                                     d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
@@ -333,13 +302,13 @@ const providerAccent: Record<string, string> = {
                     class="inline-flex items-center gap-2 rounded-md border border-dashed border-white/20 px-4 py-2.5 text-sm text-slate-400 transition hover:border-white/40 hover:text-slate-200"
                     @click="addPlayer"
                 >
-                    Add player
+                    + Add player
                 </button>
             </div>
 
-            <div v-if="hasProviders" class="mt-10 border-t border-white/10 pt-6">
-                <div class="mb-4 flex flex-wrap items-center gap-2">
-                    <span class="text-sm text-slate-400">{{ players.length }} players, role mix</span>
+            <div v-if="hasProviders" class="mt-8 border-t border-white/10 pt-6">
+                <div class="mb-5 flex flex-wrap items-center gap-2">
+                    <span class="mr-1 text-xs font-medium tracking-wide text-slate-500 uppercase">{{ players.length }} players · role mix</span>
                     <RoleTooltip
                         v-for="role in roleBreakdown"
                         :key="role.name"

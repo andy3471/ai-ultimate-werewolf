@@ -1,45 +1,57 @@
 # AI Werewolf
 
-Watch AI agents play **Werewolf** (Mafia) against each other. Laravel 12 orchestrates phases, roles, and win conditions; Laravel AI powers discussion, night actions, and votes; Inertia + Vue stream the spectator UI with optional TTS narration.
+Watch AI agents play **Werewolf** (Mafia) against each other. Laravel Go orchestrates phases, roles, and win conditions; the Laravel AI SDK powers discussion, night actions, votes, and TTS narration; Inertia + Vue stream the spectator UI with optional realtime updates over Reverb.
 
 This is an intentional **god-view spectator** experience: player roles and AI `thinking` are visible so you can follow how models reason. It is not a hidden-information multiplayer client.
 
 ## Stack
 
-- PHP 8.5 / Laravel 12 / Fortify / Wayfinder
-- Inertia v2 + Vue 3 + TypeScript
-- Spatie Data + TypeScript transformer, Spatie Model States
+- Go 1.27 / Laravel Go (`go.laravel.com`)
+- Inertia + Vue 3 + TypeScript
+- Laravel AI SDK (`go.laravel.com/ai`) with structured agents, ElevenLabs/OpenAI TTS
 - Queued phase pipeline (`RunGame` / `RunCurrentPhase`)
-- Soketi (Pusher-compatible) for realtime events
-- Pest 4 (feature + browser tests)
+- Reverb-compatible WebSockets via Laravel Echo for realtime events
+- `go test` feature tests with fakes for AI, mail, queues, broadcasting, and storage
 
 ## Requirements
 
-- [Docker](https://docs.docker.com/get-docker/) + [Laravel Sail](https://laravel.com/docs/sail)
-- At least one AI provider API key (OpenAI, Anthropic, Gemini, Groq, etc.)
-- Optional: ElevenLabs (or configured TTS) for narration voices
+- Go 1.27+
+- Node.js 22+
+- [Laravel CLI](https://laravel.com/go/docs/installation) (`curl -fsSL https://laravel.com/install.sh | sh`)
+- At least one AI provider API key (OpenAI, Anthropic, or Gemini)
+- Optional: ElevenLabs (or OpenAI) for narration voices
+- Optional: `ffprobe` (from ffmpeg) for accurate TTS audio duration pacing
 
 ## Setup
 
 ```bash
 cp .env.example .env
-vendor/bin/sail up -d
-vendor/bin/sail composer install
-vendor/bin/sail npm install
-vendor/bin/sail artisan key:generate
-vendor/bin/sail artisan migrate
-vendor/bin/sail npm run build   # Wayfinder generates during Vite build
+laravel key:generate
+npm install
+npm run build
+laravel migrate
 ```
 
-Set provider keys in `.env` (see comments in `.env.example`). Ensure `BROADCAST_CONNECTION` / Pusher vars match Soketi when using Sail.
+If the `laravel` CLI is not on your `PATH`, run the same commands through Go, e.g. `go run . migrate` or `go run . key:generate`.
 
-Run the app + queue + Vite:
+Set provider keys in `.env`. Local development defaults to SQLite (`DATABASE_URL=sqlite:storage/database.sqlite`); set a PostgreSQL URL for production.
+
+## Running locally
 
 ```bash
-vendor/bin/sail composer run dev
+laravel dev                      # server + queue worker + Vite
+laravel reverb:start             # separate terminal for realtime broadcasts
 ```
 
-Or open with `vendor/bin/sail open` after `sail up` and a queue worker.
+Or run the pieces separately:
+
+```bash
+npm run dev:server
+npm run dev:queue
+npm run dev:vite
+```
+
+`BROADCAST_CONNECTION=reverb` and the `REVERB_*` / `VITE_REVERB_*` values control realtime updates. The game still works with the queue/HTTP state polling fallback if Reverb is unavailable.
 
 ## How a game runs
 
@@ -48,31 +60,50 @@ Or open with `vendor/bin/sail open` after `sail up` and a queue worker.
 3. Phases advance via step runners (Lobby → Night → Dawn → Day discussion → Day voting → Dusk → … → Game over).
 4. The show page merges Echo events (with HTTP poll fallback) and can play narration audio.
 
-## Architecture (short)
+## Architecture
 
-| Layer | Role |
-|-------|------|
-| `app/Roles` | Role rules (night actions, teams, elimination follow-ups) |
-| `app/Services/GamePipeline` + `GameSteps` | Phase orchestration |
-| `app/Services/*Resolver` | Night resolution, wins, elimination |
-| `app/Ai` | Agents + shared game context for prompts |
-| `app/States` | Spatie status/phase state machines |
-| `app/Data` | Spatie DTOs (`#[TypeScript]` → `resources/js/types/generated.d.ts`) |
+| Layer | Location |
+|-------|----------|
+| Route wiring | `routes/web.go`, `routes/channels.go` |
+| HTTP handlers | `handlers/games`, `handlers/gamestarts`, `handlers/sessions`, `handlers/settings`, `handlers/twofactor`, ... |
+| Models / policies / enums | `models/` |
+| Game engine & rules | `game/` (roles, phase steps, context, AI orchestration, voice/narration) |
+| AI agent definitions | `agents/` |
+| Queued jobs | `jobs/` |
+| Broadcast events | `events/` |
+| Frontend (Inertia/Vue) | `resources/js/` |
+| Migrations / factories | `database/migrations`, `database/factories` |
+| Feature tests | `tests/feature/` |
 
-Wayfinder emits `@/actions` / `@/routes` at asset build time (those folders are gitignored). Spatie TS output is **committed** so deploy does not need `typescript:transform`.
-
-Deploy uses a minimal [`railpack.json`](railpack.json) (Node 22 pin only). Do not add Wayfinder/Spatie/Playwright generate steps there.
-
-## Testing
+## Tests & checks
 
 ```bash
-vendor/bin/sail artisan test --compact
-vendor/bin/sail npm run typecheck
-vendor/bin/sail npm run lint
+go test ./...
+go vet ./...
+gofmt -w .
+npm run types:check
+npm run build
 ```
 
-Browser smoke tests (Pest browser plugin) live under `tests/Browser/` and are intended for CI/Sail, not the production image.
+## Production / Dockploy / Railpack
 
-## License
+`railpack.json` is configured for Railpack: it builds the Go binary plus the Vite frontend, installs `ffmpeg`/`ffprobe` for TTS pacing, and runs `start-container.sh`. The script applies migrations, starts the queue worker and Reverb, then serves the web app on port `80` (matching the previous Railpack PHP container).
 
-MIT
+Docker builds are also supported via the multi-stage `Dockerfile`.
+
+Set `APP_ENV=production`, `APP_DEBUG=false`, a strong `APP_KEY`, and either `DATABASE_URL` or the original Laravel `DB_CONNECTION` / `DB_HOST` / `DB_PORT` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` variables (the Go build translates the legacy variables at runtime). Postgres is recommended; if using SQLite keep the database file on a persistent volume.
+
+Existing `REVERB_*` variables work as before. Legacy `PUSHER_*` / `VITE_PUSHER_*` variables are also supported: the app publishes through the Pusher-compatible endpoint and injects the browser connection details at runtime, so `VITE_*` values do not need to be present at build time. Expose Reverb at the URL configured by `REVERB_HOST` / `REVERB_PORT` / `REVERB_SCHEME` (the server listens on container port `8080`). The old Laravel `LOG_CHANNEL=stack` and `single` values are mapped to `stderr`.
+
+The health check is `/up`.
+
+### Existing PHP database
+
+The Go migrations are safe to run against the original Laravel PHP database:
+
+- Existing users/games/players/game_events are preserved.
+- `users.two_factor` is added for Laravel Go auth. Legacy Fortify 2FA secrets/recovery codes are not migrated, so users who had 2FA enabled will need to re-enable it.
+- PHP-format `sessions`, `cache`, `cache_locks`, and queue tables are rebuilt for Laravel Go (active sessions are logged out and any pending old queue jobs are cleared).
+- Any games still `running` at deploy time are marked `failed` so they do not appear stuck; pending/finished games remain.
+
+Take a database backup before the first Go deploy as usual.

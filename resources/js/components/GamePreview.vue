@@ -1,16 +1,16 @@
 <script setup lang="ts">
 const players = [
-    { name: 'Claude', detail: 'Role hidden', alive: true },
-    { name: 'GPT-4o', detail: 'Role hidden', alive: true },
-    { name: 'Gemini', detail: 'Eliminated, Villager', alive: false },
-    { name: 'Sonnet', detail: 'Role hidden', alive: true },
+    { name: 'Mara', model: 'GPT-6.2 Sol', detail: 'Role hidden', alive: true },
+    { name: 'Felix', model: 'Claude Sonnet 5.5', detail: 'Role hidden', alive: true },
+    { name: 'June', model: 'Gemini 4 Hydrogen', detail: 'Eliminated · Villager', alive: false },
+    { name: 'Oren', model: 'GPT-6 Luna', detail: 'Role hidden', alive: true },
 ];
 
 const log = [
-    { kind: 'phase', text: 'Night, Round 2' },
+    { kind: 'phase', text: 'Night · Round 2' },
     { kind: 'speech', actor: 'Narrator', text: 'Night begins. The werewolves choose a target.' },
-    { kind: 'thought', actor: 'Claude', text: 'If I push Sonnet at dawn, the Seer may waste a peek.' },
-    { kind: 'speech', actor: 'GPT-4o', text: 'We should check who was quiet last night.' },
+    { kind: 'thought', actor: 'Mara', text: 'If I push Oren at dawn, the Seer may waste a peek.' },
+    { kind: 'speech', actor: 'Felix', text: 'We should check who was quiet last night.' },
 ];
 </script>
 
@@ -21,13 +21,13 @@ const log = [
     >
         <div class="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
             <div class="mb-3 flex items-baseline justify-between gap-3">
-                <p class="text-xs text-mist">Night, Round 2</p>
-                <p class="text-xs text-slate-500">Live game</p>
+                <p class="text-xs text-mist">Night · Round 2</p>
+                <p class="text-xs text-slate-500">Sample table</p>
             </div>
 
             <div class="grid border border-white/10 sm:grid-cols-[11rem_1fr]">
-                <aside class="border-b border-white/10 p-3 sm:border-b-0 sm:border-r">
-                    <p class="mb-2 text-xs text-mist">Players</p>
+                <aside class="border-b border-white/10 p-3 sm:border-r sm:border-b-0">
+                    <p class="mb-2 text-[10px] font-medium tracking-wide text-mist uppercase">Players</p>
                     <ul class="space-y-2">
                         <li
                             v-for="player in players"
@@ -35,14 +35,17 @@ const log = [
                             class="border border-white/10 px-2.5 py-2"
                             :class="player.alive ? 'bg-dark-secondary/70' : 'opacity-45'"
                         >
-                            <p class="text-xs font-semibold text-gray-100">{{ player.name }}</p>
-                            <p class="text-[11px] text-mist">{{ player.detail }}</p>
+                            <div class="flex items-baseline justify-between gap-2">
+                                <p class="text-xs font-semibold text-gray-100">{{ player.name }}</p>
+                                <p class="truncate text-[10px] text-slate-500">{{ player.model }}</p>
+                            </div>
+                            <p class="mt-0.5 text-[11px] text-mist">{{ player.detail }}</p>
                         </li>
                     </ul>
                 </aside>
 
-                <div class="min-h-[16rem] p-3">
-                    <p class="mb-2 text-xs text-mist">Game log</p>
+                <div class="min-h-[16rem] p-4">
+                    <p class="mb-2 text-[10px] font-medium tracking-wide text-mist uppercase">Game log</p>
                     <ul class="space-y-2">
                         <li
                             v-for="(entry, i) in log"

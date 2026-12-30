@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <script>
+            (function() {
+                const appearance = localStorage.getItem('appearance') ?? 'dark';
+                if (appearance !== 'light') {
+                    document.documentElement.classList.add('dark');
+                }
+            })();
+        </script>
+        <style>
+            html { background-color: #f4f6fb; }
+            html.dark { background-color: #06060b; }
+        </style>
+        <title inertia>AI Werewolf</title>
+        <link rel="icon" href="/favicon.ico" sizes="any">
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+        {{with .Data.reverb}}
+        <meta name="reverb-key" content="{{.key}}">
+        <meta name="reverb-host" content="{{.host}}">
+        <meta name="reverb-port" content="{{.port}}">
+        <meta name="reverb-scheme" content="{{.scheme}}">
+        {{end}}
+        {{vite "resources/js/app.ts"}}
+        {{.Head}}
+    </head>
+    <body class="font-sans antialiased">
+        {{.Body}}
+    </body>
+</html>

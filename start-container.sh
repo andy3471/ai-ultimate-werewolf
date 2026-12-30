@@ -1,25 +1,31 @@
-#!/bin/bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
-php artisan migrate --force
-php artisan storage:link
-php artisan optimize:clear
-php artisan optimize
-
-php artisan queue:work --sleep=3 --tries=3 --timeout=0 --max-time=3600 --no-interaction &
-php artisan schedule:work --no-interaction &
-if [ -n "${NIGHTWATCH_TOKEN:-}" ]; then
-    php artisan nightwatch:agent &
+APP_BIN="./out"
+if [ ! -x "$APP_BIN" ]; then
+    APP_BIN="./app"
 fi
 
-# Websockets: Reverb runs in this container on port 8080 when
-# BROADCAST_CONNECTION=reverb. Browsers keep using the pusher protocol and
-# VITE_PUSHER_*. Nothing else supervises it, so restart it if it exits.
-if [ "${BROADCAST_CONNECTION:-null}" = "reverb" ]; then
+"$APP_BIN" migrate --force
+
+(
     while true; do
-        php artisan reverb:start --host="${REVERB_SERVER_HOST:-0.0.0.0}" --port="${REVERB_SERVER_PORT:-8080}" --no-interaction || true
+        "$APP_BIN" queue:work --sleep=3 --max-time=3600 || true
         sleep 1
-    done &
+    done
+) &
+
+# Reverb runs in this container on port 8080. Start it for a Reverb setup, or
+# when a Pusher-compatible client points at this container.
+if [ "${BROADCAST_CONNECTION:-}" = "pusher" ] && [ -n "${PUSHER_HOST:-}" ] && [ "${PUSHER_HOST}" != "localhost" ] && [ "${PUSHER_HOST}" != "127.0.0.1" ]; then
+    :
+elif [ -n "${REVERB_APP_ID:-}" ] || [ -n "${PUSHER_APP_ID:-}" ]; then
+    (
+        while true; do
+            "$APP_BIN" reverb:start --host="${REVERB_SERVER_HOST:-0.0.0.0}" --port="${REVERB_SERVER_PORT:-8080}" || true
+            sleep 1
+        done
+    ) &
 fi
 
-exec docker-php-entrypoint --config /Caddyfile --adapter caddyfile
+exec "$APP_BIN"

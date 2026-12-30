@@ -1,0 +1,147 @@
+package feature_test
+
+import (
+	"net/url"
+	"testing"
+
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
+
+	"app/database/factories"
+	"app/jobs"
+	"app/models"
+	"app/tests"
+)
+
+func gamePayload(playerCount int) map[string]any {
+	players := make([]map[string]string, 0, playerCount)
+	for i := 0; i < playerCount; i++ {
+		players = append(players, map[string]string{
+			"name":        "Player",
+			"provider":    "openai",
+			"model":       "gpt-4o",
+			"personality": "Calm",
+		})
+	}
+
+	return map[string]any{"players": players}
+}
+
+func TestGuestsAreRedirectedToLogin(t *testing.T) {
+	client := tests.New(t)
+	game := client.Create(factories.Game)
+
+	client.WithoutRedirects().Get("/games").AssertRedirect("/login")
+	client.WithoutRedirects().Get("/games/create").AssertRedirect("/login")
+	client.WithoutRedirects().Post("/games", nil).AssertRedirect("/login")
+	client.WithoutRedirects().Get("/games/" + game.ID).AssertRedirect("/login")
+	client.WithoutRedirects().Post("/games/"+game.ID+"/start", nil).AssertRedirect("/login")
+	client.WithoutRedirects().Get("/api/games/" + game.ID + "/state").AssertRedirect("/login")
+}
+
+func TestGameIndexCreateAndStore(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":    "test-openai-key",
+		"ANTHROPIC_API_KEY": "",
+		"GEMINI_API_KEY":    "",
+	}))
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).Get("/games").AssertOK().AssertInertia("games/Index")
+	client.ActingAs(&user).Get("/games/create").AssertOK().AssertInertia("games/Create").
+		AssertPropCount("availableProviders", 1).
+		AssertProp("availableProviders.0.id", "openai")
+
+	res := client.ActingAs(&user).WithoutRedirects().PostJSON("/games", gamePayload(5))
+	res.AssertStatus(302)
+	games, err := model.Query[models.Game]().Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(games) != 1 {
+		t.Fatalf("expected 1 game, got %d", len(games))
+	}
+	if games[0].UserID != user.ID {
+		t.Fatalf("expected user id %s, got %s", user.ID, games[0].UserID)
+	}
+	players, err := model.Query[models.Player]().WhereEq("game_id", games[0].ID).Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(players) != 5 {
+		t.Fatalf("expected 5 players, got %d", len(players))
+	}
+}
+
+func TestStoreRejectsTooFewPlayers(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.From("/games/create").ActingAs(&user).Post("/games", url.Values{}).
+		AssertRedirect("/games/create").
+		AssertInvalid("players")
+}
+
+func TestCreatePageShowsNoProvidersWithoutKeys(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":    "",
+		"ANTHROPIC_API_KEY": "",
+		"GEMINI_API_KEY":    "",
+	}))
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).Get("/games/create").
+		AssertOK().
+		AssertInertia("games/Create").
+		AssertPropCount("availableProviders", 0)
+}
+
+func TestGameShowAndState(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	game := client.Create(factories.Game.For(user))
+	client.Create(factories.Player.For(game), func(p *models.Player) {
+		role := models.RoleWerewolf
+		p.Role = &role
+	})
+
+	client.ActingAs(&user).Get("/games/"+game.ID).
+		AssertOK().
+		AssertInertia("games/Show").
+		AssertProp("canStart", true).
+		AssertProp("game.id", game.ID).
+		AssertProp("game.reference", game.Reference())
+
+	client.ActingAs(&user).Get("/api/games/"+game.ID+"/state").
+		AssertOK().
+		AssertJSONPath("id", game.ID).
+		AssertJSONPath("reference", game.Reference())
+}
+
+func TestNonOwnerCannotStartGame(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	other := client.Create(factories.User)
+	game := client.Create(factories.Game.For(owner))
+
+	client.ActingAs(&other).Get("/games/"+game.ID).
+		AssertOK().
+		AssertInertia("games/Show").
+		AssertProp("canStart", false)
+
+	client.ActingAs(&other).Post("/games/"+game.ID+"/start", nil).AssertForbidden()
+}
+
+func TestOwnerCanStartGame(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	game := client.Create(factories.Game.For(user))
+	queued := queuetest.New(client)
+
+	client.ActingAs(&user).WithoutRedirects().Post("/games/"+game.ID+"/start", nil).AssertStatus(302)
+
+	queued.AssertPushed(func(job queuetest.Job[jobs.RunGame]) bool {
+		return job.Job.GameID == game.ID
+	})
+}
