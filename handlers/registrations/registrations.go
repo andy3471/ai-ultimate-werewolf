@@ -1,16 +1,21 @@
 package registrations
 
 import (
+	"fmt"
+	"strings"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/event"
 	"go.laravel.com/hash"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services"
 )
 
 type RegisterRequest struct {
@@ -38,6 +43,21 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	registered, err := emailAlreadyRegistered(r, form.Email)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if registered {
+		return web.Invalid("email", "An account with this email address already exists.")
+	}
+
+	limit := services.From(r).RegistrationDailyLimit
+	if limit > 0 {
+		if _, err := rate.Attempt(r, fmt.Sprintf("register:%s", r.IP()), rate.PerDay(limit)); err != nil {
+			return web.Invalid("email", "Too many accounts have been created from this network today. Please try again tomorrow.")
+		}
+	}
+
 	hashed, err := hash.Make(r, form.Password)
 	if err != nil {
 		return web.Fail(err)
@@ -57,4 +77,38 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	return web.RedirectRoute("games.index")
+}
+
+func emailAlreadyRegistered(r *web.Request, email string) (bool, error) {
+	emails, err := model.Query[models.User]().Pluck[string](r, "email")
+	if err != nil {
+		return false, err
+	}
+
+	canonical := canonicalEmail(email)
+	for _, existing := range emails {
+		if canonicalEmail(existing) == canonical {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+func canonicalEmail(email string) string {
+	local, domain, ok := strings.Cut(strings.ToLower(strings.TrimSpace(email)), "@")
+	if !ok {
+		return strings.ToLower(strings.TrimSpace(email))
+	}
+	if i := strings.Index(local, "+"); i > 0 {
+		local = local[:i]
+	}
+	if domain == "googlemail.com" {
+		domain = "gmail.com"
+	}
+	if domain == "gmail.com" {
+		local = strings.ReplaceAll(local, ".", "")
+	}
+
+	return local + "@" + domain
 }

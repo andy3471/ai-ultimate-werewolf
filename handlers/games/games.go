@@ -1,6 +1,7 @@
 package games
 
 import (
+	"fmt"
 	"sort"
 
 	"go.laravel.com/auth"
@@ -10,8 +11,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/game"
 	"app/models"
+	"app/services"
 )
 
 type PlayerInput struct {
@@ -56,9 +59,18 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Create(r *web.Request) *web.Response {
+	user := models.CurrentUser(r)
+	limit := services.From(r).MonthlyGameLimit
+	created, err := actions.GamesCreatedThisMonth(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("games/Create", inertia.Props{
 		"availableProviders":     availableProviders(r),
 		"availablePersonalities": availablePersonalities(),
+		"monthlyGameLimit":       limit,
+		"gamesCreatedThisMonth":  created,
 	})
 }
 
@@ -66,6 +78,18 @@ func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[StoreGame]()
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	user := models.CurrentUser(r)
+	limit := services.From(r).MonthlyGameLimit
+	if limit > 0 {
+		created, err := actions.GamesCreatedThisMonth(r, user.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if created >= limit {
+			return web.Invalid("limit", fmt.Sprintf("You have reached this month's limit of %d games. Your quota resets on the first of next month.", limit))
+		}
 	}
 
 	slots := make([]game.PlayerSlot, 0, len(form.Players))
@@ -79,7 +103,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	engine := game.NewEngine()
-	gameModel, err := engine.Setup.CreatePendingGame(r, models.CurrentUser(r), slots)
+	gameModel, err := engine.Setup.CreatePendingGame(r, user, slots)
 	if err != nil {
 		return web.Fail(err)
 	}

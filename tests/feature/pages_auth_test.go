@@ -10,6 +10,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/hash"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/mailtest"
 
 	"app/database/factories"
@@ -223,4 +224,44 @@ func TestVerificationNotification(t *testing.T) {
 
 	client.ActingAs(&unverified).Post("/email/verification-notification", nil).AssertRedirect("/")
 	mail.AssertQueued[auth.VerificationEmail]()
+}
+
+func TestRegistrationBlocksEmailAliasDuplicates(t *testing.T) {
+	client := tests.New(t)
+
+	client.Post("/register", url.Values{
+		"name":                  {"First User"},
+		"email":                 {"me.test+one@gmail.com"},
+		"password":              {"password"},
+		"password_confirmation": {"password"},
+	}).AssertRedirect("/games")
+	client.Post("/logout", nil).AssertRedirect("/")
+
+	client.From("/register").Post("/register", url.Values{
+		"name":                  {"Second User"},
+		"email":                 {"metest@gmail.com"},
+		"password":              {"password"},
+		"password_confirmation": {"password"},
+	}).AssertRedirect("/register").AssertInvalid("email")
+}
+
+func TestRegistrationRateLimitsPerNetwork(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"REGISTRATION_DAILY_LIMIT": "1",
+	}))
+
+	client.Post("/register", url.Values{
+		"name":                  {"First User"},
+		"email":                 {"first@example.com"},
+		"password":              {"password"},
+		"password_confirmation": {"password"},
+	}).AssertRedirect("/games")
+	client.Post("/logout", nil).AssertRedirect("/")
+
+	client.From("/register").Post("/register", url.Values{
+		"name":                  {"Second User"},
+		"email":                 {"second@example.com"},
+		"password":              {"password"},
+		"password_confirmation": {"password"},
+	}).AssertRedirect("/register").AssertInvalid("email")
 }

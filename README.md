@@ -36,6 +36,8 @@ If the `laravel` CLI is not on your `PATH`, run the same commands through Go, e.
 
 Set provider keys in `.env`. Local development defaults to SQLite (`DATABASE_URL=sqlite:storage/database.sqlite`); set a PostgreSQL URL for production.
 
+AI usage and signup protections default to 5 created games per user per calendar month (`GAME_MONTHLY_LIMIT`) and 3 registration attempts per IP per day (`REGISTRATION_DAILY_LIMIT`). Set either to `0` to disable that limit. Registration also rejects common email-alias duplicates such as `name+tag@example.com` and Gmail dot variants.
+
 ## Running locally
 
 ```bash

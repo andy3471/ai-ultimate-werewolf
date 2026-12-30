@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import GameLayout from '@/layouts/GameLayout.vue';
@@ -26,7 +26,24 @@ interface PlayerSlot {
 const props = defineProps<{
     availableProviders: ProviderOption[];
     availablePersonalities: string[];
+    monthlyGameLimit: number;
+    gamesCreatedThisMonth: number;
 }>();
+
+const page = usePage();
+const serverError = computed(() => {
+    const errors = page.props.errors as Record<string, string> | undefined;
+    return errors?.limit ?? errors?.players ?? null;
+});
+const remainingGames = computed(() => {
+    if (props.monthlyGameLimit <= 0) {
+        return null;
+    }
+    return Math.max(0, props.monthlyGameLimit - props.gamesCreatedThisMonth);
+});
+const hasQuota = computed(
+    () => remainingGames.value === null || remainingGames.value > 0,
+);
 
 const playerNames = [
     'Mara',
@@ -156,6 +173,7 @@ function submit() {
 const canSubmit = computed(
     () =>
         hasProviders.value &&
+        hasQuota.value &&
         players.value.length >= 5 &&
         players.value.length <= 12,
 );
@@ -248,8 +266,32 @@ const roleBreakdown = computed(() => {
                             Set the table for {{ players.length }} players
                             (5–12). Roles are shuffled at kickoff.
                         </p>
+                        <p
+                            v-if="remainingGames !== null"
+                            class="mt-2 text-xs text-slate-500"
+                        >
+                            {{ remainingGames }} of {{ monthlyGameLimit }}
+                            games remaining this month.
+                        </p>
                     </div>
                 </div>
+            </div>
+
+            <div
+                v-if="!hasQuota"
+                class="mb-6 border border-accent-yellow/30 bg-accent-yellow/5 px-5 py-4 text-sm text-accent-yellow"
+                role="alert"
+            >
+                You have used all {{ monthlyGameLimit }} games for this month.
+                Your quota resets on the first of next month.
+            </div>
+
+            <div
+                v-if="serverError"
+                class="mb-6 border border-red-400/25 bg-red-950/20 px-5 py-4 text-sm text-red-200"
+                role="alert"
+            >
+                {{ serverError }}
             </div>
 
             <div

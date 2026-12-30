@@ -145,3 +145,50 @@ func TestOwnerCanStartGame(t *testing.T) {
 		return job.Job.GameID == game.ID
 	})
 }
+
+func TestGameStoreEnforcesMonthlyLimit(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":     "test-openai-key",
+		"ANTHROPIC_API_KEY":  "",
+		"GEMINI_API_KEY":     "",
+		"GAME_MONTHLY_LIMIT": "2",
+	}))
+	user := client.Create(factories.User)
+	client.Create(factories.Game.For(user))
+	client.Create(factories.Game.For(user))
+
+	client.From("/games/create").
+		ActingAs(&user).
+		PostJSON("/games", gamePayload(5)).
+		AssertStatus(422).
+		AssertInvalid("limit")
+
+	client.ActingAs(&user).Get("/games/create").
+		AssertOK().
+		AssertInertia("games/Create").
+		AssertProp("monthlyGameLimit", 2).
+		AssertProp("gamesCreatedThisMonth", 2)
+
+	count, err := model.Query[models.Game]().WhereEq("user_id", user.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("expected monthly limit to keep 2 games, got %d", count)
+	}
+}
+
+func TestGameCreateAllowsWhenLimitDisabled(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":     "test-openai-key",
+		"ANTHROPIC_API_KEY":  "",
+		"GEMINI_API_KEY":     "",
+		"GAME_MONTHLY_LIMIT": "0",
+	}))
+	user := client.Create(factories.User)
+	for range 3 {
+		client.Create(factories.Game.For(user))
+	}
+
+	client.ActingAs(&user).WithoutRedirects().PostJSON("/games", gamePayload(5)).AssertStatus(302)
+}
