@@ -1,0 +1,211 @@
+package models
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+)
+
+type GameStatus string
+
+const (
+	StatusPending  GameStatus = "pending"
+	StatusRunning  GameStatus = "running"
+	StatusFinished GameStatus = "finished"
+	StatusFailed   GameStatus = "failed"
+)
+
+type GamePhase string
+
+const (
+	PhaseLobby         GamePhase = "lobby"
+	PhaseNight         GamePhase = "night"
+	PhaseDawn          GamePhase = "dawn"
+	PhaseDayDiscussion GamePhase = "day_discussion"
+	PhaseDayVoting     GamePhase = "day_voting"
+	PhaseDusk          GamePhase = "dusk"
+	PhaseGameOver      GamePhase = "game_over"
+)
+
+func (p GamePhase) Label() string {
+	switch p {
+	case PhaseLobby:
+		return "Lobby"
+	case PhaseNight:
+		return "Night"
+	case PhaseDawn:
+		return "Dawn"
+	case PhaseDayDiscussion:
+		return "Day - Discussion"
+	case PhaseDayVoting:
+		return "Day - Voting"
+	case PhaseDusk:
+		return "Dusk"
+	case PhaseGameOver:
+		return "Game Over"
+	default:
+		return string(p)
+	}
+}
+
+func (p GamePhase) Description() string {
+	switch p {
+	case PhaseLobby:
+		return "Waiting for the game to start."
+	case PhaseNight:
+		return "Night actions are being resolved."
+	case PhaseDawn:
+		return "Night actions are resolved and deaths are announced."
+	case PhaseDayDiscussion:
+		return "Players discuss and share suspicions."
+	case PhaseDayVoting:
+		return "Players vote to eliminate a suspect."
+	case PhaseDusk:
+		return "The vote is resolved and elimination is announced."
+	case PhaseGameOver:
+		return "The game has ended."
+	default:
+		return ""
+	}
+}
+
+type GameTeam string
+
+const (
+	TeamVillage    GameTeam = "village"
+	TeamWerewolves GameTeam = "werewolves"
+	TeamNeutral    GameTeam = "neutral"
+)
+
+type GameRole string
+
+const (
+	RoleWerewolf  GameRole = "werewolf"
+	RoleVillager  GameRole = "villager"
+	RoleSeer      GameRole = "seer"
+	RoleBodyguard GameRole = "bodyguard"
+	RoleHunter    GameRole = "hunter"
+	RoleTanner    GameRole = "tanner"
+)
+
+type Game struct {
+	model.Model
+
+	ID               string                   `json:"id" db:",uuid"`
+	UserID           string                   `json:"user_id"`
+	Status           GameStatus               `json:"status" db:",default"`
+	Phase            GamePhase                `json:"phase" db:",default"`
+	Round            int                      `json:"round" db:",default"`
+	PhaseStep        int                      `json:"phase_step" db:",default"`
+	Winner           *GameTeam                `json:"winner"`
+	RoleDistribution *db.JSON[map[string]int] `json:"role_distribution"`
+	CreatedAt        time.Time                `json:"created_at"`
+	UpdatedAt        time.Time                `json:"updated_at"`
+
+	User    *User       `json:"user,omitzero" model:"belongs_to"`
+	Players []Player    `json:"players,omitzero" model:"has_many"`
+	Events  []GameEvent `json:"events,omitzero" model:"has_many"`
+}
+
+func (g Game) Reference() string {
+	id := strings.ToLower(g.ID)
+	if len(id) > 8 {
+		return id[:8]
+	}
+
+	return id
+}
+
+type PlayerData struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Provider    string    `json:"provider"`
+	Model       string    `json:"model"`
+	Role        *GameRole `json:"role"`
+	IsAlive     bool      `json:"is_alive"`
+	Personality string    `json:"personality"`
+	Order       int       `json:"order"`
+}
+
+type GameEventData struct {
+	ID              string         `json:"id"`
+	Round           int            `json:"round"`
+	Phase           string         `json:"phase"`
+	Type            string         `json:"type"`
+	ActorPlayerID   *string        `json:"actor_player_id"`
+	TargetPlayerID  *string        `json:"target_player_id"`
+	Message         *string        `json:"message"`
+	Thinking        *string        `json:"thinking"`
+	PublicReasoning *string        `json:"public_reasoning"`
+	IsPublic        bool           `json:"is_public"`
+	CreatedAt       string         `json:"created_at"`
+	AudioURL        *string        `json:"audio_url"`
+	Data            map[string]any `json:"data"`
+}
+
+type GameData struct {
+	ID               string          `json:"id"`
+	Reference        string          `json:"reference"`
+	UserID           string          `json:"userId"`
+	Status           string          `json:"status"`
+	Phase            string          `json:"phase"`
+	Round            int             `json:"round"`
+	Winner           *GameTeam       `json:"winner"`
+	RoleDistribution map[string]int  `json:"role_distribution"`
+	Players          []PlayerData    `json:"players"`
+	Events           []GameEventData `json:"events"`
+	CreatedAt        string          `json:"created_at"`
+}
+
+func (g Game) ToData() GameData {
+	var distribution map[string]int
+	if g.RoleDistribution != nil {
+		distribution = g.RoleDistribution.V
+	}
+
+	players := make([]PlayerData, 0, len(g.Players))
+	for _, player := range g.Players {
+		players = append(players, player.ToData(true))
+	}
+
+	events := make([]GameEventData, 0, len(g.Events))
+	for _, event := range g.Events {
+		events = append(events, event.ToData())
+	}
+
+	return GameData{
+		ID:               g.ID,
+		Reference:        g.Reference(),
+		UserID:           g.UserID,
+		Status:           string(g.Status),
+		Phase:            string(g.Phase),
+		Round:            g.Round,
+		Winner:           g.Winner,
+		RoleDistribution: distribution,
+		Players:          players,
+		Events:           events,
+		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339Nano),
+	}
+}
+
+func StartGame(game *Game) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		return auth.Allow(user.ID == game.UserID)
+	}
+}
+
+func ViewGame(_ *Game) auth.Ability[User] {
+	return func(_ context.Context, _ *User) error {
+		return nil
+	}
+}
+
+func CreateGame() auth.Ability[User] {
+	return func(_ context.Context, _ *User) error {
+		return nil
+	}
+}

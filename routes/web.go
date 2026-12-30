@@ -1,0 +1,86 @@
+package routes
+
+import (
+	"net/http"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/middleware"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"app/handlers/games"
+	"app/handlers/gamestarts"
+	"app/handlers/home"
+	"app/handlers/passwordconfirmations"
+	"app/handlers/passwords"
+	"app/handlers/registrations"
+	"app/handlers/rules"
+	"app/handlers/sessions"
+	"app/handlers/settings"
+	"app/handlers/twofactor"
+	"app/handlers/verifications"
+)
+
+func Web(route *routing.Router, cfg *config.Config) {
+	route.Get("/", home.Show).Name("home")
+	route.Get("/rules", rules.Show).Name("rules")
+
+	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
+		route.Get("/login", sessions.Create).Name("login")
+		route.Post("/login", sessions.Store).Name("login.store")
+		route.Get("/register", registrations.Create).Name("register")
+		route.Post("/register", registrations.Store).Name("register.store")
+		route.Get("/forgot-password", passwords.Create).Name("password.request")
+		route.Post("/forgot-password", passwords.Store).Name("password.email")
+		route.Get("/reset-password/{token}", passwords.ResetForm).Name("password.reset")
+		route.Post("/reset-password", passwords.Update).Name("password.update")
+		route.Get("/two-factor-challenge", twofactor.ShowChallenge).Name("two-factor.challenge")
+		route.Post("/two-factor-challenge", twofactor.Challenge).Name("two-factor.login.store")
+	})
+	route.Post("/logout", sessions.Destroy).Name("logout").Middleware(auth.Authenticate{})
+
+	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+		route.Get("/games", games.Index).Name("games.index")
+		route.Get("/games/create", games.Create).Name("games.create")
+		route.Post("/games", games.Store).Name("games.store")
+		route.Get("/games/{game}", games.Show).Name("games.show")
+		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
+		route.Get("/api/games/{game}/state", games.State).Name("games.state")
+
+		route.Get("/settings/profile", settings.ProfileEdit).Name("profile.edit")
+		route.Patch("/settings/profile", settings.ProfileUpdate).Name("profile.update")
+
+		route.Get("/email/verify", verifications.Notice).Name("verification.notice")
+		route.Get("/email/verify/{id}/{hash}", verifications.Verify).Name("verification.verify")
+		route.Post("/email/verification-notification", verifications.Send).Name("verification.send")
+
+		route.Get("/user/confirm-password", passwordconfirmations.Create).Name("password.confirm")
+		route.Post("/user/confirm-password", passwordconfirmations.Store).Name("password.confirm.store")
+		route.Get("/user/confirmed-password-status", passwordconfirmations.Status).Name("password.confirmed-status")
+
+		route.Middleware(auth.RequirePassword{}).Group(func(route *routing.Router) {
+			route.Get("/settings/two-factor", twofactor.Show).Name("two-factor.show").Middleware(auth.RequireVerifiedEmail{})
+			route.Post("/user/two-factor-authentication", twofactor.Enable).Name("two-factor.enable")
+			route.Post("/user/confirmed-two-factor-authentication", twofactor.Confirm).Name("two-factor.confirm")
+			route.Get("/user/two-factor-qr-code", twofactor.QrCode).Name("two-factor.qr-code")
+			route.Get("/user/two-factor-secret-key", twofactor.SecretKey).Name("two-factor.secret-key")
+			route.Get("/user/two-factor-recovery-codes", twofactor.RecoveryCodes).Name("two-factor.recovery-codes")
+			route.Post("/user/two-factor-recovery-codes", twofactor.RegenerateRecoveryCodes).Name("two-factor.recovery-codes.regenerate")
+			route.Delete("/user/two-factor-authentication", twofactor.Disable).Name("two-factor.disable")
+		})
+	})
+
+	route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {
+		route.Delete("/settings/profile", settings.ProfileDestroy).Name("profile.destroy")
+		route.Get("/settings/password", settings.PasswordEdit).Name("user-password.edit")
+		route.Put("/settings/password", settings.PasswordUpdate).Name("user-password.update").Middleware(middleware.ThrottlePerMinute(6))
+		route.Get("/settings/appearance", settings.AppearanceEdit).Name("appearance.edit")
+	})
+
+	route.Redirect("/settings", "/settings/profile")
+
+	route.Fallback(func(*web.Request) *web.Response {
+		return web.Abort(http.StatusNotFound)
+	})
+}

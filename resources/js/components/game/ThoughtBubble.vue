@@ -47,7 +47,7 @@ function toggle() {
         >
             <div
                 v-if="expanded"
-                class="mt-2 overflow-hidden border border-white/10 bg-dark-primary/80 p-3"
+                class="mt-2 overflow-hidden border border-white/10 bg-dark-primary/70 px-3 py-2.5"
             >
                 <div class="mb-1 text-xs font-medium text-slate-500">
                     {{ playerName ? `${playerName}'s thinking` : 'Internal thinking' }}

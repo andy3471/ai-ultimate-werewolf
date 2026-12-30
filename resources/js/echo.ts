@@ -13,18 +13,25 @@ function envString(value: unknown): string | undefined {
     return undefined;
 }
 
-const soketi = window.__SOKETI__;
-const key = envString(soketi?.key) ?? envString(import.meta.env.VITE_PUSHER_APP_KEY);
-const host = envString(soketi?.host) ?? envString(import.meta.env.VITE_PUSHER_HOST);
-const port = Number(envString(soketi?.port) ?? envString(import.meta.env.VITE_PUSHER_PORT) ?? 443);
-const scheme = envString(soketi?.scheme) ?? envString(import.meta.env.VITE_PUSHER_SCHEME) ?? 'https';
-const cluster = envString(soketi?.cluster) ?? envString(import.meta.env.VITE_PUSHER_APP_CLUSTER) ?? 'mt1';
+function meta(name: string): string | undefined {
+    if (typeof document === 'undefined') {
+        return undefined;
+    }
+
+    return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content || undefined;
+}
+
+const key = meta('reverb-key') ?? envString(import.meta.env.VITE_REVERB_APP_KEY) ?? envString(import.meta.env.VITE_PUSHER_APP_KEY) ?? envString(window.__SOKETI__?.key);
+const host = meta('reverb-host') ?? envString(import.meta.env.VITE_REVERB_HOST) ?? envString(import.meta.env.VITE_PUSHER_HOST) ?? envString(window.__SOKETI__?.host);
+const port = Number(meta('reverb-port') ?? envString(import.meta.env.VITE_REVERB_PORT) ?? envString(import.meta.env.VITE_PUSHER_PORT) ?? envString(window.__SOKETI__?.port) ?? 443);
+const scheme = meta('reverb-scheme') ?? envString(import.meta.env.VITE_REVERB_SCHEME) ?? envString(import.meta.env.VITE_PUSHER_SCHEME) ?? envString(window.__SOKETI__?.scheme) ?? 'https';
+const cluster = envString(import.meta.env.VITE_PUSHER_APP_CLUSTER) ?? envString(window.__SOKETI__?.cluster) ?? 'mt1';
 
 window.Pusher = Pusher;
 
 if (key) {
     window.Echo = new Echo({
-        broadcaster: 'pusher',
+        broadcaster: 'reverb',
         key,
         cluster,
         wsHost: host,

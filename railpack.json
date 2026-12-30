@@ -1,15 +1,41 @@
 {
     "$schema": "https://schema.railpack.com",
+    "provider": "golang",
     "packages": {
         "node": "22"
     },
     "steps": {
-        "extensions": {
-            "commands": [
-                "install-php-extensions redis-6.3.0",
-                "..."
+        "frontend": {
+            "inputs": [
+                {
+                    "step": "packages:mise"
+                },
+                {
+                    "local": true,
+                    "include": [
+                        "."
+                    ]
+                }
             ],
-            "deployOutputs": []
+            "commands": [
+                "npm ci",
+                "npm run build"
+            ],
+            "deployOutputs": [
+                "public/build"
+            ]
         }
+    },
+    "deploy": {
+        "aptPackages": [
+            "ca-certificates",
+            "ffmpeg"
+        ],
+        "variables": {
+            "APP_BASE_PATH": "/app",
+            "SERVER_HOST": "0.0.0.0",
+            "SERVER_PORT": "80"
+        },
+        "startCommand": "./start-container.sh"
     }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { modelLabel, providerColor } from '@/features/games/modelMeta';
 import { roleMeta } from '@/features/games/roleMeta';
 import RoleTooltip from './RoleTooltip.vue';
 
@@ -47,53 +48,54 @@ const roleDisplay = computed(() => {
     };
 });
 
-const providerRing = computed(() => {
-    const map: Record<string, string> = {
-        openai: 'ring-emerald-500/40',
-        anthropic: 'ring-orange-500/40',
-        gemini: 'ring-accent-blue/40',
-    };
-    return map[props.player.provider] || 'ring-white/15';
-});
-
 const isAlive = computed(() => props.player.is_alive && !props.isEliminated);
 </script>
 
 <template>
     <div
         :class="[
-            'relative border px-3 py-3 transition-opacity duration-500',
+            'relative border px-3 py-2.5 transition-all duration-300',
             isAlive
-                ? 'border-white/10 bg-dark-secondary/70'
-                : 'border-white/5 bg-dark-primary/50 opacity-55',
+                ? 'border-white/10 bg-dark-secondary/65'
+                : 'border-white/5 bg-dark-primary/40 opacity-50',
         ]"
     >
-        <div
-            v-if="!isAlive"
-            class="pointer-events-none absolute inset-0 flex items-center justify-end pr-3"
-        >
-            <span class="text-xs font-medium text-red-400/80">Eliminated</span>
-        </div>
-
         <div class="flex items-center gap-3">
             <div
                 :class="[
-                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-md ring-1',
-                    providerRing,
-                    isAlive ? 'bg-dark-tertiary' : 'bg-dark-primary',
+                    'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold',
+                    isAlive
+                        ? 'border-white/15 bg-dark-tertiary text-slate-200'
+                        : 'border-white/5 bg-dark-primary text-slate-500',
                 ]"
             >
-                <span class="text-sm font-semibold text-slate-200">{{ player.name.charAt(0) }}</span>
+                <span>{{ player.name.charAt(0).toUpperCase() }}</span>
+                <span
+                    v-if="isAlive"
+                    class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-dark-secondary bg-emerald-400"
+                    aria-label="Alive"
+                />
             </div>
             <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-semibold text-gray-100">{{ player.name }}</div>
-                <RoleTooltip v-if="roleDisplay" :role="roleDisplay.label">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-semibold text-slate-400" aria-hidden="true">{{ roleDisplay.mark }}</span>
-                        <span :class="['text-xs font-medium', roleDisplay.color]">{{ roleDisplay.label }}</span>
-                    </div>
-                </RoleTooltip>
-                <div v-else class="text-xs text-slate-500">Role hidden</div>
+                <div class="flex items-center gap-2">
+                    <span class="truncate text-sm font-semibold text-gray-100">{{ player.name }}</span>
+                    <span v-if="!isAlive" class="shrink-0 text-[10px] font-medium tracking-wide text-red-400/80 uppercase">
+                        Out
+                    </span>
+                </div>
+                <div class="mt-0.5 flex items-center justify-between gap-2">
+                    <RoleTooltip v-if="roleDisplay" :role="roleDisplay.label">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-semibold text-slate-500" aria-hidden="true">{{ roleDisplay.mark }}</span>
+                            <span :class="['text-xs font-medium', roleDisplay.color]">{{ roleDisplay.label }}</span>
+                        </div>
+                    </RoleTooltip>
+                    <div v-else class="text-xs text-slate-500">Role hidden</div>
+                    <span
+                        :class="['truncate text-[10px] font-medium', isAlive ? providerColor(player.provider) : 'text-slate-600']"
+                        :title="modelLabel(player.provider, player.model)"
+                    >{{ modelLabel(player.provider, player.model) }}</span>
+                </div>
             </div>
         </div>
     </div>
