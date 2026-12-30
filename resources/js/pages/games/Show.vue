@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import GameLog from '@/components/game/GameLog.vue';
 import PhaseIndicator from '@/components/game/PhaseIndicator.vue';
 import PlayerCard from '@/components/game/PlayerCard.vue';
@@ -17,9 +17,11 @@ import type { GameData, PlayerData } from '@/types';
 const props = defineProps<{
     game: GameData;
     canStart: boolean;
+    canEnd: boolean;
 }>();
 
 const starting = ref(false);
+const ending = ref(false);
 const showAllRoles = ref(false);
 
 const {
@@ -37,6 +39,72 @@ onMounted(() => {
     document.addEventListener('click', handleFirstClick);
 });
 
+let heartbeatTimer: number | undefined;
+let presenceActive = false;
+
+function csrfToken(): string {
+    return (
+        document
+            .querySelector('meta[name="csrf-token"]')
+            ?.getAttribute('content') ?? ''
+    );
+}
+
+function presenceHeaders(): HeadersInit {
+    return {
+        Accept: 'application/json',
+        'X-CSRF-TOKEN': csrfToken(),
+    };
+}
+
+function markPresence() {
+    if (document.visibilityState === 'hidden') {
+        return;
+    }
+    presenceActive = true;
+    fetch(routes.games.presence(props.game.id), {
+        method: 'POST',
+        headers: presenceHeaders(),
+        keepalive: true,
+    }).catch(() => {});
+}
+
+function clearPresence() {
+    if (!presenceActive) {
+        return;
+    }
+    presenceActive = false;
+    fetch(routes.games.presence(props.game.id), {
+        method: 'DELETE',
+        headers: presenceHeaders(),
+        keepalive: true,
+    }).catch(() => {});
+}
+
+function handleVisibilityChange() {
+    if (document.visibilityState === 'hidden') {
+        clearPresence();
+    } else {
+        markPresence();
+    }
+}
+
+onMounted(() => {
+    markPresence();
+    heartbeatTimer = window.setInterval(markPresence, 10000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', clearPresence);
+});
+
+onUnmounted(() => {
+    if (heartbeatTimer) {
+        window.clearInterval(heartbeatTimer);
+    }
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('pagehide', clearPresence);
+    clearPresence();
+});
+
 const {
     currentPhase,
     currentRound,
@@ -47,6 +115,7 @@ const {
     revealedRoles,
     winner: liveWinner,
     winnerMessage,
+    ended: liveEnded,
 } = useGameChannel(props.game.id, {
     onEvent(event) {
         if (event.audio_url) {
@@ -105,20 +174,46 @@ const isPending = computed(
     () => props.game.status === 'pending' && !currentPhase.value,
 );
 const showStartButton = computed(() => isPending.value && props.canStart);
+const isEnded = computed(
+    () => liveEnded.value || props.game.status === 'ended',
+);
 const isLive = computed(
-    () => props.game.status === 'running' || !!currentPhase.value,
+    () =>
+        props.game.status === 'running' ||
+        (!!currentPhase.value &&
+            currentPhase.value !== 'lobby' &&
+            currentPhase.value !== 'game_over'),
 );
 const isFinished = computed(
-    () => props.game.status === 'finished' || !!winner.value,
+    () =>
+        props.game.status === 'finished' ||
+        props.game.status === 'ended' ||
+        phase.value === 'game_over' ||
+        !!winner.value ||
+        liveEnded.value,
 );
 const isAbandoned = computed(
     () => props.game.status === 'failed' && !isFinished.value,
+);
+const showEndButton = computed(
+    () =>
+        props.canEnd &&
+        !isPending.value &&
+        !isFinished.value &&
+        !isAbandoned.value,
 );
 
 const statusMeta = computed(() => {
     if (isPending.value) {
         return {
             label: 'Lobby',
+            pill: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+            dot: 'bg-amber-300',
+        };
+    }
+    if (isEnded.value && !winner.value) {
+        return {
+            label: 'Ended',
             pill: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
             dot: 'bg-amber-300',
         };
@@ -194,6 +289,7 @@ function formatDate(dateStr: string) {
 
 function startGame() {
     starting.value = true;
+    markPresence();
     router.post(
         routes.games.start(props.game.id),
         {},
@@ -201,6 +297,27 @@ function startGame() {
             preserveScroll: true,
             onFinish: () => {
                 pollUntilStarted();
+            },
+        },
+    );
+}
+
+function endGame() {
+    if (
+        !window.confirm(
+            'End this game now? It cannot be resumed and any running phase will stop.',
+        )
+    ) {
+        return;
+    }
+    ending.value = true;
+    router.post(
+        routes.games.end(props.game.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                ending.value = false;
             },
         },
     );
@@ -298,39 +415,50 @@ function displayPlayer(player: PlayerData) {
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
-                        :class="
-                            muted
-                                ? 'border-white/10 bg-dark-tertiary text-slate-500 hover:text-slate-300'
-                                : 'border-white/20 bg-white/5 text-gray-100 hover:bg-white/10'
-                        "
-                        :title="muted ? 'Unmute voices' : 'Mute voices'"
-                        @click="toggleMute"
-                    >
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            class="h-4 w-4"
-                            viewBox="0 0 20 20"
-                            fill="currentColor"
-                            aria-hidden="true"
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button
+                            v-if="showEndButton"
+                            type="button"
+                            class="inline-flex items-center gap-2 rounded-md border border-red-400/25 bg-red-950/20 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-60"
+                            :disabled="ending"
+                            @click="endGame"
                         >
-                            <path
-                                v-if="!muted"
-                                fill-rule="evenodd"
-                                d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
-                                clip-rule="evenodd"
-                            />
-                            <path
-                                v-else
-                                fill-rule="evenodd"
-                                d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
-                                clip-rule="evenodd"
-                            />
-                        </svg>
-                        {{ muted ? 'Muted' : 'Voices on' }}
-                    </button>
+                            {{ ending ? 'Ending…' : 'End game' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
+                            :class="
+                                muted
+                                    ? 'border-white/10 bg-dark-tertiary text-slate-500 hover:text-slate-300'
+                                    : 'border-white/20 bg-white/5 text-gray-100 hover:bg-white/10'
+                            "
+                            :title="muted ? 'Unmute voices' : 'Mute voices'"
+                            @click="toggleMute"
+                        >
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="h-4 w-4"
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    v-if="!muted"
+                                    fill-rule="evenodd"
+                                    d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
+                                    clip-rule="evenodd"
+                                />
+                                <path
+                                    v-else
+                                    fill-rule="evenodd"
+                                    d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
+                                    clip-rule="evenodd"
+                                />
+                            </svg>
+                            {{ muted ? 'Muted' : 'Voices on' }}
+                        </button>
+                    </div>
                 </div>
             </header>
 
@@ -490,6 +618,19 @@ function displayPlayer(player: PlayerData) {
                         <span v-else>Start game</span>
                     </button>
                 </div>
+            </section>
+
+            <section
+                v-if="isEnded && !winnerBanner"
+                class="mt-5 border border-amber-400/20 bg-amber-400/10 px-5 py-4"
+            >
+                <h2 class="text-base font-semibold text-amber-200">
+                    This game was ended by the host
+                </h2>
+                <p class="mt-1 text-sm text-amber-200/70">
+                    It stopped before a winner was decided. The log below is
+                    preserved.
+                </p>
             </section>
 
             <section

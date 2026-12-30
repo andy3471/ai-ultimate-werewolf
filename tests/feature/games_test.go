@@ -183,6 +183,60 @@ func TestGameStoreEnforcesMonthlyLimit(t *testing.T) {
 	}
 }
 
+func TestOwnerCanEndGameManually(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	game := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDayDiscussion
+		g.Round = 2
+	})
+	other := client.Create(factories.User)
+
+	client.ActingAs(&other).Post("/games/"+game.ID+"/end", nil).AssertForbidden()
+
+	client.ActingAs(&owner).WithoutRedirects().Post("/games/"+game.ID+"/end", nil).AssertStatus(302)
+	client.Refresh(&game)
+	if game.Status != models.StatusEnded || game.Phase != models.PhaseGameOver {
+		t.Fatalf("game = status:%s phase:%s, want ended/game_over", game.Status, game.Phase)
+	}
+	event, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", game.ID).
+		WhereEq("type", "game_end").
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Values()["manual"] != true {
+		t.Fatalf("manual end event data = %#v", event.Values())
+	}
+}
+
+func TestGameStoreRejectsTooManyExpensiveModels(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":             "test-openai-key",
+		"ANTHROPIC_API_KEY":          "",
+		"GEMINI_API_KEY":             "",
+		"GAME_EXPENSIVE_MODEL_LIMIT": "1",
+	}))
+	user := client.Create(factories.User)
+
+	payload := gamePayload(5)
+	players := payload["players"].([]map[string]string)
+	players[0]["model"] = "gpt-6.3-astra"
+	players[1]["model"] = "gpt-6.3-astra"
+
+	client.From("/games/create").
+		ActingAs(&user).
+		PostJSON("/games", payload).
+		AssertStatus(422).
+		AssertInvalid("players")
+
+	client.ActingAs(&user).Get("/games/create").
+		AssertOK().
+		AssertProp("expensiveModelLimit", 1)
+}
+
 func TestGameCreateAllowsWhenLimitDisabled(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
 		"OPENAI_API_KEY":     "test-openai-key",

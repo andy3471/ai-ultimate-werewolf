@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/aitest"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
 
@@ -73,6 +74,46 @@ func TestRunCurrentPhaseDelayAndStaleNoop(t *testing.T) {
 			job.Delay == 2*time.Second
 	})
 
+}
+
+func TestRunCurrentPhasePausesWithoutViewerAndResumes(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"GAME_AUTO_PAUSE": "true"}))
+	user := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDusk
+		g.Round = 2
+		g.PhaseStep = 0
+	})
+	createPlayer(client, gameModel, models.RoleWerewolf, 0)
+	createPlayer(client, gameModel, models.RoleVillager, 1)
+	createPlayer(client, gameModel, models.RoleVillager, 2)
+	queued := queuetest.New(client)
+
+	client.Attempt(jobs.RunCurrentPhase{
+		GameID:            gameModel.ID,
+		ExpectedRound:     2,
+		ExpectedPhase:     string(models.PhaseDusk),
+		ExpectedPhaseStep: 0,
+	}).AssertSucceeded()
+
+	client.Refresh(&gameModel)
+	if gameModel.Phase != models.PhaseDusk || gameModel.Round != 2 {
+		t.Fatalf("paused game advanced: phase:%s round:%d", gameModel.Phase, gameModel.Round)
+	}
+	queued.AssertNothingPushed()
+
+	client.ActingAs(&user).Post("/api/games/"+gameModel.ID+"/presence", nil).AssertOK()
+	client.Refresh(&gameModel)
+	if gameModel.Status != models.StatusRunning {
+		t.Fatalf("status = %s, want running", gameModel.Status)
+	}
+	queued.AssertPushed(func(job queuetest.Job[jobs.RunCurrentPhase]) bool {
+		return job.Job.GameID == gameModel.ID &&
+			job.Job.ExpectedRound == 2 &&
+			job.Job.ExpectedPhase == string(models.PhaseDusk) &&
+			job.Job.ExpectedPhaseStep == 0
+	})
 }
 
 func TestRunCurrentPhaseStaleNoop(t *testing.T) {

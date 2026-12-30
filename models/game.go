@@ -17,7 +17,12 @@ const (
 	StatusRunning  GameStatus = "running"
 	StatusFinished GameStatus = "finished"
 	StatusFailed   GameStatus = "failed"
+	StatusEnded    GameStatus = "ended"
 )
+
+func (s GameStatus) IsTerminal() bool {
+	return s == StatusFinished || s == StatusFailed || s == StatusEnded
+}
 
 type GamePhase string
 
@@ -193,6 +198,12 @@ func (g Game) ToData() GameData {
 }
 
 func StartGame(game *Game) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		return auth.Allow(user.ID == game.UserID)
+	}
+}
+
+func EndGame(game *Game) auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		return auth.Allow(user.ID == game.UserID)
 	}

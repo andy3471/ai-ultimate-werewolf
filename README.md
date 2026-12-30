@@ -36,7 +36,9 @@ If the `laravel` CLI is not on your `PATH`, run the same commands through Go, e.
 
 Set provider keys in `.env`. Local development defaults to SQLite (`DATABASE_URL=sqlite:storage/database.sqlite`); set a PostgreSQL URL for production.
 
-AI usage and signup protections default to 5 created games per user per calendar month (`GAME_MONTHLY_LIMIT`) and 3 registration attempts per IP per day (`REGISTRATION_DAILY_LIMIT`). Set either to `0` to disable that limit. Registration also rejects common email-alias duplicates such as `name+tag@example.com` and Gmail dot variants.
+AI usage and signup protections default to 5 created games per user per calendar month (`GAME_MONTHLY_LIMIT`), at most 1 expensive-model player slot per game (`GAME_EXPENSIVE_MODEL_LIMIT`; set `0` to block expensive models or `-1` for unlimited), and 3 registration attempts per IP per day (`REGISTRATION_DAILY_LIMIT`). Set monthly/registration limits to `0` to disable them. Registration also rejects common email-alias duplicates such as `name+tag@example.com` and Gmail dot variants.
+
+Games are 5–12 players. With `GAME_AUTO_PAUSE=true` (the default), a running game pauses between phase steps when no game page is open and resumes when it is reopened; the host can also end a running game manually from the game page. Each AI call logs its token usage (`ai_usage`) for cost auditing.
 
 ## Running locally
 

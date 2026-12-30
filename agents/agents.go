@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/ai"
@@ -84,6 +85,7 @@ In the opening round you MUST speak (wants_to_speak = true).`, roleInstructions,
 	if err != nil {
 		return DiscussionResult{}, err
 	}
+	logUsage(ctx, "discussion", provider, modelID, res.Usage)
 
 	return res.Output, nil
 }
@@ -111,6 +113,7 @@ Think carefully about your choice and explain your reasoning.`, roleInstructions
 	if err != nil {
 		return NightActionResult{}, err
 	}
+	logUsage(ctx, "night-action", provider, modelID, res.Usage)
 
 	return res.Output, nil
 }
@@ -139,6 +142,7 @@ Explain your reasoning publicly (other players will see this).`, roleInstruction
 	if err != nil {
 		return VoteResult{}, err
 	}
+	logUsage(ctx, "vote", provider, modelID, res.Usage)
 
 	return res.Output, nil
 }
@@ -163,6 +167,20 @@ Rules:
 	if err != nil {
 		return "", err
 	}
+	logUsage(ctx, "narrator", "openai", "gpt-4o-mini", res.Usage)
 
 	return res.Text, nil
+}
+
+func logUsage(ctx context.Context, agent, provider, modelID string, usage ai.Usage) {
+	slog.InfoContext(ctx, "ai_usage",
+		"agent", agent,
+		"provider", provider,
+		"model", modelID,
+		"input_tokens", usage.InputTokens,
+		"output_tokens", usage.OutputTokens,
+		"cache_read_tokens", usage.CacheReadTokens,
+		"cache_write_tokens", usage.CacheWriteTokens,
+		"total_tokens", usage.TotalTokens(),
+	)
 }

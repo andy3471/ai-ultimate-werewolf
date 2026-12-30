@@ -35,6 +35,10 @@ func (j RunGame) Handle(ctx context.Context) error {
 	if err != nil {
 		return nil
 	}
+	if gameModel.Status.IsTerminal() {
+		slog.InfoContext(ctx, "run_game_job_terminal_noop", "game_id", gameModel.ID, "status", gameModel.Status)
+		return nil
+	}
 
 	engine := game.NewEngine()
 	if err := engine.StartGame(ctx, &gameModel); err != nil {

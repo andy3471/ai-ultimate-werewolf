@@ -10,6 +10,8 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/appearances"
+	"app/handlers/gameends"
+	"app/handlers/gamepresences"
 	"app/handlers/games"
 	"app/handlers/gamestarts"
 	"app/handlers/gamestates"
@@ -49,7 +51,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games", games.Store).Name("games.store")
 		route.Get("/games/{game}", games.Show).Name("games.show")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
+		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
 		route.Get("/api/games/{game}/state", gamestates.Show).Name("games.state")
+		route.Post("/api/games/{game}/presence", gamepresences.Store).Name("games.presence.store")
+		route.Delete("/api/games/{game}/presence", gamepresences.Destroy).Name("games.presence.destroy")
 
 		route.Get("/settings/profile", profiles.Edit).Name("profile.edit")
 		route.Patch("/settings/profile", profiles.Update).Name("profile.update")

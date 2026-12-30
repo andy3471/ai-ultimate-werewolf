@@ -26,6 +26,34 @@ func TestGameReference(t *testing.T) {
 	}
 }
 
+func TestRunStepReturnsProviderErrorInsteadOfContinuing(t *testing.T) {
+	client := tests.New(t)
+	gameModel := client.Create(factories.Game, func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDayDiscussion
+		g.Round = 1
+		g.PhaseStep = 0
+	})
+	createPlayer(client, gameModel, models.RoleVillager, 0)
+	aitest.New(client).PreventStrayPrompts()
+
+	engine := game.NewEngine()
+	if _, err := engine.RunStep(client.Context(), &gameModel); err == nil {
+		t.Fatal("expected provider error from RunStep")
+	}
+
+	count, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "error").
+		Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("error events = %d, want 1", count)
+	}
+}
+
 func TestNightOneSkipsWerewolfAndBodyguard(t *testing.T) {
 	client := tests.New(t)
 	gameModel := client.Create(factories.Game, func(g *models.Game) {

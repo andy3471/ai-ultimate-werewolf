@@ -9,6 +9,7 @@ import { routes } from '@/routes';
 interface ModelOption {
     id: string;
     name: string;
+    expensive: boolean;
 }
 
 interface ProviderOption {
@@ -34,6 +35,7 @@ type Quota = {
 const props = defineProps<{
     availableProviders: ProviderOption[];
     availablePersonalities: string[];
+    expensiveModelLimit: number;
     quota: Quota;
 }>();
 
@@ -83,20 +85,47 @@ function buildDefaultPlayers(): PlayerSlot[] {
         return [];
     }
 
-    const allModels: { provider: string; model: string }[] = [];
+    const allModels: {
+        provider: string;
+        model: string;
+        expensive: boolean;
+    }[] = [];
     for (const provider of providers) {
         for (const model of provider.models) {
-            allModels.push({ provider: provider.id, model: model.id });
+            allModels.push({
+                provider: provider.id,
+                model: model.id,
+                expensive: model.expensive,
+            });
         }
     }
     if (allModels.length === 0) {
         return [];
     }
-
+    const standardModels = allModels.filter((entry) => !entry.expensive);
+    const expensiveModels = allModels.filter((entry) => entry.expensive);
     const count = Math.min(7, Math.max(5, allModels.length));
+    const expensiveLimit =
+        props.expensiveModelLimit < 0
+            ? expensiveModels.length * count
+            : props.expensiveModelLimit;
     const usedNames: string[] = [];
+    let expensiveUsed = 0;
     return Array.from({ length: count }, (_, i) => {
-        const entry = allModels[i % allModels.length];
+        let entry = allModels[i % allModels.length];
+        if (i < standardModels.length) {
+            entry = standardModels[i];
+        } else if (
+            expensiveModels.length > 0 &&
+            expensiveUsed < expensiveLimit
+        ) {
+            entry = expensiveModels[expensiveUsed % expensiveModels.length];
+        } else if (standardModels.length > 0) {
+            entry = standardModels[i % standardModels.length];
+        }
+        if (entry.expensive) {
+            expensiveUsed++;
+        }
         const name = nextName(usedNames);
         usedNames.push(name);
         return {
@@ -120,6 +149,42 @@ function getModelsForProvider(providerId: string): ModelOption[] {
     );
 }
 
+function isExpensive(providerId: string, modelId: string): boolean {
+    return (
+        getModelsForProvider(providerId).find((model) => model.id === modelId)
+            ?.expensive ?? false
+    );
+}
+
+const expensiveCount = computed(
+    () =>
+        players.value.filter((player) =>
+            isExpensive(player.provider, player.model),
+        ).length,
+);
+
+function canSelectExpensive(
+    providerId: string,
+    modelId: string,
+    currentProvider: string,
+    currentModel: string,
+): boolean {
+    if (props.expensiveModelLimit < 0) {
+        return true;
+    }
+    if (!isExpensive(providerId, modelId)) {
+        return true;
+    }
+    if (
+        providerId === currentProvider &&
+        modelId === currentModel &&
+        isExpensive(currentProvider, currentModel)
+    ) {
+        return true;
+    }
+    return expensiveCount.value < props.expensiveModelLimit;
+}
+
 function addPlayer() {
     if (!hasProviders.value) {
         return;
@@ -128,7 +193,9 @@ function addPlayer() {
     const providerIndex =
         players.value.length % props.availableProviders.length;
     const provider = props.availableProviders[providerIndex];
-    const model = provider?.models[0];
+    const model =
+        provider?.models.find((option) => !option.expensive) ??
+        provider?.models[0];
     if (!provider || !model) {
         return;
     }
@@ -153,6 +220,11 @@ function removePlayer(index: number) {
 function onProviderChange(index: number) {
     const slot = players.value[index];
     const models = getModelsForProvider(slot.provider);
+    const standard = models.find((model) => !model.expensive);
+    if (standard) {
+        slot.model = standard.id;
+        return;
+    }
     if (models.length > 0) {
         slot.model = models[0].id;
     }
@@ -267,8 +339,16 @@ const roleBreakdown = computed(() => {
                             Set the table for {{ players.length }} players
                             (5–12). Roles are shuffled at kickoff.
                         </p>
-                        <div class="mt-3">
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
                             <GameQuota :quota="quota" />
+                            <span
+                                v-if="expensiveModelLimit >= 0"
+                                class="inline-flex rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-400"
+                            >
+                                Expensive models: {{ expensiveCount }}/{{
+                                    expensiveModelLimit
+                                }}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -417,8 +497,21 @@ const roleBreakdown = computed(() => {
                                             )"
                                             :key="model.id"
                                             :value="model.id"
+                                            :disabled="
+                                                !canSelectExpensive(
+                                                    player.provider,
+                                                    model.id,
+                                                    player.provider,
+                                                    player.model,
+                                                )
+                                            "
                                         >
-                                            {{ model.name }}
+                                            {{ model.name
+                                            }}{{
+                                                model.expensive
+                                                    ? ' (expensive)'
+                                                    : ''
+                                            }}
                                         </option>
                                     </select>
                                 </div>

@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -73,6 +74,7 @@ func (e *Engine) RunStep(ctx context.Context, game *models.Game) (int, error) {
 		if createErr != nil {
 			return 0, createErr
 		}
+		return 0, fmt.Errorf("run phase %s round %d: %w", game.Phase, game.Round, err)
 	} else if !transitioned {
 		game.PhaseStep++
 		if err := model.Save(ctx, game); err != nil {

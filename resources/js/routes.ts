@@ -30,6 +30,8 @@ export const routes = {
         store: '/games',
         show: (gameId: string) => `/games/${gameId}`,
         start: (gameId: string) => `/games/${gameId}/start`,
+        end: (gameId: string) => `/games/${gameId}/end`,
         state: (gameId: string) => `/api/games/${gameId}/state`,
+        presence: (gameId: string) => `/api/games/${gameId}/presence`,
     },
 } as const;

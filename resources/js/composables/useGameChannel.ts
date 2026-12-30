@@ -47,6 +47,7 @@ export function useGameChannel(
     const revealedRoles = ref<Map<string, string>>(new Map());
     const winner = ref<string | null>(null);
     const winnerMessage = ref<string>('');
+    const ended = ref(false);
     const isConnected = ref(false);
 
     let channel: Channel | null = null;
@@ -83,7 +84,10 @@ export function useGameChannel(
         );
 
         gameChannel.listen('.game.ended', (data: GameEndedEvent) => {
-            winner.value = data.winner;
+            ended.value = true;
+            if (data.winner) {
+                winner.value = data.winner;
+            }
             winnerMessage.value = data.message;
         });
 
@@ -111,6 +115,7 @@ export function useGameChannel(
         revealedRoles,
         winner,
         winnerMessage,
+        ended,
         isConnected,
     };
 }

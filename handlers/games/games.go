@@ -74,6 +74,7 @@ func Create(r *web.Request) *web.Response {
 	return inertia.Render("games/Create", inertia.Props{
 		"availableProviders":     availableProviders(r),
 		"availablePersonalities": availablePersonalities(),
+		"expensiveModelLimit":    services.From(r).ExpensiveModelLimit,
 		"quota":                  quota,
 	})
 }
@@ -91,6 +92,20 @@ func Store(r *web.Request) *web.Response {
 	}
 	if quota.Limit > 0 && quota.Remaining <= 0 {
 		return web.Invalid("limit", fmt.Sprintf("You have reached this month's limit of %d games. Your quota resets on %s.", quota.Limit, quota.ResetsAt.Format("2 Jan")))
+	}
+
+	expensiveLimit := services.From(r).ExpensiveModelLimit
+	expensiveCount := 0
+	for _, player := range form.Players {
+		if isExpensiveModel(player.Provider, player.Model) {
+			expensiveCount++
+		}
+	}
+	if expensiveLimit >= 0 && expensiveCount > expensiveLimit {
+		if expensiveLimit == 0 {
+			return web.Invalid("players", "Expensive models are not available right now. Choose a standard model instead.")
+		}
+		return web.Invalid("players", fmt.Sprintf("You can use at most %d expensive model(s) per game.", expensiveLimit))
 	}
 
 	slots := make([]game.PlayerSlot, 0, len(form.Players))
@@ -127,9 +142,14 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	canEnd, err := auth.Can(r, models.EndGame(loaded))
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	return inertia.Render("games/Show", inertia.Props{
 		"game":     loaded.ToData(),
 		"canStart": canStart,
+		"canEnd":   canEnd,
 	})
 }
