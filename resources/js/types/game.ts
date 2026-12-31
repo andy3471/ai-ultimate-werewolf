@@ -13,7 +13,6 @@ export type GameRole =
     | 'alpha_wolf'
     | 'venomfang'
     | 'brewer'
-    | 'empath'
     | 'marksman'
     | 'wretch'
     | 'outcast'

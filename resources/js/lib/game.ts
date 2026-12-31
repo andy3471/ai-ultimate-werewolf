@@ -149,7 +149,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         team: 'Village',
         teamColor: 'text-sky-300',
         bg: 'bg-sky-950/60',
-        short: 'Each night learns a vague omen: a shadow means Pack, Misled, or affected — not a hard check.',
+        short: 'Each night learns only whether at least one living neighbour carries a Pack shadow — never who.',
     },
     bodyguard: {
         mark: 'B',
@@ -232,15 +232,6 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         bg: 'bg-sky-950/60',
         short: 'Each night makes a player Drunk: ability fails and information may be false tonight and through the next day.',
     },
-    empath: {
-        mark: 'E',
-        icon: 'E',
-        label: 'Empath',
-        team: 'Village',
-        teamColor: 'text-sky-300',
-        bg: 'bg-sky-950/60',
-        short: 'Learns only whether at least one living neighbour carries a shadow — not who or how many.',
-    },
     marksman: {
         mark: 'Mk',
         icon: 'Mk',
@@ -266,7 +257,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         team: 'Village',
         teamColor: 'text-indigo-300',
         bg: 'bg-indigo-950/60',
-        short: 'Village-aligned, but Seer and Empath register you as Pack-aligned.',
+        short: 'Village-aligned, but Seer reads you as Pack-aligned.',
     },
     saint: {
         mark: 'St',
@@ -301,7 +292,6 @@ const DISPLAY_NAME_TO_ROLE: Record<string, GameRole> = {
     'Alpha Wolf': 'alpha_wolf',
     Venomfang: 'venomfang',
     Brewer: 'brewer',
-    Empath: 'empath',
     Marksman: 'marksman',
     Wretch: 'wretch',
     Outcast: 'outcast',

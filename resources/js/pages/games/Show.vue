@@ -108,6 +108,8 @@ const showAllRoles = ref(false);
 const selectedPlayerId = ref<string | null>(null);
 const actionTargetIds = ref<string[]>([]);
 const actionTargetId = ref<string | null>(null);
+const pendingChargeTargetId = ref<string | null>(null);
+const chargeBusy = ref(false);
 const replayActive = ref(false);
 const replayIndex = ref(0);
 const replayPlaying = ref(false);
@@ -322,7 +324,7 @@ const description = computed(() => {
             case 'dawn':
                 return 'Dawn breaks — resolve any dying shot and start the day.';
             case 'day':
-                return 'Day discussion — speak freely, charge, and vote.';
+                return 'Day discussion — talk it out. Charge from a seat when ready.';
             case 'dusk':
                 return 'Dusk — finish any dying shot and end the day.';
             case 'game_over':
@@ -469,6 +471,65 @@ const mySeat = computed(() => {
         ) ?? null
     );
 });
+const myHowlPlayer = computed(
+    () =>
+        howlState.value?.players.find(
+            (player) => player.id === currentGame.value.viewer_player_id,
+        ) ?? null,
+);
+const chargeableIds = computed(() => {
+    if (!isHowlGame.value || !howlState.value || replayActive.value) {
+        return [];
+    }
+    const state = howlState.value;
+    const mine = myHowlPlayer.value;
+    if (!mine || !mine.alive) {
+        return [];
+    }
+    if (
+        state.phase !== 'day' ||
+        state.active_charge ||
+        state.banishment_used_today ||
+        state.pending_hunter ||
+        state.pending_hunter_id ||
+        (mine.charges_used_today ?? 0) > 0
+    ) {
+        return [];
+    }
+    return state.players
+        .filter((player) => player.alive && player.id !== mine.id)
+        .map((player) => player.id);
+});
+const pendingChargePlayer = computed(() => {
+    if (!pendingChargeTargetId.value) {
+        return null;
+    }
+    const howl = howlState.value?.players.find(
+        (player) => player.id === pendingChargeTargetId.value,
+    );
+    if (howl) {
+        return { id: howl.id, name: howl.name };
+    }
+    const player = currentGame.value.players.find(
+        (entry) => entry.id === pendingChargeTargetId.value,
+    );
+    return player ? { id: player.id, name: player.name } : null;
+});
+const keeperIsAI = computed(() => currentGame.value.keeper_mode === 'ai');
+const keeperDisplayName = computed(() => {
+    if (keeperIsAI.value) {
+        return 'AI Keeper';
+    }
+    if (props.keeperName) {
+        return props.keeperName;
+    }
+    if (keeperClaimedByMe.value) {
+        const user = page.props.auth?.user as { name?: string } | undefined;
+        return user?.name || 'Keeper';
+    }
+    return keeperClaimed.value ? 'Human Keeper' : 'Keeper';
+});
+
 const openHumanSeats = computed(
     () =>
         seatPlayers.value.filter(
@@ -654,6 +715,81 @@ function leaveSeat() {
         },
     });
 }
+
+function requestCharge(playerId: string) {
+    if (!chargeableIds.value.includes(playerId)) {
+        return;
+    }
+    pendingChargeTargetId.value = playerId;
+}
+function cancelCharge() {
+    if (chargeBusy.value) {
+        return;
+    }
+    pendingChargeTargetId.value = null;
+}
+function confirmCharge() {
+    if (!pendingChargeTargetId.value || chargeBusy.value) {
+        return;
+    }
+    chargeBusy.value = true;
+    router.post(
+        routes.games.action(currentGame.value.id),
+        {
+            type: 'open_charge',
+            target_id: pendingChargeTargetId.value,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                pendingChargeTargetId.value = null;
+                void pollGameState();
+            },
+            onFinish: () => {
+                chargeBusy.value = false;
+            },
+        },
+    );
+}
+
+const keeperSpeaking = computed(() => {
+    const keeperVoiceEvent = (event: GameEventData | null | undefined) => {
+        if (!event) {
+            return false;
+        }
+        if (event.type === 'keeper_say') {
+            return true;
+        }
+        if (!keeperIsAI.value) {
+            return false;
+        }
+        return [
+            'night_started',
+            'day_started',
+            'no_death',
+            'death',
+            'banishment',
+            'dying_shot',
+            'saint_banished',
+            'game_end',
+        ].includes(event.type);
+    };
+    if (replayActive.value) {
+        return keeperVoiceEvent(replayCurrentEvent.value);
+    }
+    if (!isLive.value || isFinished.value) {
+        return false;
+    }
+    if (audioPlaying.value && playingUrl.value) {
+        const playing = (allEvents.value ?? []).find(
+            (event) => event.audio_url === playingUrl.value,
+        );
+        if (playing) {
+            return keeperVoiceEvent(playing);
+        }
+    }
+    return keeperVoiceEvent(displayedEvent.value);
+});
 
 const statusMeta = computed(() => {
     if (replayActive.value) {
@@ -1611,22 +1747,26 @@ function pollUntilStarted(attempts = 0) {
                         :speech="latestSpeech"
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
-                        :center-action-active="isPending || showHumanActions || showHowlPanel"
+                        :center-action-active="isPending || showHumanActions"
                         :my-player-id="mySeat?.id ?? null"
                         :pending-lobby="isPending"
+                        :keeper-name="isHowlGame ? keeperDisplayName : null"
+                        :keeper-is-ai="keeperIsAI"
+                        :keeper-speaking="isHowlGame && keeperSpeaking"
+                        :chargeable-ids="chargeableIds"
+                        :with-bottom-bar="showHowlPanel"
                         @select="handleSeatSelect"
                         @leave-seat="leaveSeat"
+                        @charge="requestCharge"
                     >
                         <template #center-action>
                             <div
                                 v-if="isPending && hasHumanSeats"
-                                class="flex w-full flex-col items-center gap-2 md:pointer-events-none md:relative md:block md:h-full"
+                                class="flex w-full flex-col items-center gap-2 md:pointer-events-none"
                             >
+                                <div class="pointer-events-auto flex flex-col items-center gap-2">
                                 <div
-                                    class="pointer-events-auto md:absolute md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2"
-                                >
-                                <div
-                                    class="mx-auto flex h-60 w-60 flex-col items-center justify-center overflow-hidden rounded-full border border-white/25 bg-[#14120f] px-6 py-4 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
+                                    class="mx-auto flex h-48 w-48 flex-col items-center justify-center overflow-hidden rounded-full border border-white/25 bg-[#14120f] px-4 py-3 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
                                 >
                                     <p class="text-[10px] font-medium tracking-[0.2em] text-gray-400 uppercase">
                                         Keeper
@@ -1665,7 +1805,7 @@ function pollUntilStarted(attempts = 0) {
                                     <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
                                 </div>
-                                <div class="pointer-events-auto flex flex-col items-center gap-2 md:absolute md:top-[calc(50%+8rem)] md:left-1/2 md:w-[22rem] md:-translate-x-1/2">
+                                <div class="pointer-events-auto flex w-[min(18rem,86vw)] flex-col items-center gap-1.5 text-center">
                                 <p
                                     v-if="seatError"
                                     class="max-w-[17rem] text-xs text-red-200/90"
@@ -1714,7 +1854,7 @@ function pollUntilStarted(attempts = 0) {
                                 </p>
                                 <p
                                     v-if="props.canStart && !humansReadyToStart"
-                                    class="max-w-[17rem] text-[10px] leading-relaxed text-gray-500"
+                                    class="max-w-[15rem] text-[10px] leading-snug text-gray-500"
                                 >
                                     {{
                                         currentGame.auto_fill_ai
@@ -1726,20 +1866,6 @@ function pollUntilStarted(attempts = 0) {
                                 </p>
                                 </div>
                             </div>
-                            <template v-else-if="showHowlPanel && howlState">
-                                <HowlActionPanel
-                                    :game-id="currentGame.id"
-                                    :state="howlState"
-                                    :viewer-player-id="currentGame.viewer_player_id"
-                                    :is-keeper="isHowlKeeper"
-                                    :selected-target-id="actionTargetId"
-                                    :voice-enabled="voiceEnabled"
-                                    :keeper-mode="currentGame.keeper_mode"
-                                    @targets="setActionTargets"
-                                    @clear-target="actionTargetId = null"
-                                    @update-state="updateHowlState"
-                                />
-                            </template>
                             <template v-else>
                                 <button
                                     v-if="showStartButton"
@@ -1793,6 +1919,67 @@ function pollUntilStarted(attempts = 0) {
                             />
                         </template>
                     </GameTable>
+
+                    <div
+                        v-if="showHowlPanel && howlState"
+                        class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-3 sm:px-4 sm:pb-4"
+                    >
+                        <HowlActionPanel
+                            :game-id="currentGame.id"
+                            :state="howlState"
+                            :viewer-player-id="currentGame.viewer_player_id"
+                            :is-keeper="isHowlKeeper"
+                            :selected-target-id="actionTargetId"
+                            :voice-enabled="voiceEnabled"
+                            :keeper-mode="currentGame.keeper_mode"
+                            :table-audio-muted="muted"
+                            @toggle-table-audio="toggleMute"
+                            @targets="setActionTargets"
+                            @clear-target="actionTargetId = null"
+                            @update-state="updateHowlState"
+                        />
+                    </div>
+
+                    <div
+                        v-if="pendingChargePlayer"
+                        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Confirm charge"
+                        @click.self="cancelCharge"
+                    >
+                        <div
+                            class="w-full max-w-sm rounded-xl border border-amber-300/30 bg-[#14120f] p-4 text-left shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
+                        >
+                            <p class="text-[10px] font-semibold tracking-[0.18em] text-amber-200/80 uppercase">
+                                Charge
+                            </p>
+                            <h2 class="mt-1 text-lg font-semibold text-gray-50">
+                                Charge {{ pendingChargePlayer.name }}?
+                            </h2>
+                            <p class="mt-2 text-sm leading-relaxed text-gray-300">
+                                They get one defense before the table votes. The day ends if the vote passes.
+                            </p>
+                            <div class="mt-4 flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    class="rounded-md border border-white/15 bg-black/30 px-3 py-1.5 text-xs font-medium text-gray-300 transition hover:bg-black/50 disabled:opacity-50"
+                                    :disabled="chargeBusy"
+                                    @click="cancelCharge"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn-brand-solid px-3 py-1.5 text-xs disabled:opacity-50"
+                                    :disabled="chargeBusy"
+                                    @click="confirmCharge"
+                                >
+                                    {{ chargeBusy ? 'Opening…' : 'Open charge' }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                     <div
                         v-if="isPending && canManage && currentGame.auto_fill_ai"
@@ -2170,6 +2357,7 @@ function pollUntilStarted(attempts = 0) {
                     <span class="block [writing-mode:vertical-rl]">Chat log</span>
                 </button>
                 <button
+                    v-if="!isHowlGame"
                     type="button"
                     class="rounded-l-lg border border-r-0 border-white/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
                     aria-label="Open voice controls"

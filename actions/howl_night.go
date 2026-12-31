@@ -7,13 +7,16 @@ import (
 	"log/slog"
 	"math/rand"
 	"strings"
+	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/model"
 
 	"app/events"
+	"app/game"
 	"app/models"
 	"app/settings"
 	"app/table"
@@ -60,6 +63,9 @@ func StartHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Gam
 	rand.New(rand.NewSource(date.Now(ctx).UnixNano())).Shuffle(len(roles), func(i, j int) {
 		roles[i], roles[j] = roles[j], roles[i]
 	})
+	if err := game.NewEngine().Voice.AssignVoices(ctx, gameModel); err != nil {
+		slog.WarnContext(ctx, "howl voice assignment failed", "game_id", gameModel.ID, "error", err)
+	}
 
 	seats := make([]table.Seat, 0, len(players))
 	for _, player := range players {
@@ -269,6 +275,53 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 
 	if state.Phase == table.PhaseDay {
 		if state.ActiveCharge != nil {
+			if !state.ActiveCharge.Defended {
+				accused := howlPlayerByID(state, state.ActiveCharge.AccusedID)
+				if accused == nil || accused.Controller != table.ControllerAI {
+					return false, nil
+				}
+				defense, defenseErr := aiGenerateDefense(ctx, state, accused)
+				if defenseErr != nil {
+					slog.WarnContext(ctx, "howl_ai_defense_failed", "game_id", state.ID, "player_id", accused.ID, "error", defenseErr)
+					if err := state.PassDefense(accused.ID); err != nil {
+						return false, err
+					}
+					return true, nil
+				}
+				if strings.TrimSpace(defense) == "" {
+					if err := state.PassDefense(accused.ID); err != nil {
+						return false, err
+					}
+					return true, nil
+				}
+				if err := state.DefendCharge(ctx, accused.ID, defense); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
+			for _, player := range state.Players {
+				if player.Controller != table.ControllerAI || !player.Alive || hasSpokenOnCharge(state, player.ID) {
+					continue
+				}
+				reaction, reactionErr := aiGenerateChargeReaction(ctx, state, player)
+				if reactionErr != nil {
+					slog.WarnContext(ctx, "howl_ai_charge_reaction_failed", "game_id", state.ID, "player_id", player.ID, "error", reactionErr)
+					if err := state.SkipDiscussion(player.ID); err != nil {
+						return false, err
+					}
+					return true, nil
+				}
+				if strings.TrimSpace(reaction) == "" {
+					if err := state.SkipDiscussion(player.ID); err != nil {
+						return false, err
+					}
+					return true, nil
+				}
+				if err := state.Speak(player.ID, reaction); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
 			for _, player := range state.Players {
 				if player.Controller != table.ControllerAI {
 					continue
@@ -425,6 +478,34 @@ func allLivingVoted(state *table.Game) bool {
 	return true
 }
 
+func hasSpokenOnCharge(state *table.Game, playerID string) bool {
+	if state.ActiveCharge == nil {
+		return false
+	}
+	sequence := state.ActiveCharge.Sequence
+	for _, event := range state.Events {
+		if event.ActorID != playerID {
+			continue
+		}
+		if event.Type != "discussion" && event.Type != "discussion_pass" {
+			continue
+		}
+		if raw, ok := event.Data["charge_sequence"]; ok {
+			switch value := raw.(type) {
+			case int:
+				if value == sequence {
+					return true
+				}
+			case float64:
+				if int(value) == sequence {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func hasSpokenToday(state *table.Game, playerID string) bool {
 	for _, event := range state.Events {
 		if (event.Type == "discussion" || event.Type == "discussion_pass") && event.Day == state.Day && event.ActorID == playerID {
@@ -503,6 +584,10 @@ func SubmitHowlNightPlayerAction(ctx context.Context, gameModel *models.Game, pl
 		return SubmitHowlNightAction(ctx, gameModel, playerID, targetID, skip)
 	case "open_charge":
 		return OpenHowlNightCharge(ctx, gameModel, playerID, targetID)
+	case "defend":
+		return DefendHowlNightCharge(ctx, gameModel, playerID, message)
+	case "skip_defense":
+		return SkipHowlNightDefense(ctx, gameModel, playerID)
 	case "vote", "cast_vote":
 		if vote != "yes" && vote != "no" {
 			return fmt.Errorf("vote must be yes or no")
@@ -678,6 +763,28 @@ func OpenHowlNightCharge(ctx context.Context, gameModel *models.Game, accuserID,
 	return saveHowlNightState(ctx, gameModel, state)
 }
 
+func DefendHowlNightCharge(ctx context.Context, gameModel *models.Game, playerID, text string) error {
+	state, err := LoadHowlNightGame(ctx, gameModel)
+	if err != nil {
+		return err
+	}
+	if err := state.DefendCharge(ctx, playerID, text); err != nil {
+		return err
+	}
+	return saveHowlNightState(ctx, gameModel, state)
+}
+
+func SkipHowlNightDefense(ctx context.Context, gameModel *models.Game, playerID string) error {
+	state, err := LoadHowlNightGame(ctx, gameModel)
+	if err != nil {
+		return err
+	}
+	if err := state.PassDefense(playerID); err != nil {
+		return err
+	}
+	return saveHowlNightState(ctx, gameModel, state)
+}
+
 func CastHowlNightVote(ctx context.Context, gameModel *models.Game, voterID string, yes bool) error {
 	state, err := LoadHowlNightGame(ctx, gameModel)
 	if err != nil {
@@ -815,6 +922,87 @@ func syncHowlGameEvents(ctx context.Context, gameModel *models.Game, state *tabl
 		if err := event.Dispatch(ctx, events.PlayerActed{GameID: gameModel.ID, Event: modelEvent.ToData()}); err != nil {
 			slog.WarnContext(ctx, "howl event broadcast failed", "game_id", gameModel.ID, "error", err)
 		}
+		scheduleHowlEventAudio(ctx, gameModel, modelEvent, ev)
+	}
+}
+
+func scheduleHowlEventAudio(ctx context.Context, gameModel *models.Game, eventModel models.GameEvent, ev table.Event) {
+	message := strings.TrimSpace(ev.Message)
+	if message == "" || config.From(ctx).App.Env == config.Testing {
+		return
+	}
+	voice := ensureHowlVoices(ctx, gameModel)
+	if voice == nil || !voice.IsAvailable(ctx) {
+		return
+	}
+	audioCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	go func() {
+		defer cancel()
+		var audioURL *string
+		switch {
+		case ev.ActorID != "" && (ev.Type == "discussion" || ev.Type == "defense"):
+			player, err := model.Find[models.Player](audioCtx, ev.ActorID)
+			if err != nil {
+				slog.WarnContext(audioCtx, "howl event actor missing for audio", "game_id", gameModel.ID, "actor_id", ev.ActorID, "error", err)
+				return
+			}
+			result, err := voice.GenerateSpeech(audioCtx, &player, message, eventModel.ID)
+			if err != nil {
+				slog.WarnContext(audioCtx, "howl speech tts failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+				return
+			}
+			if result != nil {
+				audioURL = &result.URL
+			}
+		case isHowlNarratedEvent(ev.Type):
+			if gameModel.KeeperMode != string(models.KeeperModeAI) {
+				return
+			}
+			result, err := voice.GenerateNarrationSpeech(audioCtx, gameModel, message, fmt.Sprintf("narrator-howl-%d.mp3", ev.Sequence))
+			if err != nil {
+				slog.WarnContext(audioCtx, "howl narration tts failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+				return
+			}
+			if result != nil {
+				audioURL = &result.URL
+			}
+		}
+		if audioURL == nil {
+			return
+		}
+		eventModel.AudioURL = audioURL
+		if err := model.Save(audioCtx, &eventModel); err != nil {
+			slog.WarnContext(audioCtx, "howl event audio save failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+		}
+	}()
+}
+
+func ensureHowlVoices(ctx context.Context, gameModel *models.Game) *game.VoiceService {
+	voice := game.NewEngine().Voice
+	if !voice.IsAvailable(ctx) {
+		return nil
+	}
+	players, err := model.Query[models.Player]().WhereEq("game_id", gameModel.ID).Get(ctx)
+	if err != nil {
+		return voice
+	}
+	for _, player := range players {
+		if player.Controller == models.PlayerControllerAI && (player.Voice == nil || *player.Voice == "") {
+			if err := voice.AssignVoices(ctx, gameModel); err != nil {
+				slog.WarnContext(ctx, "howl voice assignment failed", "game_id", gameModel.ID, "error", err)
+			}
+			break
+		}
+	}
+	return voice
+}
+
+func isHowlNarratedEvent(eventType string) bool {
+	switch eventType {
+	case "night_started", "day_started", "no_death", "death", "banishment", "dying_shot", "saint_banished", "game_end":
+		return true
+	default:
+		return false
 	}
 }
 

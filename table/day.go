@@ -19,6 +19,7 @@ type Charge struct {
 	AccuserID string          `json:"accuser_id"`
 	AccusedID string          `json:"accused_id"`
 	Votes     map[string]Vote `json:"votes"`
+	Defended  bool            `json:"defended"`
 }
 
 type ChargeResult struct {
@@ -96,7 +97,11 @@ func (g *Game) Speak(playerID, text string) error {
 		return fmt.Errorf("speech must be under 1000 characters")
 	}
 
-	g.addEvent("discussion", player.ID, "", message, map[string]any{"alive": player.Alive})
+	data := map[string]any{"alive": player.Alive}
+	if g.ActiveCharge != nil {
+		data["charge_sequence"] = g.ActiveCharge.Sequence
+	}
+	g.addEvent("discussion", player.ID, "", message, data)
 	return nil
 }
 
@@ -108,7 +113,11 @@ func (g *Game) SkipDiscussion(playerID string) error {
 	if err != nil {
 		return err
 	}
-	g.addEvent("discussion_pass", player.ID, "", "", map[string]any{"alive": player.Alive})
+	data := map[string]any{"alive": player.Alive}
+	if g.ActiveCharge != nil {
+		data["charge_sequence"] = g.ActiveCharge.Sequence
+	}
+	g.addEvent("discussion_pass", player.ID, "", "", data)
 	return nil
 }
 
@@ -160,12 +169,74 @@ func (g *Game) OpenCharge(ctx context.Context, accuserID, accusedID string) erro
 	return nil
 }
 
+func (g *Game) DefendCharge(ctx context.Context, playerID, text string) error {
+	if g.Status != StatusRunning || g.Phase != PhaseDay {
+		return fmt.Errorf("defense is only allowed during the day")
+	}
+	if g.ActiveCharge == nil {
+		return fmt.Errorf("there is no open charge to defend")
+	}
+	if g.ActiveCharge.Defended {
+		return fmt.Errorf("the accused has already defended themselves")
+	}
+	if g.ActiveCharge.AccusedID != playerID {
+		return fmt.Errorf("only the accused can give a defense")
+	}
+	accused, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	message := strings.TrimSpace(text)
+	if message == "" {
+		return fmt.Errorf("defense cannot be empty")
+	}
+	if len([]rune(message)) > 1000 {
+		return fmt.Errorf("defense must be under 1000 characters")
+	}
+	g.ActiveCharge.Defended = true
+	g.addEvent("defense", accused.ID, g.ActiveCharge.AccuserID, message, map[string]any{
+		"sequence": g.ActiveCharge.Sequence,
+	})
+	return nil
+}
+
+func (g *Game) PassDefense(playerID string) error {
+	if g.Status != StatusRunning || g.Phase != PhaseDay {
+		return fmt.Errorf("defense is only allowed during the day")
+	}
+	if g.ActiveCharge == nil {
+		return fmt.Errorf("there is no open charge to defend")
+	}
+	if g.ActiveCharge.Defended {
+		return fmt.Errorf("the accused has already responded")
+	}
+	if g.ActiveCharge.AccusedID != playerID {
+		return fmt.Errorf("only the accused can respond to the charge")
+	}
+	accused, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	g.ActiveCharge.Defended = true
+	g.addEvent("defense_pass", accused.ID, g.ActiveCharge.AccuserID, fmt.Sprintf("%s declined to defend themselves.", accused.Name), map[string]any{
+		"sequence": g.ActiveCharge.Sequence,
+	})
+	return nil
+}
+
 func (g *Game) CastVote(ctx context.Context, voterID string, yes bool) error {
 	if g.Status != StatusRunning || g.Phase != PhaseDay {
 		return fmt.Errorf("votes can only be cast during the day")
 	}
 	if g.ActiveCharge == nil {
 		return fmt.Errorf("there is no open charge to vote on")
+	}
+	if !g.ActiveCharge.Defended {
+		accused, err := g.requirePlayer(g.ActiveCharge.AccusedID)
+		if err == nil {
+			return fmt.Errorf("wait for %s to defend themselves before voting", accused.Name)
+		}
+		return fmt.Errorf("wait for the accused to defend themselves before voting")
 	}
 	voter, err := g.requirePlayer(voterID)
 	if err != nil {
@@ -202,6 +273,9 @@ func (g *Game) ResolveCharge(ctx context.Context) (ChargeResult, error) {
 	}
 	if g.ActiveCharge == nil {
 		return ChargeResult{}, fmt.Errorf("there is no open charge to resolve")
+	}
+	if !g.ActiveCharge.Defended {
+		return ChargeResult{}, fmt.Errorf("wait for the accused to defend themselves before resolving the charge")
 	}
 
 	charge := g.ActiveCharge

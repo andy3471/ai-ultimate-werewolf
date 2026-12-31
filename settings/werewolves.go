@@ -14,7 +14,6 @@ const (
 	RoleVenomfang RoleID = "venomfang"
 
 	RoleBrewer   RoleID = "brewer"
-	RoleEmpath   RoleID = "empath"
 	RoleMarksman RoleID = "marksman"
 
 	RoleWretch  RoleID = "wretch"
@@ -37,8 +36,8 @@ func StarterWerewolves() Setting {
 				Name:       "Seer",
 				Team:       TeamVillage,
 				Category:   "villager",
-				Summary:    "Each night, choose a living player and receive a vague omen — a shadow may mean Pack, misled, or affected.",
-				Ability:    "Each night, choose a living player other than yourself. You learn whether a shadow hangs over them. A shadow can mean Pack-aligned, Misled, or under an effect; no shadow means they are clear of those influences.",
+				Summary:    "Each night, sense whether one of your living neighbours carries a Pack shadow.",
+				Ability:    "Each night, you wake and learn only whether at least one of your two closest living neighbours is Pack-aligned. You are not told which neighbour or how many; an Outcast also reads as Pack.",
 				Provenance: "generic-open",
 			},
 			{
@@ -84,15 +83,6 @@ func StarterWerewolves() Setting {
 				Category:   "villager",
 				Summary:    "Each night, make a player drunk so their ability fails and may give false information.",
 				Ability:    "Each night, choose a living player other than yourself. They are Drunk tonight and through the next day: their ability fails, and if it would give information they receive a plausible false result.",
-				Provenance: "generic-open",
-			},
-			{
-				ID:         RoleEmpath,
-				Name:       "Empath",
-				Team:       TeamVillage,
-				Category:   "villager",
-				Summary:    "Each night, receive a vague hint about whether a living neighbour carries a shadow.",
-				Ability:    "Each night, you wake and learn whether at least one of your two closest living neighbours registers as Pack-aligned. You are not told which neighbour or how many; Outcast also registers as a shadow.",
 				Provenance: "generic-open",
 			},
 			{
@@ -146,7 +136,7 @@ func StarterWerewolves() Setting {
 				Team:       TeamVillage,
 				Category:   "misled",
 				Summary:    "You register as Pack to information abilities, but you are Village-aligned.",
-				Ability:    "You are Village-aligned. Seer and Empath treat you as Pack-aligned. You have no active ability.",
+				Ability:    "You are Village-aligned. Seer treats you as Pack-aligned. You have no active ability.",
 				Provenance: "generic-open",
 			},
 			{
@@ -184,7 +174,6 @@ func StarterWerewolves() Setting {
 			RoleMedium:    1,
 			RoleHunter:    1,
 			RoleBrewer:    1,
-			RoleEmpath:    1,
 			RoleMarksman:  1,
 			RoleAmnesiac:  1,
 			RoleWretch:    1,
@@ -202,16 +191,15 @@ func StarterWerewolves() Setting {
 			RoleBodyguard,
 			RoleSeer,
 			RoleTracker,
-			RoleEmpath,
 			RoleMedium,
 		},
 		SetupTables: map[int][]RoleID{
 			5:  {RoleWerewolf, RoleSeer, RoleBodyguard, RoleHunter, RoleAmnesiac},
 			6:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleAmnesiac},
-			7:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleEmpath, RoleWretch},
-			8:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleEmpath, RoleBrewer, RoleWretch},
-			9:  {RoleWerewolf, RoleVenomfang, RoleSeer, RoleBodyguard, RoleTracker, RoleEmpath, RoleBrewer, RoleMedium, RoleOutcast},
-			10: {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleEmpath, RoleBrewer, RoleMarksman, RoleMedium, RoleSaint},
+			7:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleHunter, RoleWretch},
+			8:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleBrewer, RoleMarksman, RoleWretch},
+			9:  {RoleWerewolf, RoleVenomfang, RoleSeer, RoleBodyguard, RoleTracker, RoleBrewer, RoleMedium, RoleHunter, RoleOutcast},
+			10: {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleBrewer, RoleMarksman, RoleMedium, RoleHunter, RoleSaint},
 		},
 	}
 }

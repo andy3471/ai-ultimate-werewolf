@@ -26,9 +26,15 @@ type viewerStateResponse struct {
 			PlayerID string `json:"player_id"`
 		} `json:"my_prompt"`
 		Players []struct {
-			ID   string  `json:"id"`
-			Role *string `json:"role"`
+			ID    string  `json:"id"`
+			Order int     `json:"order"`
+			Role  *string `json:"role"`
 		} `json:"players"`
+		MyResults []struct {
+			Kind  string `json:"kind"`
+			Label string `json:"label"`
+			Night int    `json:"night"`
+		} `json:"my_results"`
 	} `json:"howl_state"`
 }
 
@@ -189,6 +195,33 @@ func TestHowlNightViewerFilteringAndPlayerActions(t *testing.T) {
 		return
 	}
 
+	// The Seer receives their private night result in their own viewer state.
+	var seerUser *models.User
+	for _, player := range state.Players {
+		if player.Role != settings.RoleSeer {
+			continue
+		}
+		for i := range seats {
+			if seats[i].ID == player.ID {
+				seerUser = &users[i]
+			}
+		}
+	}
+	if seerUser == nil {
+		t.Fatal("seer seat not found")
+	}
+	res = client.ActingAs(seerUser).Get("/api/games/" + gameModel.ID + "/state").AssertOK()
+	var seerView viewerStateResponse
+	if err := json.Unmarshal([]byte(res.Body), &seerView); err != nil {
+		t.Fatal(err)
+	}
+	if seerView.HowlState == nil || len(seerView.HowlState.MyResults) == 0 {
+		t.Fatal("seer should receive their private night result in howl_state")
+	}
+	if seerView.HowlState.MyResults[0].Kind != "seer" || seerView.HowlState.MyResults[0].Label == "" || seerView.HowlState.MyResults[0].Night != 1 {
+		t.Fatalf("seer result = %+v", seerView.HowlState.MyResults[0])
+	}
+
 	// A player can speak via the player action endpoint.
 	client.ActingAs(&users[0]).WithoutRedirects().PostJSON("/games/"+gameModel.ID+"/actions", map[string]any{
 		"type":    "discussion",
@@ -229,6 +262,26 @@ func TestHowlNightViewerFilteringAndPlayerActions(t *testing.T) {
 	state = loadState()
 	if state.ActiveCharge == nil {
 		t.Fatal("charge should be open")
+	}
+	accusedDefense := false
+	for _, voter := range state.Players {
+		if !voter.Alive {
+			continue
+		}
+		if voter.ID == state.ActiveCharge.AccusedID {
+			client.ActingAs(userForSeat[voter.ID]).WithoutRedirects().PostJSON("/games/"+gameModel.ID+"/actions", map[string]any{
+				"type":    "defend",
+				"message": "I can explain everything.",
+			}).AssertStatus(302)
+			accusedDefense = true
+		}
+	}
+	if !accusedDefense {
+		t.Fatal("accused player not found for defense")
+	}
+	state = loadState()
+	if state.ActiveCharge == nil || !state.ActiveCharge.Defended {
+		t.Fatal("charge defense was not recorded")
 	}
 	for _, voter := range state.Players {
 		if !voter.Alive {

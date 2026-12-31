@@ -138,6 +138,9 @@ func TestHowlNightFlowPersistsThroughKeeperActions(t *testing.T) {
 	if err := actions.OpenHowlNightCharge(client.Context(), &gameModel, seer.ID, villager.ID); err != nil {
 		t.Fatalf("open charge: %v", err)
 	}
+	if err := actions.DefendHowlNightCharge(client.Context(), &gameModel, villager.ID, "I am not the wolf."); err != nil {
+		t.Fatalf("defend charge: %v", err)
+	}
 	for _, voter := range []string{wolf.ID, bodyguard.ID, seer.ID} {
 		if err := actions.CastHowlNightVote(client.Context(), &gameModel, voter, true); err != nil {
 			t.Fatalf("cast vote %s: %v", voter, err)

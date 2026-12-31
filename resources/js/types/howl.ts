@@ -10,6 +10,7 @@ export type HowlEffect = {
 export type HowlPlayer = {
     id: string;
     name: string;
+    order?: number;
     controller: 'ai' | 'human';
     role?: GameRole;
     perceived_role?: GameRole;
@@ -53,6 +54,7 @@ export type HowlCharge = {
     accuser_id: string;
     accused_id: string;
     votes: Record<string, HowlVote>;
+    defended: boolean;
 };
 
 export type HowlResult = {

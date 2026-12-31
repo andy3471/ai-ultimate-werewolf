@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { phaseMeta } from '@/lib/game';
 import type { PlayerData } from '@/types';
 import SeatToken from './SeatToken.vue';
@@ -53,12 +53,36 @@ const props = defineProps<{
     centerActionActive?: boolean;
     myPlayerId?: string | null;
     pendingLobby?: boolean;
+    keeperName?: string | null;
+    keeperIsAI?: boolean;
+    keeperSpeaking?: boolean;
+    chargeableIds?: string[];
+    withBottomBar?: boolean;
 }>();
 
 const emit = defineEmits<{
     select: [playerId: string];
     leaveSeat: [playerId: string];
+    charge: [playerId: string];
 }>();
+
+const isDesktop = ref(
+    typeof window === 'undefined'
+        ? true
+        : window.matchMedia('(min-width: 768px)').matches,
+);
+let desktopQuery: MediaQueryList | null = null;
+function syncDesktop(event?: MediaQueryListEvent) {
+    isDesktop.value = event ? event.matches : Boolean(desktopQuery?.matches);
+}
+onMounted(() => {
+    desktopQuery = window.matchMedia('(min-width: 768px)');
+    syncDesktop();
+    desktopQuery.addEventListener('change', syncDesktop);
+});
+onUnmounted(() => {
+    desktopQuery?.removeEventListener('change', syncDesktop);
+});
 
 const phaseDisplay = computed(() => phaseMeta(props.phase));
 const displayLabel = computed(
@@ -79,6 +103,9 @@ const isNight = computed(() => props.phase === 'night');
 const isDawn = computed(() => props.phase === 'dawn' || props.phase === 'dusk');
 const isLobby = computed(() => props.phase === 'lobby');
 const isGameOver = computed(() => props.phase === 'game_over');
+const centerSpeaking = computed(() =>
+    props.keeperName ? Boolean(props.keeperSpeaking) : props.narratorActive,
+);
 
 const ACTION_STYLES: Record<
     string,
@@ -182,7 +209,14 @@ const actionLinks = computed(() => {
 <template>
     <div class="relative min-h-[calc(100vh-4rem)] w-full md:h-[calc(100vh-4rem)]">
         <div class="relative hidden h-full w-full md:block">
-            <div class="table-orbit absolute top-[56%] left-1/2 h-[min(78vh,40rem)] w-[min(78vh,40rem)] -translate-x-1/2 -translate-y-1/2">
+            <div
+                :class="[
+                    'table-orbit absolute left-1/2 -translate-x-1/2 -translate-y-1/2',
+                    withBottomBar
+                        ? 'top-[41%] h-[min(54vh,28rem)] w-[min(54vh,28rem)]'
+                        : 'top-[56%] h-[min(78vh,40rem)] w-[min(78vh,40rem)]',
+                ]"
+            >
                 <div
                     class="pointer-events-none absolute inset-[12%] rounded-full border border-white/10"
                 />
@@ -277,7 +311,7 @@ const actionLinks = computed(() => {
                     v-if="centerActionActive"
                     class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4"
                 >
-                    <slot name="center-action" />
+                    <slot v-if="isDesktop" name="center-action" />
                 </div>
 
                 <div
@@ -285,115 +319,142 @@ const actionLinks = computed(() => {
                     class="absolute top-1/2 left-1/2 z-10 h-44 w-44 -translate-x-1/2 -translate-y-1/2"
                 >
                     <span
-                        v-if="narratorActive"
+                        v-if="centerSpeaking"
                         class="narrator-ping pointer-events-none absolute -inset-2 rounded-full border border-accent-cyan/50"
                         aria-hidden="true"
                     />
                     <div
                         :class="[
-                            'phase-seal relative flex h-full w-full flex-col items-center justify-center rounded-full border',
-                            narratorActive ? 'narrator-active' : '',
+                            'phase-seal relative flex h-full w-full flex-col items-center justify-center rounded-full border px-3 text-center',
+                            centerSpeaking ? 'narrator-active' : '',
                             phaseDisplay.bg,
                         ]"
-                        :aria-label="narratorActive ? 'Narrator speaking' : undefined"
+                        :aria-label="
+                            centerSpeaking
+                                ? keeperName
+                                    ? `${keeperName} is speaking`
+                                    : 'Narrator speaking'
+                                : undefined
+                        "
                     >
-                        <svg
-                            v-if="isNight"
-                            xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-accent-cyan/75"
-                            viewBox="0 0 24 24"
-                            fill="currentColor"
-                            aria-hidden="true"
-                        >
-                            <path
-                                d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"
-                            />
-                        </svg>
-                        <svg
-                            v-else-if="isLobby"
-                            xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-accent-cyan/80"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.7"
-                            aria-hidden="true"
-                        >
-                            <circle cx="12" cy="12" r="9" />
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M12 7v5l3.5 2"
-                            />
-                        </svg>
-                        <svg
-                            v-else-if="isGameOver"
-                            xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-accent-cyan/80"
-                            viewBox="0 0 24 24"
-                            fill="currentColor"
-                            aria-hidden="true"
-                        >
-                            <path
-                                d="M7 4h10v2h3a1 1 0 0 1 1 1c0 2.8-1.8 5.1-4.3 5.8A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1a5 5 0 0 1-3.7-3.1C4.8 12.1 3 9.8 3 7a1 1 0 0 1 1-1h3V4Zm0 4H5.1c.4 1.3 1.4 2.4 2.7 2.9A6.5 6.5 0 0 1 7 8Zm10 2.9c1.3-.5 2.3-1.6 2.7-2.9H17c-.1 1-.3 2-.7 2.9Z"
-                            />
-                        </svg>
-                        <svg
-                            v-else-if="isDawn"
-                            xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-accent-cyan/80"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.7"
-                            aria-hidden="true"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v2m6.4.6-1.4 1.4M4 6.6l1.4 1.4M2 14h2m16 0h2"
-                            />
-                        </svg>
-                        <svg
-                            v-else
-                            xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-gray-200/80"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.7"
-                            aria-hidden="true"
-                        >
-                            <circle cx="12" cy="12" r="4" />
-                            <path
-                                stroke-linecap="round"
-                                d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"
-                            />
-                        </svg>
+                        <template v-if="keeperName">
+                            <span class="text-[9px] font-medium tracking-[0.2em] text-gray-400 uppercase">
+                                {{ keeperIsAI ? 'AI Keeper' : 'Keeper' }}
+                            </span>
+                            <span class="mt-0.5 line-clamp-2 text-base leading-tight font-semibold tracking-tight text-gray-100">
+                                {{ keeperName }}
+                            </span>
+                            <span class="mt-1.5 max-w-full truncate rounded-sm border border-white/15 bg-black/35 px-2 py-0.5 text-[10px] font-medium text-gray-300">
+                                {{ period ? `${period} · ` : '' }}{{ displayLabel }}
+                            </span>
+                            <span v-if="round > 0" class="mt-1 text-[10px] text-gray-400">
+                                Round {{ round }}
+                            </span>
+                        </template>
+                        <template v-else>
+                            <svg
+                                v-if="isNight"
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="mb-2 h-8 w-8 text-accent-cyan/75"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"
+                                />
+                            </svg>
+                            <svg
+                                v-else-if="isLobby"
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="mb-2 h-8 w-8 text-accent-cyan/80"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.7"
+                                aria-hidden="true"
+                            >
+                                <circle cx="12" cy="12" r="9" />
+                                <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M12 7v5l3.5 2"
+                                />
+                            </svg>
+                            <svg
+                                v-else-if="isGameOver"
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="mb-2 h-8 w-8 text-accent-cyan/80"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M7 4h10v2h3a1 1 0 0 1 1 1c0 2.8-1.8 5.1-4.3 5.8A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1a5 5 0 0 1-3.7-3.1C4.8 12.1 3 9.8 3 7a1 1 0 0 1 1-1h3V4Zm0 4H5.1c.4 1.3 1.4 2.4 2.7 2.9A6.5 6.5 0 0 1 7 8Zm10 2.9c1.3-.5 2.3-1.6 2.7-2.9H17c-.1 1-.3 2-.7 2.9Z"
+                                />
+                            </svg>
+                            <svg
+                                v-else-if="isDawn"
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="mb-2 h-8 w-8 text-accent-cyan/80"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.7"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v2m6.4.6-1.4 1.4M4 6.6l1.4 1.4M2 14h2m16 0h2"
+                                />
+                            </svg>
+                            <svg
+                                v-else
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="mb-2 h-8 w-8 text-gray-200/80"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.7"
+                                aria-hidden="true"
+                            >
+                                <circle cx="12" cy="12" r="4" />
+                                <path
+                                    stroke-linecap="round"
+                                    d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"
+                                />
+                            </svg>
 
-                        <span
-                            v-if="period"
-                            class="text-[10px] font-medium tracking-[0.24em] text-gray-400 uppercase"
-                        >
-                            {{ period }}
-                        </span>
-                        <span
-                            class="mt-0.5 text-xl font-semibold tracking-tight text-gray-100"
-                        >
-                            {{ displayLabel }}
-                        </span>
-                        <span
-                            v-if="round > 0"
-                            class="mt-1 rounded-sm border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-gray-300"
-                        >
-                            Round {{ round }}
-                        </span>
+                            <span
+                                v-if="period"
+                                class="text-[10px] font-medium tracking-[0.24em] text-gray-400 uppercase"
+                            >
+                                {{ period }}
+                            </span>
+                            <span
+                                class="mt-0.5 text-xl font-semibold tracking-tight text-gray-100"
+                            >
+                                {{ displayLabel }}
+                            </span>
+                            <span
+                                v-if="round > 0"
+                                class="mt-1 rounded-sm border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-gray-300"
+                            >
+                                Round {{ round }}
+                            </span>
+                        </template>
                     </div>
                 </div>
 
                 <div
                     v-if="!centerActionActive"
-                    class="absolute top-[calc(50%+5.75rem)] left-1/2 z-10 w-72 -translate-x-1/2 text-center"
+                    :class="[
+                        'absolute left-1/2 z-10 w-72 -translate-x-1/2 text-center',
+                        withBottomBar
+                            ? 'top-[calc(41%+5.5rem)]'
+                            : 'top-[calc(50%+5.75rem)]',
+                    ]"
                 >
                     <TrialStatus
                         v-if="nomineeId && nomineeName"
@@ -417,7 +478,7 @@ const actionLinks = computed(() => {
                         </p>
                     </template>
 
-                    <div class="mt-3 empty:hidden">
+                    <div v-if="isDesktop" class="mt-3 empty:hidden">
                         <slot name="center-action" />
                     </div>
                 </div>
@@ -454,12 +515,37 @@ const actionLinks = computed(() => {
                         :targeted="selectedTargetId === seat.player.id"
                         @select="emit('select', $event)"
                     />
+                    <button
+                        v-if="chargeableIds?.includes(seat.player.id)"
+                        type="button"
+                        class="absolute -top-1 -right-6 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-amber-300/50 bg-[#2a1a12] text-amber-100 shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-[#3a2415] hover:text-white"
+                        :aria-label="`Charge ${seat.player.name}`"
+                        :title="`Charge ${seat.player.name}`"
+                        @click.stop="emit('charge', seat.player.id)"
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="h-3.5 w-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            aria-hidden="true"
+                        >
+                            <path d="m14 4 6 6-2 2-6-6 2-2Z" />
+                            <path d="m11 7 6 6" />
+                            <path d="m4 20 8-8" />
+                        </svg>
+                    </button>
                 </div>
             </div>
         </div>
 
         <div
-            class="relative flex min-h-[calc(100vh-4rem)] flex-col justify-center px-4 pt-36 pb-32 md:hidden"
+            :class="[
+                'relative flex min-h-[calc(100vh-4rem)] flex-col justify-center px-4 pt-36 md:hidden',
+                withBottomBar ? 'pb-72' : 'pb-32',
+            ]"
         >
             <div class="mx-auto flex max-w-lg items-center gap-4 text-left">
                 <div
@@ -492,7 +578,7 @@ const actionLinks = computed(() => {
                 </div>
             </div>
 
-            <div class="mt-4 empty:hidden text-center">
+            <div v-if="!isDesktop" class="mt-4 empty:hidden text-center">
                 <slot name="center-action" />
             </div>
 
@@ -563,6 +649,28 @@ const actionLinks = computed(() => {
                         :targeted="selectedTargetId === player.id"
                         @select="emit('select', $event)"
                     />
+                    <button
+                        v-if="chargeableIds?.includes(player.id)"
+                        type="button"
+                        class="absolute top-0 right-0 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-amber-300/50 bg-[#2a1a12] text-amber-100 shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-[#3a2415] hover:text-white"
+                        :aria-label="`Charge ${player.name}`"
+                        :title="`Charge ${player.name}`"
+                        @click.stop="emit('charge', player.id)"
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="h-3.5 w-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            aria-hidden="true"
+                        >
+                            <path d="m14 4 6 6-2 2-6-6 2-2Z" />
+                            <path d="m11 7 6 6" />
+                            <path d="m4 20 8-8" />
+                        </svg>
+                    </button>
                 </div>
             </div>
         </div>

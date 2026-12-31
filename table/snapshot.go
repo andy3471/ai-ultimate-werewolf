@@ -123,6 +123,7 @@ func cloneCharge(charge *Charge) *Charge {
 		AccuserID: charge.AccuserID,
 		AccusedID: charge.AccusedID,
 		Votes:     make(map[string]Vote, len(charge.Votes)),
+		Defended:  charge.Defended,
 	}
 	for id, vote := range charge.Votes {
 		clone.Votes[id] = vote

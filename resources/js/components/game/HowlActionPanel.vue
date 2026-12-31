@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
 import { computed, onUnmounted, ref, watch } from 'vue';
+import VoiceRoomControls from '@/components/game/VoiceRoomControls.vue';
 import { roleMeta } from '@/lib/game';
 import { routes } from '@/routes';
 import type { HowlState } from '@/types';
@@ -13,18 +14,22 @@ const props = defineProps<{
     selectedTargetId?: string | null;
     voiceEnabled?: boolean;
     keeperMode?: string;
+    tableAudioMuted?: boolean;
 }>();
 
 const emit = defineEmits<{
     targets: [playerIds: string[]];
     updateState: [state: HowlState];
     clearTarget: [];
+    toggleTableAudio: [];
 }>();
 
 const page = usePage();
 const busy = ref(false);
 const localError = ref('');
 const message = ref('');
+const defenseText = ref('');
+const dayMode = ref<'discussion' | 'marksman'>('discussion');
 const keeperTalk = ref('');
 const keeperChargeStep = ref<'accuser' | 'accused' | null>(null);
 const keeperAccuserId = ref('');
@@ -84,17 +89,65 @@ const resultTargetName = computed(() => {
         )?.name ?? ''
     );
 });
+const allResults = computed(() =>
+    [...(props.state.my_results ?? [])].reverse(),
+);
+const livingNeighbourNames = computed(() => {
+    if (!me.value) {
+        return [] as string[];
+    }
+    const sorted = [...props.state.players].sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0),
+    );
+    const index = sorted.findIndex((player) => player.id === me.value?.id);
+    if (index < 0 || sorted.length < 3) {
+        return [] as string[];
+    }
+    const names: string[] = [];
+    for (let offset = 1; offset < sorted.length; offset++) {
+        const candidate = sorted[(index - offset + sorted.length) % sorted.length];
+        if (candidate.alive) {
+            names.push(candidate.name);
+            break;
+        }
+    }
+    for (let offset = 1; offset < sorted.length; offset++) {
+        const candidate = sorted[(index + offset) % sorted.length];
+        if (candidate.alive && !names.includes(candidate.name)) {
+            names.push(candidate.name);
+            break;
+        }
+    }
+    return names;
+});
+const latestDefense = computed(() => {
+    if (!charge.value) {
+        return null;
+    }
+    const events = props.state.events ?? [];
+    for (let i = events.length - 1; i >= 0; i--) {
+        const event = events[i];
+        if (event.type === 'defense' && event.message) {
+            return event.message;
+        }
+    }
+    return null;
+});
+const amIAccused = computed(
+    () =>
+        !!charge.value &&
+        !!me.value &&
+        charge.value.accused_id === me.value.id,
+);
+const canDefend = computed(
+    () => !!charge.value && !charge.value.defended && amIAccused.value,
+);
 
 const actionError = computed(() => {
     const errors = page.props.errors as Record<string, string> | undefined;
     return localError.value || errors?.action || errors?.voice || null;
 });
 
-const canSpeak = computed(
-    () =>
-        !!me.value &&
-        (props.state.phase === 'day' || props.state.phase === 'dusk'),
-);
 const canRecord = computed(
     () =>
         !!props.voiceEnabled &&
@@ -103,6 +156,11 @@ const canRecord = computed(
         typeof navigator !== 'undefined' &&
         !!navigator.mediaDevices?.getUserMedia &&
         typeof MediaRecorder !== 'undefined',
+);
+const canSpeak = computed(
+    () =>
+        !!me.value &&
+        (props.state.phase === 'day' || props.state.phase === 'dusk'),
 );
 const canEndDay = computed(
     () =>
@@ -125,11 +183,24 @@ const canPlayerCharge = computed(
         me.value.alive &&
         (me.value.charges_used_today ?? 0) === 0,
 );
+const chargeAccuserId = computed(() => charge.value?.accuser_id ?? '');
+const chargeAccusedId = computed(() => charge.value?.accused_id ?? '');
+const chargeAccuserName = computed(
+    () =>
+        props.state.players.find((player) => player.id === chargeAccuserId.value)
+            ?.name ?? 'Someone',
+);
+const chargeAccusedName = computed(
+    () =>
+        props.state.players.find((player) => player.id === chargeAccusedId.value)
+            ?.name ?? 'Someone',
+);
 const canPlayerVote = computed(
     () =>
         !props.isKeeper &&
         !!me.value &&
         !!charge.value &&
+        !!charge.value.defended &&
         !myVote.value &&
         (me.value.alive || !me.value.final_vote_used),
 );
@@ -196,10 +267,13 @@ const targetableIds = computed<string[]>(() => {
             .map((player) => player.id);
     }
     if (
-        (canPlayerCharge.value || canMarksmanShot.value) &&
+        props.state.phase === 'day' &&
+        !charge.value &&
         me.value &&
         !props.state.pending_hunter &&
-        !props.state.pending_hunter_id
+        !props.state.pending_hunter_id &&
+        dayMode.value === 'marksman' &&
+        canMarksmanShot.value
     ) {
         return living.value
             .filter((player) => player.id !== me.value?.id)
@@ -219,6 +293,10 @@ watch(
         if (active) {
             keeperChargeStep.value = null;
             keeperAccuserId.value = '';
+            dayMode.value = 'discussion';
+            emit('clearTarget');
+        } else if (props.state.phase === 'day') {
+            defenseText.value = '';
         }
     },
 );
@@ -227,6 +305,15 @@ watch(
     () => {
         keeperChargeStep.value = null;
         keeperAccuserId.value = '';
+        dayMode.value = 'discussion';
+        defenseText.value = '';
+        emit('clearTarget');
+    },
+);
+watch(
+    () => props.state.current_prompt?.player_id,
+    () => {
+        // target list changes are emitted by targetableIds watcher
     },
 );
 
@@ -318,7 +405,10 @@ async function keeperAction(payload: Record<string, unknown>): Promise<boolean> 
     }
 }
 
-function playerAction(payload: Record<string, string | boolean | undefined>) {
+function playerAction(
+    payload: Record<string, string | boolean | undefined>,
+    onSuccess?: () => void,
+) {
     if (busy.value) {
         return;
     }
@@ -332,6 +422,7 @@ function playerAction(payload: Record<string, string | boolean | undefined>) {
             if (isSpeech) {
                 message.value = '';
             }
+            onSuccess?.();
         },
         onFinish: () => {
             busy.value = false;
@@ -367,16 +458,33 @@ function speak() {
     playerAction({ type: 'discussion', message: message.value });
 }
 function endDay() {
+    dayMode.value = 'discussion';
     playerAction({ type: 'end_day' });
 }
-function openCharge() {
-    if (!selectedTarget.value) {
+function startMarksmanMode() {
+    if (!canMarksmanShot.value) {
         return;
     }
-    playerAction({
-        type: 'open_charge',
-        target_id: selectedTarget.value.id,
-    });
+    dayMode.value = dayMode.value === 'marksman' ? 'discussion' : 'marksman';
+    emit('clearTarget');
+}
+function cancelDayMode() {
+    dayMode.value = 'discussion';
+    emit('clearTarget');
+}
+function defend() {
+    if (!defenseText.value.trim()) {
+        return;
+    }
+    playerAction(
+        { type: 'defend', message: defenseText.value },
+        () => {
+            defenseText.value = '';
+        },
+    );
+}
+function skipDefense() {
+    playerAction({ type: 'skip_defense' });
 }
 function castVote(vote: 'yes' | 'no') {
     playerAction({ type: 'cast_vote', vote });
@@ -385,10 +493,15 @@ function submitMarksmanShot() {
     if (!selectedTarget.value) {
         return;
     }
-    playerAction({
-        type: 'marksman_shot',
-        target_id: selectedTarget.value.id,
-    });
+    playerAction(
+        {
+            type: 'marksman_shot',
+            target_id: selectedTarget.value.id,
+        },
+        () => {
+            dayMode.value = 'discussion';
+        },
+    );
 }
 
 
@@ -548,7 +661,7 @@ const keeperAccuserName = computed(
 
 <template>
     <section
-        class="pointer-events-auto mx-auto w-full max-w-[20rem] rounded-xl border border-white/15 bg-[#11100e]/95 px-3 py-2.5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+        class="pointer-events-auto mx-auto w-full max-w-3xl rounded-xl border border-white/15 bg-[#11100e]/95 px-3 py-2.5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
         aria-label="Your actions"
     >
         <div
@@ -557,7 +670,19 @@ const keeperAccuserName = computed(
             <span>
                 {{ isKeeper ? 'Keeper' : 'Your table' }} · {{ phaseText(state.phase) }}
             </span>
-            <span>Night {{ state.night }} · Day {{ state.day }}</span>
+            <span class="inline-flex items-center gap-1.5">
+                <span>Night {{ state.night }} · Day {{ state.day }}</span>
+                <button
+                    v-if="tableAudioMuted !== undefined"
+                    type="button"
+                    class="rounded border border-white/10 bg-black/30 px-1 py-0.5 text-[9px] leading-none text-gray-300 hover:text-white"
+                    :title="tableAudioMuted ? 'Unmute table narration' : 'Mute table narration'"
+                    :aria-label="tableAudioMuted ? 'Unmute table narration' : 'Mute table narration'"
+                    @click="emit('toggleTableAudio')"
+                >
+                    {{ tableAudioMuted ? 'Muted' : 'Audio' }}
+                </button>
+            </span>
         </div>
 
         <p
@@ -579,14 +704,40 @@ const keeperAccuserName = computed(
             </span>
         </div>
 
-        <p
-            v-if="!isKeeper && latestResult"
-            class="mb-1.5 rounded border border-sky-300/20 bg-sky-950/20 px-2 py-1 text-[10px] text-sky-100"
+        <div
+            v-if="!isKeeper && allResults.length"
+            class="mb-2 rounded-lg border border-sky-300/30 bg-sky-950/35 px-2.5 py-2 text-left text-sky-50"
         >
-            Night {{ latestResult.night }}:
-            <template v-if="resultTargetName">{{ resultTargetName }} — </template>
-            {{ latestResult.label }}
-        </p>
+            <p class="text-[9px] font-semibold tracking-[0.16em] text-sky-200/80 uppercase">
+                Your private result
+            </p>
+            <div
+                v-for="(result, index) in allResults"
+                :key="`${result.night}-${result.kind}-${index}`"
+                :class="index === 0 ? 'mt-1' : 'mt-1 border-t border-sky-300/10 pt-1'"
+            >
+                <p class="text-[11px] font-semibold text-sky-50">
+                    Night {{ result.night }}: {{ result.label }}
+                </p>
+                <p
+                    v-if="index === 0 && resultTargetName"
+                    class="text-[10px] text-sky-200/75"
+                >
+                    Target: {{ resultTargetName }}
+                </p>
+                <p
+                    v-else-if="
+                        index === 0 &&
+                        result.kind === 'seer' &&
+                        !result.target_id &&
+                        livingNeighbourNames.length
+                    "
+                    class="text-[10px] text-sky-200/75"
+                >
+                    Living neighbours: {{ livingNeighbourNames.join(' and ') }}
+                </p>
+            </div>
+        </div>
 
         <!-- Keeper controls -->
         <template v-if="isKeeper">
@@ -691,6 +842,20 @@ const keeperAccuserName = computed(
                         charged
                         {{ state.players.find((p) => p.id === charge?.accused_id)?.name }}
                     </p>
+                    <template v-if="!charge.defended">
+                        <p class="mt-0.5 text-[10px] text-amber-100/80">
+                            Waiting for {{ chargeAccusedName }} to defend themselves.
+                        </p>
+                        <button
+                            type="button"
+                            class="mt-1.5 w-full rounded-md border border-white/20 bg-black/30 px-2 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50"
+                            :disabled="busy"
+                            @click="keeperAction({ type: 'skip_defense', player_id: charge.accused_id })"
+                        >
+                            Skip defense
+                        </button>
+                    </template>
+                    <template v-else>
                     <p class="mt-0.5 text-[10px] text-gray-400">
                         {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
                         {{ requiredVotes }} needed to banish
@@ -753,6 +918,7 @@ const keeperAccuserName = computed(
                     >
                         Resolve charge
                     </button>
+                    </template>
                 </template>
 
                 <template v-else-if="!canKeeperCharge">
@@ -913,12 +1079,21 @@ const keeperAccuserName = computed(
                     <p class="text-[11px] font-medium text-gray-100">
                         {{ state.my_prompt.prompt }}
                     </p>
-                    <p class="mt-1 text-[10px] text-gray-300">
+                    <p
+                        v-if="(state.my_prompt.target_ids ?? []).length > 0"
+                        class="mt-1 text-[10px] text-gray-300"
+                    >
                         {{
                             selectedTarget
                                 ? `Target: ${selectedTarget.name}?`
                                 : 'Click a seat to choose.'
                         }}
+                    </p>
+                    <p
+                        v-else
+                        class="mt-1 text-[10px] text-gray-400"
+                    >
+                        No target to choose — continue when ready.
                     </p>
                     <div class="mt-1.5 flex justify-center gap-1.5">
                         <button
@@ -1011,40 +1186,86 @@ const keeperAccuserName = computed(
                 </template>
                 <template v-else-if="charge">
                     <p class="text-[11px] font-medium text-gray-100">
-                        {{ state.players.find((p) => p.id === charge?.accuser_id)?.name }}
-                        charged
-                        {{ state.players.find((p) => p.id === charge?.accused_id)?.name }}
+                        {{ chargeAccuserName }} charged {{ chargeAccusedName }}
                     </p>
-                    <p class="mt-0.5 text-[10px] text-gray-400">
-                        {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
-                        {{ requiredVotes }} yes needed
-                    </p>
-                    <template v-if="myVote">
-                        <p
-                            class="mt-1.5 text-[10px] font-medium"
-                            :class="
-                                myVote.yes
-                                    ? 'text-emerald-200'
-                                    : 'text-rose-200'
-                            "
+
+                    <template v-if="!charge.defended">
+                        <div
+                            v-if="canDefend"
+                            class="mt-1.5 rounded-lg border border-amber-300/25 bg-amber-950/20 p-2 text-left"
                         >
-                            You voted {{ myVote.yes ? 'YES' : 'NO' }}.
-                            <template v-if="myVote.token_spent">
-                                Final Vote spent.
-                            </template>
+                            <p class="text-[11px] font-medium text-amber-100">
+                                You have been charged. Make your defense before the vote.
+                            </p>
+                            <input
+                                v-model="defenseText"
+                                type="text"
+                                maxlength="1000"
+                                placeholder="Your defense..."
+                                class="mt-1.5 w-full rounded-md border border-white/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-gray-100 placeholder:text-gray-600 focus:border-accent-cyan/50 focus:outline-none"
+                                @keyup.enter="defend"
+                            />
+                            <div class="mt-1.5 flex gap-1.5">
+                                <button
+                                    type="button"
+                                    class="btn-brand-solid flex-1 justify-center px-2.5 py-1 text-[10px] disabled:opacity-50"
+                                    :disabled="busy || !defenseText.trim()"
+                                    @click="defend"
+                                >
+                                    Give defense
+                                </button>
+                                <button
+                                    type="button"
+                                    class="rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50"
+                                    :disabled="busy"
+                                    @click="skipDefense"
+                                >
+                                    Pass
+                                </button>
+                            </div>
+                        </div>
+                        <p v-else class="mt-1.5 text-[10px] text-amber-100/80">
+                            Waiting for {{ chargeAccusedName }} to defend themselves…
                         </p>
                     </template>
-                    <template v-else-if="canPlayerVote">
-                        <p class="mt-1.5 text-[10px] text-gray-300">
-                            Vote on {{ state.players.find((p) => p.id === charge?.accused_id)?.name }}.
-                            <template v-if="!me.alive">
-                                This spends your Final Vote token.
-                            </template>
+
+                    <template v-else>
+                        <blockquote
+                            v-if="latestDefense"
+                            class="mt-1.5 line-clamp-3 rounded border-l-2 border-amber-300/50 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300 italic"
+                        >
+                            “{{ latestDefense }}”
+                        </blockquote>
+                        <p class="mt-1 text-[10px] text-gray-400">
+                            {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
+                            {{ requiredVotes }} yes needed
                         </p>
-                        <div class="mt-1.5 grid grid-cols-2 gap-1">
+                        <template v-if="myVote">
+                            <p
+                                class="mt-1.5 text-[10px] font-medium"
+                                :class="
+                                    myVote.yes
+                                        ? 'text-emerald-200'
+                                        : 'text-rose-200'
+                                "
+                            >
+                                You voted {{ myVote.yes ? 'YES' : 'NO' }}.
+                                <template v-if="myVote.token_spent">
+                                    Final Vote spent.
+                                </template>
+                            </p>
+                        </template>
+                        <div
+                            v-else-if="canPlayerVote"
+                            class="mt-1.5 flex flex-wrap items-center justify-center gap-1.5"
+                        >
+                            <p class="text-[10px] text-gray-300">
+                                Vote on {{ chargeAccusedName }}:
+                                <template v-if="!me.alive"> Final Vote ·</template>
+                            </p>
                             <button
                                 type="button"
-                                class="rounded-md border border-emerald-300/40 bg-emerald-400/10 px-2 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-400/20 disabled:opacity-50"
+                                class="rounded-md border border-emerald-300/40 bg-emerald-400/10 px-3 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-400/20 disabled:opacity-50"
                                 :disabled="busy"
                                 @click="castVote('yes')"
                             >
@@ -1052,73 +1273,105 @@ const keeperAccuserName = computed(
                             </button>
                             <button
                                 type="button"
-                                class="rounded-md border border-rose-300/40 bg-rose-400/10 px-2 py-1 text-[10px] font-semibold text-rose-100 hover:bg-rose-400/20 disabled:opacity-50"
+                                class="rounded-md border border-rose-300/40 bg-rose-400/10 px-3 py-1 text-[10px] font-semibold text-rose-100 hover:bg-rose-400/20 disabled:opacity-50"
                                 :disabled="busy"
                                 @click="castVote('no')"
                             >
                                 NO
                             </button>
                         </div>
+                        <p
+                            v-else-if="!me.alive"
+                            class="mt-1.5 text-[10px] text-gray-500"
+                        >
+                            You are out and have already spent your Final Vote.
+                        </p>
                     </template>
-                    <p v-else-if="!me.alive" class="mt-1.5 text-[10px] text-gray-500">
-                        You are out and have already spent your Final Vote.
-                    </p>
                 </template>
+
                 <template v-else>
-                    <template v-if="canMarksmanShot">
-                        <p class="text-[11px] font-medium text-gray-200">
+                    <div class="rounded-lg border border-white/10 bg-black/20 p-2 text-left">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                            <p class="text-[10px] font-semibold tracking-[0.14em] text-accent-gold uppercase">
+                                Day discussion
+                            </p>
+                            <p class="text-[10px] text-gray-400">
+                                Talk it out — no timer, no turn order. Charge from a seat when ready.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-1.5 flex flex-wrap justify-center gap-1.5">
+                        <button
+                            v-if="canMarksmanShot"
+                            type="button"
+                            class="rounded-md border px-2.5 py-1 text-[10px] font-medium transition disabled:opacity-50"
+                            :class="
+                                dayMode === 'marksman'
+                                    ? 'border-amber-300/40 bg-amber-400/15 text-amber-100'
+                                    : 'border-white/15 bg-black/30 text-gray-300 hover:bg-black/50'
+                            "
+                            :disabled="busy"
+                            @click="startMarksmanMode"
+                        >
+                            {{ dayMode === 'marksman' ? 'Cancel shot' : 'Marksman shot' }}
+                        </button>
+                        <button
+                            v-if="canEndDay"
+                            type="button"
+                            class="rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50"
+                            :disabled="busy"
+                            @click="endDay"
+                        >
+                            End day → night
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="dayMode === 'marksman' && canMarksmanShot"
+                        class="mt-1.5 rounded-lg border border-amber-300/25 bg-amber-950/20 p-2"
+                    >
+                        <p class="text-[11px] font-medium text-amber-100">
                             {{
                                 selectedTarget
                                     ? `Take the Marksman shot at ${selectedTarget.name}?`
-                                    : 'Marksman: click a living seat to aim your once-per-game shot.'
+                                    : 'Pick a living seat to aim your once-per-game shot.'
                             }}
                         </p>
-                        <button
-                            type="button"
-                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[10px] disabled:opacity-50"
-                            :disabled="busy || !selectedTarget"
-                            @click="submitMarksmanShot"
-                        >
-                            Take shot
-                        </button>
-                    </template>
-                    <template v-if="canPlayerCharge">
-                        <p class="mt-1.5 text-[11px] font-medium text-gray-200">
-                            {{
-                                selectedTarget
-                                    ? `Charge ${selectedTarget.name}?`
-                                    : 'Click a living seat to charge someone.'
-                            }}
-                        </p>
-                        <button
-                            type="button"
-                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[10px] disabled:opacity-50"
-                            :disabled="busy || !selectedTarget"
-                            @click="openCharge"
-                        >
-                            Open charge
-                        </button>
-                    </template>
-                    <template v-if="!canMarksmanShot && !canPlayerCharge">
-                        <p v-if="!me.alive" class="text-[10px] text-gray-500">
-                            You are out — keep talking, and save your Final Vote for a charge.
-                        </p>
-                        <p v-else-if="state.banishment_used_today" class="text-[10px] text-gray-500">
-                            Someone was banished today.
-                        </p>
-                        <p v-else class="text-[10px] text-gray-500">
-                            You have already made your charge today.
-                        </p>
-                    </template>
-                    <button
-                        v-if="canEndDay"
-                        type="button"
-                        class="mt-1.5 w-full rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50"
-                        :disabled="busy"
-                        @click="endDay"
+                        <div class="mt-1.5 flex justify-center gap-1.5">
+                            <button
+                                type="button"
+                                class="btn-brand-solid px-3 py-1 text-[10px] disabled:opacity-50"
+                                :disabled="busy || !selectedTarget"
+                                @click="submitMarksmanShot"
+                            >
+                                Take shot
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50"
+                                @click="cancelDayMode"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+
+                    <p v-if="!me.alive" class="mt-1.5 text-[10px] text-gray-500">
+                        You are out — keep talking, and save your Final Vote for a charge.
+                    </p>
+                    <p
+                        v-else-if="state.banishment_used_today"
+                        class="mt-1.5 text-[10px] text-gray-500"
                     >
-                        End day → night
-                    </button>
+                        Someone was banished today.
+                    </p>
+                    <p
+                        v-else-if="!canPlayerCharge && !canMarksmanShot"
+                        class="mt-1.5 text-[10px] text-gray-500"
+                    >
+                        You have already used your charge today.
+                    </p>
                 </template>
             </template>
 
@@ -1130,15 +1383,15 @@ const keeperAccuserName = computed(
 
             <div
                 v-if="canSpeak"
-                class="mt-2 space-y-1.5 border-t border-white/10 pt-2"
+                class="mt-2 border-t border-white/10 pt-2"
             >
-                <div class="flex items-center gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
                     <input
                         v-model="message"
                         type="text"
                         maxlength="1000"
-                        placeholder="Say something..."
-                        class="min-w-0 flex-1 rounded-md border border-white/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-gray-100 placeholder:text-gray-600 focus:border-accent-cyan/50 focus:outline-none"
+                        placeholder="Say something to the table..."
+                        class="min-w-[12rem] flex-1 rounded-md border border-white/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-gray-100 placeholder:text-gray-600 focus:border-accent-cyan/50 focus:outline-none"
                         @keyup.enter="speak"
                     />
                     <button
@@ -1151,23 +1404,35 @@ const keeperAccuserName = computed(
                                 : 'border-sky-300/35 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20'
                         "
                         :disabled="busy || voiceBusy"
+                        title="Hold to record and send as text"
                         @pointerdown.prevent="startRecording"
                         @pointerup.prevent="stopRecording"
                         @pointerleave="stopRecording"
                         @pointercancel="stopRecording"
                     >
-                        {{ voiceBusy ? '…' : recording ? 'Release' : 'Talk' }}
+                        {{ voiceBusy ? '…' : recording ? 'Release' : 'Hold to dictate' }}
                     </button>
+                    <button
+                        type="button"
+                        class="btn-brand-solid shrink-0 px-3 py-1 text-[10px] disabled:opacity-50"
+                        :disabled="busy || !message.trim()"
+                        @click="speak"
+                    >
+                        Send
+                    </button>
+                    <VoiceRoomControls
+                        v-if="voiceEnabled"
+                        :game-id="gameId"
+                    />
                 </div>
-                <button
-                    type="button"
-                    class="btn-brand-solid w-full justify-center px-2.5 py-1.5 text-[10px] disabled:opacity-50"
-                    :disabled="busy || !message.trim()"
-                    @click="speak"
-                >
-                    Speak
-                </button>
+                <p v-if="voiceEnabled" class="mt-1 text-[9px] text-gray-500">
+                    Dictation sends a voice note as text. Live voice is the real-time room.
+                </p>
             </div>
+
+
+
+
         </template>
 
         <template v-else>

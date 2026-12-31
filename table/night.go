@@ -70,7 +70,7 @@ func (g *Game) beginNight() {
 			if roleID == settings.RoleMedium && len(targetIDs) == 0 {
 				continue
 			}
-			canSkip := roleID == settings.RoleMedium || roleID == settings.RoleAlphaWolf || roleID == settings.RoleEmpath || len(targetIDs) == 0
+			canSkip := roleID == settings.RoleMedium || roleID == settings.RoleAlphaWolf || roleID == settings.RoleSeer || len(targetIDs) == 0
 			g.nightPrompts = append(g.nightPrompts, NightPrompt{
 				PlayerID:   player.ID,
 				PlayerName: player.Name,
@@ -86,7 +86,7 @@ func (g *Game) beginNight() {
 }
 
 func (g *Game) nightTargetIDs(player *Player, roleID settings.RoleID) []string {
-	if roleID == settings.RoleEmpath {
+	if roleID == settings.RoleSeer {
 		return nil
 	}
 	if roleID == settings.RoleMedium {
@@ -115,7 +115,7 @@ func (g *Game) nightTargetIDs(player *Player, roleID settings.RoleID) []string {
 func nightPromptText(roleID settings.RoleID) string {
 	switch roleID {
 	case settings.RoleSeer:
-		return "Choose a living player to investigate."
+		return "Wake and sense whether any living neighbour carries a Pack shadow."
 	case settings.RoleBodyguard:
 		return "Choose a living player to protect."
 	case settings.RoleTracker:
@@ -130,8 +130,6 @@ func nightPromptText(roleID settings.RoleID) string {
 		return "Choose a living player to poison tonight."
 	case settings.RoleBrewer:
 		return "Choose a living player to make drunk tonight."
-	case settings.RoleEmpath:
-		return "Wake and sense how many of your living neighbours are Pack."
 	default:
 		return "Choose a target."
 	}
@@ -198,8 +196,8 @@ func (g *Game) SkipNightAction(playerID string) error {
 	g.nightChoices[playerID] = nightChoice{Skipped: true}
 	if player := g.findPlayer(playerID); player != nil {
 		message := fmt.Sprintf("%s woke as %s and did not act.", player.Name, g.roleName(prompt.Role))
-		if prompt.Role == settings.RoleEmpath {
-			message = fmt.Sprintf("%s woke as Empath and read the room.", player.Name)
+		if prompt.Role == settings.RoleSeer {
+			message = fmt.Sprintf("%s woke as Seer and read their neighbours.", player.Name)
 		}
 		if prompt.Role == settings.RoleWerewolf && g.Night == 1 {
 			message = fmt.Sprintf("%s woke as Werewolf and learned the Pack. No kill on Night 1.", player.Name)
@@ -293,13 +291,13 @@ func (g *Game) ResolveNight(ctx context.Context) (NightResult, error) {
 		roleID := player.EffectiveRole()
 		targetID := ""
 		switch roleID {
-		case settings.RoleSeer, settings.RoleTracker, settings.RoleMedium:
+		case settings.RoleSeer:
+		case settings.RoleTracker, settings.RoleMedium:
 			choice := g.nightChoices[player.ID]
 			if choice.Skipped || choice.TargetID == "" {
 				continue
 			}
 			targetID = choice.TargetID
-		case settings.RoleEmpath:
 		default:
 			continue
 		}
@@ -357,17 +355,13 @@ func (g *Game) resolveInfoResult(ctx context.Context, player *Player, roleID set
 	if genuine {
 		switch roleID {
 		case settings.RoleSeer:
-			target, err := g.requirePlayer(targetID)
-			if err != nil {
-				return InfoResult{}, err
-			}
 			value := "village"
-			label := "No shadow clings to them"
-			if g.hasShadowReading(target) {
+			label := "Your neighbours feel clear"
+			if g.seerHasShadowNeighbour(player) {
 				value = "pack"
-				label = "A shadow hangs over them"
+				label = "A Pack shadow touches your neighbours"
 			}
-			return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "seer", Value: value, Label: label, Night: g.Night}, nil
+			return InfoResult{PlayerID: player.ID, Role: roleID, Kind: "seer", Value: value, Label: label, Night: g.Night}, nil
 		case settings.RoleTracker:
 			target, err := g.requirePlayer(targetID)
 			if err != nil {
@@ -395,14 +389,6 @@ func (g *Game) resolveInfoResult(ctx context.Context, player *Player, roleID set
 				label = "They walked in the night"
 			}
 			return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "medium", Value: value, Label: label, Night: g.Night}, nil
-		case settings.RoleEmpath:
-			value := "clear"
-			label := "Your neighbours seem clear"
-			if g.empathHasShadowNeighbour(player) {
-				value = "shadow"
-				label = "A shadow touches your neighbours"
-			}
-			return InfoResult{PlayerID: player.ID, Role: roleID, Kind: "empath", Value: value, Label: label, Night: g.Night}, nil
 		}
 	}
 
@@ -435,9 +421,9 @@ func (g *Game) infoOptions(roleID settings.RoleID) []RulingOption {
 	switch roleID {
 	case settings.RoleSeer:
 		return []RulingOption{
-			{Key: "pack", Label: "A shadow hangs over them"},
-			{Key: "village", Label: "No shadow clings to them"},
-			{Key: "unclear", Label: "The omen is clouded"},
+			{Key: "pack", Label: "A Pack shadow touches your neighbours"},
+			{Key: "village", Label: "Your neighbours feel clear"},
+			{Key: "unclear", Label: "The sense is clouded"},
 		}
 	case settings.RoleTracker:
 		return []RulingOption{
@@ -450,12 +436,6 @@ func (g *Game) infoOptions(roleID settings.RoleID) []RulingOption {
 			{Key: "walked", Label: "They walked in the night"},
 			{Key: "quiet", Label: "They rested quietly"},
 			{Key: "silent", Label: "The grave gives no answer"},
-		}
-	case settings.RoleEmpath:
-		return []RulingOption{
-			{Key: "shadow", Label: "A shadow touches your neighbours"},
-			{Key: "clear", Label: "Your neighbours seem clear"},
-			{Key: "unclear", Label: "The sense is clouded"},
 		}
 	default:
 		return nil

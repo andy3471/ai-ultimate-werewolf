@@ -130,6 +130,8 @@ func Action(r *web.Request) *web.Response {
 		err = actions.HowlNightKeeperSpeak(r, &gameModel, form.Text)
 	case "open_charge":
 		err = actions.OpenHowlNightCharge(r, &gameModel, form.AccuserID, form.AccusedID)
+	case "skip_defense":
+		err = actions.SkipHowlNightDefense(r, &gameModel, form.PlayerID)
 	case "cast_vote":
 		if form.Vote != "yes" && form.Vote != "no" {
 			return web.Invalid("vote", "Vote must be yes or no.")

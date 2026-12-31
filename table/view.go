@@ -5,6 +5,7 @@ import "app/settings"
 type ViewerPlayer struct {
 	ID               string          `json:"id"`
 	Name             string          `json:"name"`
+	Order            int             `json:"order"`
 	Controller       string          `json:"controller"`
 	Role             settings.RoleID `json:"role,omitempty"`
 	PerceivedRole    settings.RoleID `json:"perceived_role,omitempty"`
@@ -57,6 +58,7 @@ func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
 		viewerPlayer := ViewerPlayer{
 			ID:               player.ID,
 			Name:             player.Name,
+			Order:            player.Order,
 			Controller:       player.Controller,
 			Alive:            player.Alive,
 			FinalVoteUsed:    player.FinalVoteUsed,

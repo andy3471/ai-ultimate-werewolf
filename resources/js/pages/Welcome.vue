@@ -142,7 +142,7 @@ const roleGroups = computed(() => {
                             No boring roles.
                         </h2>
                         <p class="mt-3 max-w-md text-sm leading-relaxed text-gray-300">
-                            Every role does something strange. No plain Villagers, no duplicate roles and no filler seats — just hunters, brewers, empaths, venomfangs and a cast that keeps lying to itself.
+                            Every role does something strange. No plain Villagers, no duplicate roles and no filler seats — just hunters, brewers, seers, venomfangs and a cast that keeps lying to itself.
                         </p>
                     </div>
                     <div class="border-l-2 border-accent-pink pl-5">
@@ -161,7 +161,7 @@ const roleGroups = computed(() => {
                     <div>
                         <p class="font-marker text-lg text-accent-cyan">01 · Night</p>
                         <p class="mt-2 text-sm leading-relaxed text-gray-400">
-                            Roles wake one by one through the Keeper. The Pack chooses a victim; everyone else gets a hint, a save, or a very bad drink.
+                            Roles wake one by one through the Keeper. The Pack only learns each other on Night 1; from Night 2 they choose a victim. Everyone else gets a hint, a save, or a very bad drink.
                         </p>
                     </div>
                     <div>

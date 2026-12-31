@@ -232,6 +232,32 @@ func (s *VoiceService) ShouldNarrate(ctx context.Context, phase string) bool {
 	return s.IsAvailable(ctx) && narratedPhases[phase]
 }
 
+func (s *VoiceService) GenerateNarrationSpeech(ctx context.Context, game *models.Game, text, filename string) (*SpeechResult, error) {
+	if !s.IsAvailable(ctx) || strings.TrimSpace(text) == "" {
+		return nil, nil
+	}
+	provider := s.Provider(ctx)
+	voiceID := narratorVoiceOpenAI
+	if provider == "eleven" {
+		voiceID = narratorVoiceEleven
+	}
+	audio, err := ai.Audio(text).
+		Voice(voiceID).
+		Provider(ai.Provider(provider)).
+		Instructions("Speak in a deep, dramatic narrator voice for a campy werewolf tabletop game. Atmospheric and clear, with natural conversational pacing.").
+		ProviderOption("openai", "speed", 1.06).
+		Run(ctx)
+	if err != nil {
+		return nil, err
+	}
+	directory := fmt.Sprintf("audio/game-%s", game.ID)
+	url, duration, err := s.storeGeneratedAudio(ctx, audio, directory, filename)
+	if err != nil {
+		return nil, err
+	}
+	return &SpeechResult{URL: url, Duration: duration}, nil
+}
+
 func (s *VoiceService) Narrate(ctx context.Context, game *models.Game, phase models.GamePhase) (*NarrationResult, error) {
 	if !s.ShouldNarrate(ctx, string(phase)) {
 		return nil, nil

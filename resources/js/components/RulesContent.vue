@@ -21,7 +21,7 @@ const rules = [
     },
     {
         title: 'Charges and votes',
-        body: 'Each living player may make one charge per day against another living player. A charge opens a vote: strict majority of living players (more than half) is needed to banish. Failed charges leave the day open.',
+        body: 'Each living player may make one charge per day against another living player. The accused gets one defense before voting, and the table can keep talking throughout the charge. Then a strict majority of living players (more than half) is needed to banish. Failed charges leave the day open.',
     },
     {
         title: 'One banishment per day',
@@ -37,7 +37,7 @@ const rules = [
     },
     {
         title: 'Ambiguous hints',
-        body: 'Information roles give small hints, not hard role checks. Seer sees a shadow that could be Pack, Misled, or an effect. Tracker can get an unclear trail. Medium only learns whether a dead player had a night action. Empath only learns whether a neighbour carries a shadow. Outcast registers as Pack.',
+        body: 'Information roles give small hints, not hard role checks. Seer only learns whether at least one living neighbour carries a Pack shadow — never which one or how many. Tracker can get an unclear trail. Medium only learns whether a dead player had a night action. Outcast registers as Pack.',
     },
     {
         title: 'Keeper rulings',

@@ -262,6 +262,9 @@ func TestDeadPlayersSpeakAndFinalVoteIsSpentOnce(t *testing.T) {
 	if err := game.OpenCharge(context.Background(), "p1", "p2"); err != nil {
 		t.Fatalf("OpenCharge: %v", err)
 	}
+	if err := game.DefendCharge(context.Background(), "p2", "I was asleep all night."); err != nil {
+		t.Fatalf("DefendCharge: %v", err)
+	}
 	if err := game.OpenCharge(context.Background(), "p3", "p4"); err == nil {
 		t.Fatal("expected second open charge to fail")
 	}
@@ -291,11 +294,72 @@ func TestDeadPlayersSpeakAndFinalVoteIsSpentOnce(t *testing.T) {
 	if err := game.OpenCharge(context.Background(), "p3", "p4"); err != nil {
 		t.Fatalf("second accuser should be able to charge: %v", err)
 	}
+	if err := game.DefendCharge(context.Background(), "p4", "I can explain."); err != nil {
+		t.Fatalf("DefendCharge: %v", err)
+	}
 	if err := game.CastVote(context.Background(), "p5", true); err == nil {
 		t.Fatal("dead player should not be able to spend a second final vote")
 	}
 	if err := game.CastVote(context.Background(), "p1", true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestChargeRequiresDefenseBeforeVoting(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		settings.RoleHunter,
+		testPassiveRole,
+	}
+	game, _ := newTestGameAtNight(t, roles, nil, 1)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "",
+		"p2": "",
+		"p3": "p4",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.StartDay(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.OpenCharge(context.Background(), "p1", "p2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.Speak("p3", "Let's hear what p2 has to say before we vote."); err != nil {
+		t.Fatalf("discussion during charge should stay open: %v", err)
+	}
+	tagged := false
+	for _, event := range game.Events {
+		if event.Type == "discussion" && event.ActorID == "p3" && event.Data["charge_sequence"] == 1 {
+			tagged = true
+		}
+	}
+	if !tagged {
+		t.Fatal("discussion during charge should be tagged with the charge sequence")
+	}
+	if err := game.CastVote(context.Background(), "p3", true); err == nil {
+		t.Fatal("votes must wait for the accused to defend themselves")
+	}
+	if _, err := game.ResolveCharge(context.Background()); err == nil {
+		t.Fatal("charge cannot be resolved before defense")
+	}
+	if err := game.DefendCharge(context.Background(), "p2", "I was with the Bodyguard."); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.CastVote(context.Background(), "p3", false); err != nil {
+		t.Fatalf("vote after defense: %v", err)
+	}
+	foundDefense := false
+	for _, event := range game.Events {
+		if event.Type == "defense" && event.ActorID == "p2" && event.Message == "I was with the Bodyguard." {
+			foundDefense = true
+		}
+	}
+	if !foundDefense {
+		t.Fatal("defense event missing")
 	}
 }
 
@@ -322,6 +386,9 @@ func TestSuccessfulChargeBanishesAndEndsDay(t *testing.T) {
 	}
 	if err := game.OpenCharge(context.Background(), "p1", "p5"); err != nil {
 		t.Fatalf("OpenCharge: %v", err)
+	}
+	if err := game.DefendCharge(context.Background(), "p5", "I am not Pack."); err != nil {
+		t.Fatalf("DefendCharge: %v", err)
 	}
 	for _, voter := range []string{"p1", "p2", "p3"} {
 		if err := game.CastVote(context.Background(), voter, true); err != nil {
@@ -567,6 +634,9 @@ func TestPackWinsOnlyWhenNoVillageRemain(t *testing.T) {
 	if err := game.OpenCharge(context.Background(), "p1", "p5"); err != nil {
 		t.Fatal(err)
 	}
+	if err := game.DefendCharge(context.Background(), "p5", "I can explain."); err != nil {
+		t.Fatal(err)
+	}
 	for _, voter := range []string{"p1", "p2", "p3"} {
 		if err := game.CastVote(context.Background(), voter, true); err != nil {
 			t.Fatal(err)
@@ -734,34 +804,35 @@ func TestWretchDeathSecretlyCursesOneLivingPlayerPermanently(t *testing.T) {
 	}
 }
 
-func TestAmbiguousSeerTrackerEmpathHints(t *testing.T) {
+func TestSeerNeighbourShadowAndTrackerHint(t *testing.T) {
 	roles := []settings.RoleID{
-		settings.RoleWerewolf,
+		settings.RoleOutcast,
 		settings.RoleSeer,
 		settings.RoleTracker,
-		settings.RoleEmpath,
-		settings.RoleOutcast,
+		settings.RoleBodyguard,
+		settings.RoleWerewolf,
 	}
 	game, players := newTestGame(t, roles, nil)
 	submitNightTargets(t, game, map[string]string{
-		"p1": "p4",
-		"p2": "p5",
-		"p3": "p5",
-		"p4": "",
+		"p1": "",
+		"p2": "",
+		"p3": "p1",
+		"p4": "p2",
+		"p5": "p4",
 	})
 	if _, err := game.ResolveNight(context.Background()); err != nil {
 		t.Fatalf("ResolveNight: %v", err)
 	}
 	seer := game.PrivateResultsFor("p2")
-	if len(seer) != 1 || seer[0].Value != "pack" || seer[0].Label != "A shadow hangs over them" {
-		t.Fatalf("seer outcast hint = %+v", seer)
+	if len(seer) != 1 || seer[0].Value != "pack" || seer[0].Label != "A Pack shadow touches your neighbours" {
+		t.Fatalf("seer neighbour hint = %+v", seer)
 	}
 	tracker := game.PrivateResultsFor("p3")
 	if len(tracker) != 1 || tracker[0].Value != "unclear" || tracker[0].Label != "The trail is hard to read" {
 		t.Fatalf("tracker outcast hint = %+v", tracker)
 	}
-	if !game.hasShadowReading(players["p5"]) {
-		t.Fatal("outcast should register as shadow")
+	if !game.isPackReading(players["p1"]) {
+		t.Fatal("outcast should read as Pack")
 	}
 }
 
@@ -826,6 +897,9 @@ func TestSaintBanishedHandsPackWin(t *testing.T) {
 	}
 	if err := game.OpenCharge(context.Background(), "p3", "p2"); err != nil {
 		t.Fatalf("OpenCharge: %v", err)
+	}
+	if err := game.DefendCharge(context.Background(), "p2", "I am on your side."); err != nil {
+		t.Fatalf("DefendCharge: %v", err)
 	}
 	for _, voter := range []string{"p1", "p3", "p5"} {
 		if err := game.CastVote(context.Background(), voter, true); err != nil {

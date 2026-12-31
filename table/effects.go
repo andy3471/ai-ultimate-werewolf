@@ -93,17 +93,6 @@ func (g *Game) applyWretchCurse(dead *Player) {
 	g.addEvent("wretch_curse", "", "", "A lingering haze settles over one of the living.", map[string]any{"source": dead.ID})
 }
 
-func (g *Game) hasShadowReading(player *Player) bool {
-	if player == nil {
-		return false
-	}
-	if g.isPackReading(player) || g.playerHasActiveEffect(player) {
-		return true
-	}
-	role, ok := g.Setting.Role(player.Role)
-	return ok && role.Category == "misled"
-}
-
 func (g *Game) unclearTrail(target *Player) bool {
 	if target == nil || g.playerHasActiveEffect(target) {
 		return true
@@ -121,7 +110,7 @@ func (g *Game) roleActsAtNight(roleID settings.RoleID) bool {
 	return false
 }
 
-func (g *Game) empathHasShadowNeighbour(player *Player) bool {
+func (g *Game) seerHasShadowNeighbour(player *Player) bool {
 	for _, neighbour := range g.livingNeighbours(player) {
 		if g.isPackReading(neighbour) {
 			return true
