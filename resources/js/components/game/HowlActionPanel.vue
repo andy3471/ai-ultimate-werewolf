@@ -651,19 +651,30 @@ onUnmounted(() => {
     stopTracks();
 });
 
-const latestKeeperNightEvent = computed(() => {
-    const events = props.state.keeper_events ?? [];
-    for (let i = events.length - 1; i >= 0; i--) {
-        const event = events[i];
-        if (
-            event.night === props.state.night &&
-            (event.type === 'keeper_action' || event.type === 'keeper_effect') &&
-            event.message
-        ) {
-            return event;
+const keeperWakeLog = computed(() => {
+    const events = (props.state.keeper_events ?? [])
+        .filter(
+            (event) =>
+                event.night === props.state.night &&
+                (event.type === 'keeper_action' ||
+                    event.type === 'keeper_effect') &&
+                event.message,
+        )
+        .slice(-3);
+    return events.map((event) => {
+        let message = event.message ?? '';
+        if (event.type === 'keeper_action' && event.actor_id) {
+            const result = (props.state.my_results ?? []).find(
+                (entry) =>
+                    entry.player_id === event.actor_id &&
+                    entry.night === event.night,
+            );
+            if (result?.label && !message.includes(result.label)) {
+                message = `${message} Result: ${result.label}${result.false ? ' (false result)' : ''}.`;
+            }
         }
-    }
-    return null;
+        return { sequence: event.sequence, message };
+    });
 });
 
 const keeperAccuserName = computed(
@@ -756,18 +767,22 @@ const keeperAccuserName = computed(
 
         <!-- Keeper controls -->
         <template v-if="isKeeper">
-            <template v-if="state.phase === 'night'">
-                <div
-                    v-if="latestKeeperNightEvent"
-                    class="mb-2 rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-left text-[10px] text-gray-300"
+            <div
+                v-if="keeperWakeLog.length"
+                class="mb-2 rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-left text-[10px] text-gray-300"
+            >
+                <p class="text-[9px] font-semibold tracking-[0.16em] text-gray-500 uppercase">
+                    Keeper wake log · Night {{ state.night }}
+                </p>
+                <p
+                    v-for="entry in keeperWakeLog"
+                    :key="entry.sequence"
+                    class="mt-0.5 text-gray-200"
                 >
-                    <p class="text-[9px] font-semibold tracking-[0.16em] text-gray-500 uppercase">
-                        Last wake
-                    </p>
-                    <p class="mt-0.5 text-gray-200">
-                        {{ latestKeeperNightEvent.message }}
-                    </p>
-                </div>
+                    {{ entry.message }}
+                </p>
+            </div>
+            <template v-if="state.phase === 'night'">
                 <template v-if="state.current_prompt">
                     <p class="text-[9px] font-medium tracking-[0.14em] text-gray-500 uppercase">
                         Wake {{ (state.night_prompt_index ?? 0) + 1 }} of {{ state.night_prompts?.length ?? 1 }}
