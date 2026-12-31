@@ -19,4 +19,5 @@ var All = []db.Migration{
 	{Name: "2026_12_31_000005_create_game_votes_table", Run: createGameVotesTable},
 	{Name: "2026_12_31_000006_create_game_keeper_decisions_table", Run: createGameKeeperDecisionsTable},
 	{Name: "2026_12_31_000007_create_game_share_links_table", Run: createGameShareLinksTable},
+	{Name: "2026_12_31_000008_add_setup_fields_to_games_table", Run: addSetupFieldsToGamesTable},
 }

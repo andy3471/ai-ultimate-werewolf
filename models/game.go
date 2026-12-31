@@ -32,6 +32,13 @@ const (
 	KeeperModeAI    KeeperMode = "ai"
 )
 
+type SetupMode string
+
+const (
+	SetupModeRecommended  SetupMode = "recommended"
+	SetupModeKeeperChoice SetupMode = "keeper_choice"
+)
+
 type GameStatus string
 
 const (
@@ -165,6 +172,8 @@ type Game struct {
 	Visibility          string                   `json:"visibility" db:",default"`
 	ObservationMode     string                   `json:"observation_mode" db:",default"`
 	ShareLinkVersion    int                      `json:"share_link_version" db:",default"`
+	SetupMode           string                   `json:"setup_mode" db:",default"`
+	SetupRoles          *db.JSON[[]string]       `json:"setup_roles"`
 	CreatedAt           time.Time                `json:"created_at"`
 	UpdatedAt           time.Time                `json:"updated_at"`
 
@@ -239,6 +248,7 @@ type GameData struct {
 	Visibility       string          `json:"visibility"`
 	ObservationMode  string          `json:"observation_mode"`
 	KeeperMode       string          `json:"keeper_mode"`
+	SetupMode        string          `json:"setup_mode"`
 	CreatedAt        string          `json:"created_at"`
 }
 
@@ -309,6 +319,7 @@ func (g Game) ToDataFor(viewer *User) GameData {
 		Visibility:       g.Visibility,
 		ObservationMode:  g.ObservationMode,
 		KeeperMode:       g.KeeperMode,
+		SetupMode:        g.SetupMode,
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }

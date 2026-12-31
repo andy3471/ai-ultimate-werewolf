@@ -239,6 +239,7 @@ const observationMode = ref<'participants' | 'watch_link' | 'public'>(
     hasInitialHumans ? 'participants' : 'public',
 );
 const keeperMode = ref<'human' | 'ai'>('human');
+const setupMode = ref<'recommended' | 'keeper_choice'>('recommended');
 const selectedIndex = ref(0);
 const hasProviders = computed(() =>
     props.availableProviders.some((provider) => provider.models.length > 0),
@@ -410,6 +411,7 @@ function submit(start: boolean) {
             visibility: visibility.value,
             observation_mode: observationMode.value,
             keeper_mode: keeperMode.value,
+            setup_mode: setupMode.value,
         },
         {
             onFinish: () => {
@@ -828,6 +830,48 @@ const roleBreakdown = computed(() => {
                                             keeperMode === 'human'
                                                 ? 'You will run the game as Keeper.'
                                                 : 'AI Keeper is optional and will handle rules and rulings.'
+                                        }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Role setup</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                setupMode === 'recommended'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="setupMode = 'recommended'"
+                                        >
+                                            Recommended
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                setupMode === 'keeper_choice'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="setupMode = 'keeper_choice'"
+                                        >
+                                            Keeper chooses
+                                        </button>
+                                    </div>
+                                    <p class="mt-1 text-[11px] text-stone-500">
+                                        {{
+                                            setupMode === 'recommended'
+                                                ? 'Balanced cast picked automatically for the player count.'
+                                                : 'The Keeper picks the cast from legal options before roles are assigned.'
                                         }}
                                     </p>
                                 </div>

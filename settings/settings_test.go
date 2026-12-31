@@ -46,6 +46,35 @@ func TestStarterWerewolvesHasCompleteDeterministicSetups(t *testing.T) {
 	}
 }
 
+func TestValidateSetup(t *testing.T) {
+	setting := StarterWerewolves()
+	for count := setting.MinPlayers; count <= setting.MaxPlayers; count++ {
+		roles, err := setting.SetupFor(count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := setting.ValidateSetup(roles); err != nil {
+			t.Fatalf("recommended setup %d invalid: %v", count, err)
+		}
+	}
+
+	cases := []struct {
+		name  string
+		roles []RoleID
+	}{
+		{"too few players", []RoleID{RoleWerewolf, RoleSeer, RoleBodyguard, RoleVillager}},
+		{"missing werewolf", []RoleID{RoleSeer, RoleBodyguard, RoleTracker, RoleVillager, RoleAmnesiac}},
+		{"wrong pack count", []RoleID{RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleVillager}},
+		{"duplicate unique role", []RoleID{RoleWerewolf, RoleSeer, RoleSeer, RoleBodyguard, RoleVillager}},
+		{"unknown role", []RoleID{RoleWerewolf, RoleID("witch"), RoleSeer, RoleBodyguard, RoleVillager}},
+	}
+	for _, tc := range cases {
+		if err := setting.ValidateSetup(tc.roles); err == nil {
+			t.Errorf("%s: expected invalid setup", tc.name)
+		}
+	}
+}
+
 func TestSetupForReturnsCopy(t *testing.T) {
 	setting := StarterWerewolves()
 	first, err := setting.SetupFor(5)

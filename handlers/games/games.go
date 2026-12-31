@@ -49,6 +49,7 @@ type StoreGame struct {
 	Visibility      string        `json:"visibility"`
 	ObservationMode string        `json:"observation_mode"`
 	KeeperMode      string        `json:"keeper_mode"`
+	SetupMode       string        `json:"setup_mode"`
 }
 
 func (f *StoreGame) Rules() validation.Rules {
@@ -61,6 +62,7 @@ func (f *StoreGame) Rules() validation.Rules {
 			string(models.ObservationPublic),
 		))),
 		rule.Field(&f.KeeperMode, rule.When(f.KeeperMode != "", rule.In(string(models.KeeperModeHuman), string(models.KeeperModeAI)))),
+		rule.Field(&f.SetupMode, rule.When(f.SetupMode != "", rule.In(string(models.SetupModeRecommended), string(models.SetupModeKeeperChoice)))),
 	)
 }
 
@@ -211,10 +213,14 @@ func Store(r *web.Request) *web.Response {
 	if keeperMode == "" {
 		keeperMode = string(models.KeeperModeHuman)
 	}
-	var keeperUserID *string
+	keeperUserID := (*string)(nil)
 	if keeperMode == string(models.KeeperModeHuman) {
 		id := user.ID
 		keeperUserID = &id
+	}
+	setupMode := form.SetupMode
+	if setupMode == "" {
+		setupMode = string(models.SetupModeRecommended)
 	}
 
 	engine := game.NewEngine()
@@ -226,6 +232,7 @@ func Store(r *web.Request) *web.Response {
 		ObservationMode: observationMode,
 		KeeperMode:      keeperMode,
 		KeeperUserID:    keeperUserID,
+		SetupMode:       setupMode,
 	})
 	if err != nil {
 		return web.Fail(err)

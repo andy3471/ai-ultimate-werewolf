@@ -22,16 +22,19 @@ type Role struct {
 }
 
 type Setting struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Monster     string           `json:"monster"`
-	Summary     string           `json:"summary"`
-	Version     string           `json:"version"`
-	MinPlayers  int              `json:"min_players"`
-	MaxPlayers  int              `json:"max_players"`
-	Roles       []Role           `json:"roles"`
-	NightOrder  []RoleID         `json:"night_order"`
-	SetupTables map[int][]RoleID `json:"setup_tables"`
+	ID            string           `json:"id"`
+	Name          string           `json:"name"`
+	Monster       string           `json:"monster"`
+	Summary       string           `json:"summary"`
+	Version       string           `json:"version"`
+	MinPlayers    int              `json:"min_players"`
+	MaxPlayers    int              `json:"max_players"`
+	Roles         []Role           `json:"roles"`
+	NightOrder    []RoleID         `json:"night_order"`
+	SetupTables   map[int][]RoleID `json:"setup_tables"`
+	RequiredRoles []RoleID         `json:"required_roles,omitempty"`
+	PackCounts    map[int]int      `json:"pack_counts,omitempty"`
+	MaxCopies     map[RoleID]int   `json:"max_copies,omitempty"`
 }
 
 func (s Setting) Role(id RoleID) (Role, bool) {
@@ -42,6 +45,38 @@ func (s Setting) Role(id RoleID) (Role, bool) {
 	}
 
 	return Role{}, false
+}
+
+func (s Setting) ValidateSetup(roles []RoleID) error {
+	count := len(roles)
+	if count < s.MinPlayers || count > s.MaxPlayers {
+		return fmt.Errorf("setting %s supports %d-%d players, got %d", s.ID, s.MinPlayers, s.MaxPlayers, count)
+	}
+	counts := map[RoleID]int{}
+	packCount := 0
+	for _, roleID := range roles {
+		role, ok := s.Role(roleID)
+		if !ok {
+			return fmt.Errorf("role %q is not in setting %s", roleID, s.ID)
+		}
+		counts[roleID]++
+		if maxCopies := s.MaxCopies[roleID]; maxCopies > 0 && counts[roleID] > maxCopies {
+			return fmt.Errorf("role %s allows at most %d copy/copies", role.Name, maxCopies)
+		}
+		if role.Team == TeamPack {
+			packCount++
+		}
+	}
+	for _, required := range s.RequiredRoles {
+		if counts[required] == 0 {
+			role, _ := s.Role(required)
+			return fmt.Errorf("setup must include %s", role.Name)
+		}
+	}
+	if wantPack, ok := s.PackCounts[count]; ok && packCount != wantPack {
+		return fmt.Errorf("setup for %d players must include %d Pack role(s), got %d", count, wantPack, packCount)
+	}
+	return nil
 }
 
 func (s Setting) SetupFor(playerCount int) ([]RoleID, error) {

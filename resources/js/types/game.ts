@@ -74,5 +74,6 @@ export type GameData = {
     visibility: string;
     observation_mode: string;
     keeper_mode: string;
+    setup_mode: string;
     created_at: string;
 };

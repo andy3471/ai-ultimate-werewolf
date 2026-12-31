@@ -27,6 +27,7 @@ type GameSetupOptions struct {
 	ObservationMode string
 	KeeperMode      string
 	KeeperUserID    *string
+	SetupMode       string
 }
 
 type GameSetupService struct {
@@ -46,6 +47,7 @@ func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.U
 		Visibility:      string(models.VisibilityPrivate),
 		ObservationMode: string(models.ObservationParticipants),
 		KeeperMode:      string(models.KeeperModeHuman),
+		SetupMode:       string(models.SetupModeRecommended),
 	}
 	if len(option) > 0 {
 		given := option[0]
@@ -67,6 +69,9 @@ func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.U
 		if given.KeeperMode != "" {
 			options.KeeperMode = given.KeeperMode
 		}
+		if given.SetupMode != "" {
+			options.SetupMode = given.SetupMode
+		}
 		options.KeeperUserID = given.KeeperUserID
 	}
 	game := models.Game{
@@ -84,6 +89,7 @@ func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.U
 		KeeperMode:       options.KeeperMode,
 		KeeperUserID:     options.KeeperUserID,
 		ShareLinkVersion: 1,
+		SetupMode:        options.SetupMode,
 	}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
