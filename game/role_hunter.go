@@ -98,7 +98,7 @@ func (*Hunter) OnElimination(ctx context.Context, game *models.Game, eliminated 
 	hunterMessage := fmt.Sprintf("%s was the Hunter and shoots %s with their dying breath! %s was a %s.", eliminated.Name, target.Name, target.Name, roleValue)
 	gameEvent, err := createEvent(ctx, game, string(game.Phase), "hunter_shot", &eliminated.ID, &target.ID, map[string]any{
 		"thinking":         result.Thinking,
-		"public_reasoning": result.PublicReasoning,
+		"public_reasoning": sanitizePlayerNumberReferences(ctx, game, result.PublicReasoning),
 		"message":          hunterMessage,
 		"role_revealed":    roleValue,
 	}, true)

@@ -65,7 +65,7 @@ func (s *NominationService) CreateNomination(ctx context.Context, game *models.G
 		return recordSkippedAction(ctx, game, "nomination_skip", player, result.Thinking)
 	}
 
-	reasoning := result.PublicReasoning
+	reasoning := sanitizePlayerNumberReferences(ctx, game, result.PublicReasoning)
 	_, err = recordSpokenAction(ctx, engine, game, "nomination", player, targetID, map[string]any{
 		"thinking":         result.Thinking,
 		"public_reasoning": reasoning,
@@ -163,7 +163,7 @@ func (s *NominationService) CreateNominationSecond(ctx context.Context, game *mo
 		return false, err
 	}
 	accusedNumber := accused.Order + 1
-	contextText += fmt.Sprintf("\n\n## SECONDING DECISION\n%s [%d] has been nominated. Choose whether to second this nomination now.\nSet target_id=%d to second, or target_id=0 to continue discussion.", accused.Name, accusedNumber, accusedNumber)
+	contextText += fmt.Sprintf("\n\n## SECONDING DECISION\n%s (target_id: %d) has been nominated. Choose whether to second this nomination now.\nSet target_id=%d to second, or target_id=0 to continue discussion.", accused.Name, accusedNumber, accusedNumber)
 
 	result, err := agents.Vote(ctx, seconder.Provider, seconder.ModelName, role.BaseInstructions(), seconder.Personality, contextText,
 		fmt.Sprintf("Do you second the nomination of %s? target_id=%d to second, target_id=0 to continue discussion.", accused.Name, accusedNumber))
@@ -174,7 +174,7 @@ func (s *NominationService) CreateNominationSecond(ctx context.Context, game *mo
 		return false, recordSkippedAction(ctx, game, "nomination_skip", seconder, result.Thinking)
 	}
 
-	reasoning := result.PublicReasoning
+	reasoning := sanitizePlayerNumberReferences(ctx, game, result.PublicReasoning)
 	_, err = recordSpokenAction(ctx, engine, game, "nomination_second", seconder, &accused.ID, map[string]any{
 		"thinking":         result.Thinking,
 		"public_reasoning": reasoning,

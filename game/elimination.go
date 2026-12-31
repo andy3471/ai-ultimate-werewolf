@@ -53,7 +53,7 @@ func (s *EliminationService) GiveDyingSpeech(ctx context.Context, game *models.G
 		return nil
 	}
 
-	message := result.Message
+	message := sanitizePlayerNumberReferences(ctx, game, result.Message)
 	eventModel, err := createEvent(ctx, game, string(game.Phase), "dying_speech", &player.ID, nil, map[string]any{
 		"thinking": result.Thinking,
 		"message":  message,

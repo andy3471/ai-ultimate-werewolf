@@ -154,7 +154,7 @@ func (c *GameContext) buildRoleReference(game *models.Game) string {
 func (c *GameContext) buildPlayerList(game *models.Game, player *models.Player) string {
 	lines := []string{
 		"## Players",
-		"(Use the number in brackets to reference a player. Dead players' roles are publicly revealed and confirmed.)",
+		"(Use the target_id number only in structured fields like target_id and addressed_player_id. In public messages, always refer to players by name — never write bracketed numbers like [1]. Dead players' roles are publicly revealed and confirmed.)",
 	}
 
 	players := append([]models.Player(nil), game.Players...)
@@ -166,11 +166,13 @@ func (c *GameContext) buildPlayerList(game *models.Game, player *models.Player) 
 		}
 		roleInfo := ""
 		if !p.IsAlive {
-			roleInfo = fmt.Sprintf(" (Confirmed role: %s)", roleName(&p))
+			roleInfo = fmt.Sprintf(" (Confirmed role: %s, target_id: %d)", roleName(&p), p.Order+1)
 		} else if p.ID == player.ID {
-			roleInfo = fmt.Sprintf(" (you - %s)", roleName(&p))
+			roleInfo = fmt.Sprintf(" (you - %s, target_id: %d)", roleName(&p), p.Order+1)
+		} else {
+			roleInfo = fmt.Sprintf(" (target_id: %d)", p.Order+1)
 		}
-		lines = append(lines, fmt.Sprintf("- [%d] %s - %s%s", p.Order+1, p.Name, status, roleInfo))
+		lines = append(lines, fmt.Sprintf("- %s - %s%s", p.Name, status, roleInfo))
 	}
 
 	return strings.Join(lines, "\n")

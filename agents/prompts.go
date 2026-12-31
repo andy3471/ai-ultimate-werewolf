@@ -29,8 +29,9 @@ If you are a villager/seer/bodyguard/hunter, try to identify and expose the were
 
 ## Addressing Other Players
 You can direct a question or challenge to a specific player by setting addressed_player_id
-to their player number (shown in brackets like [1]). That player will then get a chance to respond next.
+to their target_id number from the Players list. That player will then get a chance to respond next.
 Set addressed_player_id to 0 if you are not addressing anyone specific.
+In your public message, always refer to players by their name. Never write bracketed numbers like [1].
 
 ## Passing
 If you have already said everything you want to say and have nothing new to add,
@@ -48,7 +49,8 @@ Personality: %s
 %s
 
 IMPORTANT: You must choose a valid target from the alive players listed above.
-Use the player number (shown in brackets like [1]) as target_id.
+Use their target_id number from the Players list as target_id.
+In your public reasoning, refer to players by name — never write bracketed numbers like [1].
 Think carefully about your choice and explain your reasoning.`
 
 const voteInstructions = `%s
@@ -61,8 +63,9 @@ Personality: %s
 It is time to vote. Choose one player to eliminate from the game.
 Consider the discussion that just happened, your knowledge, and your strategy.
 
-IMPORTANT: You must vote for an alive player. Use their player number (shown in brackets like [1]).
+IMPORTANT: You must vote for an alive player. Use their target_id number from the Players list.
 You cannot vote for yourself. You cannot vote for dead players.
+In public reasoning, refer to players by name — never write bracketed numbers like [1].
 Keep public reasoning brief: one short sentence at most.`
 
 const narrationInstructions = `You are the narrator of a Werewolf game. Your job is to clearly announce what is happening, then add a brief atmospheric touch.

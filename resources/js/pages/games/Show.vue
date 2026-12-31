@@ -1327,17 +1327,6 @@ function pollUntilStarted(attempts = 0) {
                                     Waiting for the host to start…
                                 </p>
                             </template>
-                            <HumanActionPanel
-                                v-if="
-                                    isLive &&
-                                    currentGame.viewer_player_id &&
-                                    !replayActive
-                                "
-                                :game="currentGame"
-                                :voice-enabled="voiceEnabled ?? false"
-                                :selected-target-id="actionTargetId"
-                                @targets="setActionTargets"
-                            />
                         </template>
                     </GameTable>
 
@@ -1376,7 +1365,7 @@ function pollUntilStarted(attempts = 0) {
                             </RoleTooltip>
                         </div>
                         <button
-                            v-if="!isPending"
+                            v-if="!isPending && !isLive"
                             type="button"
                             class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
@@ -1421,7 +1410,7 @@ function pollUntilStarted(attempts = 0) {
                             </RoleTooltip>
                         </div>
                         <button
-                            v-if="!isPending"
+                            v-if="!isPending && !isLive"
                             type="button"
                             class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
@@ -1510,7 +1499,11 @@ function pollUntilStarted(attempts = 0) {
                             v-else-if="!isPending"
                             class="mt-3 text-xs text-stone-500"
                         >
-                            Role hidden — reveal roles to inspect.
+                            {{
+                                isLive
+                                    ? 'Role hidden.'
+                                    : 'Role hidden — reveal roles to inspect.'
+                            }}
                         </p>
                         <div class="mt-3 border-t border-amber-100/10 pt-3">
                             <p
@@ -1532,6 +1525,17 @@ function pollUntilStarted(attempts = 0) {
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
                     />
+                    <HumanActionPanel
+                        v-if="
+                            isLive &&
+                            currentGame.viewer_player_id &&
+                            !replayActive
+                        "
+                        :game="currentGame"
+                        :voice-enabled="voiceEnabled ?? false"
+                        :selected-target-id="actionTargetId"
+                        @targets="setActionTargets"
+                    />
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog
                             class="h-full"
@@ -1539,6 +1543,7 @@ function pollUntilStarted(attempts = 0) {
                             :players="playerMap"
                             :empty-title="logEmptyTitle"
                             :empty-description="logEmptyDescription"
+                            :show-thoughts-toggle="!isLive || isFinished"
                         />
                     </div>
                 </aside>

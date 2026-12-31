@@ -60,7 +60,7 @@ func (*Werewolf) SecretKnowledge(ctx context.Context, game *models.Game, player 
 
 	wolfList := make([]string, 0, len(fellowWolves))
 	for _, werewolf := range fellowWolves {
-		wolfList = append(wolfList, fmt.Sprintf("[%d] %s", werewolf.Order+1, werewolf.Name))
+		wolfList = append(wolfList, fmt.Sprintf("%s (target_id: %d)", werewolf.Name, werewolf.Order+1))
 	}
 
 	return fmt.Sprintf("## Secret Knowledge\nYour fellow werewolf(s): %s. Coordinate to eliminate villagers without being discovered.", strings.Join(wolfList, ", ")), nil

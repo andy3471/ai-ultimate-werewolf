@@ -128,6 +128,8 @@ type agentsDiscussionResult struct {
 }
 
 func (e *Engine) RecordDiscussionEvent(ctx context.Context, game *models.Game, player *models.Player, message string, result agentsDiscussionResult, addressedID *string) (*models.GameEvent, error) {
+	message = sanitizePlayerNumberReferences(ctx, game, message)
+	result.Message = message
 	var addressedValue any
 	if addressedID != nil {
 		addressedValue = *addressedID

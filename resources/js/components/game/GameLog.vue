@@ -14,11 +14,13 @@ const props = withDefaults(
         players: PlayerMap;
         emptyTitle?: string;
         emptyDescription?: string;
+        showThoughtsToggle?: boolean;
     }>(),
     {
         emptyTitle: 'Waiting for the game to begin',
         emptyDescription:
             'Talk, votes, thoughts and night actions will appear here.',
+        showThoughtsToggle: true,
     },
 );
 
@@ -83,7 +85,7 @@ function groupEvents(events: GameEventData[]) {
                 >
             </div>
             <button
-                v-if="visibleEvents.length > 0"
+                v-if="visibleEvents.length > 0 && showThoughtsToggle"
                 type="button"
                 class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition"
                 :class="

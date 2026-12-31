@@ -64,7 +64,7 @@ func (s *TrialService) createDefenseSpeech(ctx context.Context, game *models.Gam
 		return err
 	}
 
-	message := result.Message
+	message := sanitizePlayerNumberReferences(ctx, game, result.Message)
 	_, err = recordSpokenAction(ctx, engine, game, "defense_speech", speaker, nil, map[string]any{
 		"thinking": result.Thinking,
 		"message":  message,
@@ -96,7 +96,7 @@ func (s *TrialService) CreateTrialVote(ctx context.Context, game *models.Game, v
 	if err != nil {
 		return err
 	}
-	contextText += fmt.Sprintf("\n\n## TRIAL VOTE\n%s [%d] is on trial. You heard their defense. Vote YES to eliminate them or NO to spare them.\nSet target_id to %d if you vote YES (eliminate), or 0 if you vote NO (spare).", accused.Name, accusedNumber, accusedNumber)
+	contextText += fmt.Sprintf("\n\n## TRIAL VOTE\n%s (target_id: %d) is on trial. You heard their defense. Vote YES to eliminate them or NO to spare them.\nSet target_id to %d if you vote YES (eliminate), or 0 if you vote NO (spare).", accused.Name, accusedNumber, accusedNumber)
 
 	result, err := agents.Vote(ctx, voter.Provider, voter.ModelName, role.BaseInstructions(), voter.Personality, contextText,
 		fmt.Sprintf("Vote on %s's fate. target_id=%d for YES (eliminate), target_id=0 for NO (spare). Do not include any speech or statement.", accused.Name, accusedNumber))

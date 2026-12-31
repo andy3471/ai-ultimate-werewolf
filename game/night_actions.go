@@ -70,9 +70,11 @@ func performNightAction(ctx context.Context, execution *RoleExecutionContext, op
 		}
 	}
 
+	publicReasoning := sanitizePlayerNumberReferences(ctx, execution.Game, result.PublicReasoning)
+	result.PublicReasoning = publicReasoning
 	data := map[string]any{
 		"thinking":         result.Thinking,
-		"public_reasoning": result.PublicReasoning,
+		"public_reasoning": publicReasoning,
 	}
 	if opts.buildExtraData != nil {
 		extra, err := opts.buildExtraData(targetID, actor, agentsNightResult{
