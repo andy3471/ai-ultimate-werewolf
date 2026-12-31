@@ -3,21 +3,19 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import BrandMark from '@/components/BrandMark.vue';
 import GameCard from '@/components/game/GameCard.vue';
-import GamePreview from '@/components/GamePreview.vue';
 import SiteFooter from '@/components/SiteFooter.vue';
+import SiteHeader from '@/components/SiteHeader.vue';
 import { routes } from '@/routes';
 import type { GameData, SettingData } from '@/types';
 
 const props = withDefaults(
     defineProps<{
-        canRegister?: boolean;
         liveGames?: GameData[];
         recentGames?: GameData[];
         joinableGames?: GameData[];
         settings?: SettingData[];
     }>(),
     {
-        canRegister: true,
         liveGames: () => [],
         recentGames: () => [],
         joinableGames: () => [],
@@ -84,34 +82,7 @@ const roleGroups = computed(() => {
     <div class="relative flex min-h-screen flex-col bg-dark-primary text-gray-100">
         <a href="#main" class="skip-link">Skip to content</a>
 
-        <header class="relative z-20 border-b border-white/10 bg-dark-primary">
-            <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-                <Link :href="routes.home" class="shrink-0" aria-label="Werewolves & Other Monsters home">
-                    <BrandMark size="md" />
-                </Link>
-                <nav class="flex items-center gap-1 text-sm" aria-label="Primary">
-                    <Link :href="routes.games.index" class="rounded-md px-3 py-2 text-mist transition hover:text-accent-cyan">
-                        Open tables
-                    </Link>
-                    <Link :href="routes.rules" class="rounded-md px-3 py-2 text-mist transition hover:text-accent-cyan">
-                        Rules
-                    </Link>
-                    <template v-if="authed">
-                        <Link :href="routes.games.create" class="ml-1 btn-brand-solid px-3 py-1.5">
-                            Start a lobby
-                        </Link>
-                    </template>
-                    <template v-else>
-                        <Link :href="routes.login" class="rounded-md px-3 py-2 text-mist transition hover:text-accent-cyan">
-                            Log in
-                        </Link>
-                        <Link v-if="canRegister" :href="routes.register" class="ml-1 btn-brand-solid px-3 py-1.5">
-                            Register
-                        </Link>
-                    </template>
-                </nav>
-            </div>
-        </header>
+        <SiteHeader />
 
         <main id="main" class="relative z-10 flex flex-1 flex-col" tabindex="-1">
             <section class="mx-auto grid w-full max-w-6xl gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:px-8 lg:pt-16">
@@ -119,7 +90,7 @@ const roleGroups = computed(() => {
                     <p class="select-none">
                         <BrandMark size="hero" />
                     </p>
-                    <h1 class="landing-line mt-6 max-w-2xl text-3xl leading-[1.05] font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+                    <h1 class="landing-line mt-6 max-w-2xl font-display text-5xl leading-[0.92] font-bold tracking-tight text-white uppercase sm:text-6xl lg:text-7xl">
                         Trust no one.<br />
                         <span class="text-accent-cyan">Charge everyone.</span>
                     </h1>
@@ -164,6 +135,27 @@ const roleGroups = computed(() => {
                 </figure>
             </section>
 
+            <section class="border-t border-white/10">
+                <div class="mx-auto grid w-full max-w-6xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:px-8">
+                    <div class="border-l-2 border-accent-cyan pl-5">
+                        <h2 class="font-marker text-3xl leading-tight text-accent-cyan sm:text-4xl">
+                            No boring roles.
+                        </h2>
+                        <p class="mt-3 max-w-md text-sm leading-relaxed text-gray-300">
+                            Every role does something strange. No plain Villagers, no duplicate roles and no filler seats — just hunters, brewers, empaths, venomfangs and a cast that keeps lying to itself.
+                        </p>
+                    </div>
+                    <div class="border-l-2 border-accent-pink pl-5">
+                        <h2 class="font-marker text-3xl leading-tight text-accent-pink sm:text-4xl">
+                            No player elimination.
+                        </h2>
+                        <p class="mt-3 max-w-md text-sm leading-relaxed text-gray-300">
+                            Dying does not kick you out of the conversation. Dead players keep talking all game and hold one Final Vote token to spend on any charge.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
             <section class="border-y border-white/10 bg-dark-secondary/20">
                 <div class="mx-auto grid w-full max-w-6xl gap-8 px-4 py-12 sm:grid-cols-3 sm:px-6 lg:px-8">
                     <div>
@@ -190,7 +182,7 @@ const roleGroups = computed(() => {
             <section v-if="featuredSetting" class="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
                 <div class="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
                     <div>
-                        <p class="font-marker text-2xl text-accent-pink">The Script</p>
+                        <p class="font-marker text-2xl text-accent-pink">The Setting</p>
                         <h2 class="mt-2 text-3xl font-semibold tracking-tight text-white">
                             {{ featuredSetting.name }}
                             <span class="text-gray-400">— {{ featuredSetting.monster }}</span>
@@ -253,8 +245,26 @@ const roleGroups = computed(() => {
                 </div>
             </section>
 
-            <section v-else class="mt-auto w-full border-t border-white/10">
-                <GamePreview />
+            <section class="mt-auto border-t border-white/10">
+                <div class="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+                    <div>
+                        <p class="font-marker text-3xl text-white">Grab a table. Hide the cast.</p>
+                        <p class="mt-2 max-w-lg text-sm leading-relaxed text-gray-400">
+                            Start accusing. Claim a seat or the Keeper role, share the lobby link, and let the night do the rest.
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 flex-wrap items-center gap-3">
+                        <Link v-if="authed" :href="routes.games.create" class="btn-brand-solid">
+                            Start a lobby
+                        </Link>
+                        <Link v-else :href="routes.login" class="btn-brand-solid">
+                            Sign in to play
+                        </Link>
+                        <Link :href="routes.rules" class="btn-brand-ghost">
+                            Read the rules
+                        </Link>
+                    </div>
+                </div>
             </section>
         </main>
 

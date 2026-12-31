@@ -433,6 +433,15 @@ const isFinished = computed(
 const isAbandoned = computed(
     () => currentGame.value.status === 'failed' && !isFinished.value,
 );
+const showHowlPanel = computed(
+    () =>
+        isHowlGame.value &&
+        !!howlState.value &&
+        isLive.value &&
+        !isFinished.value &&
+        howlState.value.status !== 'finished' &&
+        howlState.value.phase !== 'game_over',
+);
 const showEndButton = computed(
     () =>
         props.canEnd &&
@@ -1598,7 +1607,7 @@ function pollUntilStarted(attempts = 0) {
                         :speech="latestSpeech"
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
-                        :center-action-active="isPending || showHumanActions || (isHowlGame && !!howlState)"
+                        :center-action-active="isPending || showHumanActions || showHowlPanel"
                         :my-player-id="mySeat?.id ?? null"
                         :pending-lobby="isPending"
                         @select="handleSeatSelect"
@@ -1713,7 +1722,7 @@ function pollUntilStarted(attempts = 0) {
                                 </p>
                                 </div>
                             </div>
-                            <template v-else-if="isHowlGame && howlState">
+                            <template v-else-if="showHowlPanel && howlState">
                                 <HowlActionPanel
                                     :game-id="currentGame.id"
                                     :state="howlState"
@@ -2018,10 +2027,10 @@ function pollUntilStarted(attempts = 0) {
                 v-if="setting && !settingOpen"
                 type="button"
                 class="fixed top-1/2 left-0 z-30 -translate-y-1/2 rounded-r-lg border border-l-0 border-white/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
-                aria-label="Open script"
+                aria-label="Open setting"
                 @click="settingOpen = true"
             >
-                <span class="block rotate-180 [writing-mode:vertical-rl]">Script</span>
+                <span class="block rotate-180 [writing-mode:vertical-rl]">Setting</span>
             </button>
             <div
                 v-if="settingOpen"
@@ -2037,7 +2046,7 @@ function pollUntilStarted(attempts = 0) {
             >
                 <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
                     <div>
-                        <p class="text-[10px] font-medium tracking-[0.16em] text-accent-cyan/75 uppercase">Setting script</p>
+                        <p class="text-[10px] font-medium tracking-[0.16em] text-accent-cyan/75 uppercase">Setting</p>
                         <h2 class="mt-0.5 text-base font-semibold text-gray-100">
                             {{ setting?.name ?? 'Setting' }}
                             <span class="text-sm font-normal text-gray-400">— {{ setting?.monster }}</span>

@@ -8,7 +8,7 @@ const year = new Date().getFullYear();
             <p class="text-xs leading-relaxed text-mist">
                 <span class="font-medium text-gray-200">Werewolves &amp; Other Monsters</span>
                 <span class="mx-1.5 text-white/25">·</span>
-                Scripted social deduction with friends · optional AI fill.
+                Social deduction with friends · optional AI fill.
             </p>
             <p class="text-sm text-mist">
                 Built by

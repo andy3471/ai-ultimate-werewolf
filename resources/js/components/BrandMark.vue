@@ -33,7 +33,7 @@ const subClass = {
     >
         <span>Werewolves</span>
         <span
-            class="mt-1.5 font-sans font-semibold text-accent-cyan/85 uppercase"
+            class="mt-1.5 font-display font-semibold tracking-[0.22em] text-accent-cyan/85 uppercase"
             :class="subClass[size]"
         >
             &amp; Other Monsters

@@ -9,7 +9,7 @@
 ## Role and cast pillars
 - **No vanilla roles**: every role in a Setting has a real rule or special interaction. Howl Night has no Villager.
 - **No duplicate roles**: each role has at most one copy in a legal cast.
-- **Public script, hidden cast**: the full Setting roster is visible to everyone; only the Keeper knows and chooses which legal cast is in play.
+- **Public Setting roster, hidden cast**: the full Setting roster is visible to everyone; only the Keeper knows and chooses which legal cast is in play.
 - **Keeper-chosen cast**: human Keepers pick from legal role options grouped as Pack, Village and Misled with recommended type counts; AI Keepers may choose a legal cast themselves.
 - **Howl Night roster (5–10 players)**:
   - Pack: Werewolf, Alpha Wolf, Venomfang.
@@ -31,7 +31,7 @@
 - Create screen: Setting, player count, access and watch options only.
 - Lobby: users claim any specific open seat or the Keeper; host adds/removes open seats; Start fills unclaimed seats with AI and an unclaimed Keeper with an AI Keeper.
 - Open seats show `Open seat`; claimed seats use the account name. AI names come from the expanded name pool with reroll support.
-- Left edge **Script** slideover: full Setting roster and rules; Keeper sees cast setup in the lobby and actual roles in play during the game.
+- Left edge **Setting** slideover: full Setting roster and rules; Keeper sees cast setup in the lobby and actual roles in play during the game.
 - Right edge separate tabs: Chat log, Voice, Share. Voice/mute controls are not inside the chat log.
 
 ## Playable game UI

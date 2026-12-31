@@ -33,7 +33,6 @@ func TestVisibleUIHasNoPlaceholderOrObviousAITemplateCopy(t *testing.T) {
 	files := []string{
 		filepath.Join("..", "..", "resources", "js", "pages", "Welcome.vue"),
 		filepath.Join("..", "..", "resources", "js", "components", "RulesContent.vue"),
-		filepath.Join("..", "..", "resources", "js", "components", "GamePreview.vue"),
 	}
 	for _, file := range files {
 		content, err := os.ReadFile(file)

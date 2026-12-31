@@ -474,6 +474,10 @@ func HowlNightViewerState(ctx context.Context, gameModel *models.Game, viewer *m
 		return nil, err
 	}
 	snapshot := state.ViewerSnapshot(viewerPlayerID, keeper)
+	if gameModel.Status == models.StatusEnded || gameModel.Status == models.StatusFailed {
+		snapshot.Status = table.StatusFinished
+		snapshot.Phase = table.PhaseGameOver
+	}
 	return &snapshot, nil
 }
 
