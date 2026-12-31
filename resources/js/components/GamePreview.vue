@@ -25,9 +25,7 @@ const log = [
                     <h2 class="mt-1 text-2xl font-semibold tracking-tight text-white">Inside a night at the table</h2>
                     <p class="mt-1 text-sm text-gray-400">Howl Night — the Keeper sees roles and effects; everyone else sees the story.</p>
                 </div>
-                <p class="rounded-full border border-accent-cyan/15 bg-accent-cyan/5 px-2.5 py-1 text-[10px] text-accent-cyan/70">
-                    Illustrative table state
-                </p>
+
             </div>
 
             <div class="overflow-hidden rounded-2xl border border-white/15 bg-[#11100e]">
