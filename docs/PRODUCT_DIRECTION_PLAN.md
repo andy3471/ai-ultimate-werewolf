@@ -235,6 +235,22 @@ Human games are private by default. Two independent controls:
 
 We want strong visual identity without shipping unlicensed or unfinished art:
 
+### Who chooses the roles?
+
+- The **Setting** defines the allowed cast, role copies/limits, team balance constraints, and
+  recommended setup tables by player count.
+- By default, the game uses the Setting's **recommended setup** for the table size, so
+  humans can start a fair game without needing a rules expert.
+- The **Keeper** (human or AI) may choose the exact cast from the Setting's legal setup
+  options. The host selects between `Recommended setup` (default) and
+  `Keeper's choice` in the lobby.
+- A human Keeper picks from the legal composition options in the Keeper console.
+- An AI Keeper uses the same legal options plus player count/balance context, records the
+  decision in the Keeper log, and never invents roles or composition rules outside the
+  Setting.
+- Role assignments to individual players are shuffled secretly; public lobby state never
+  exposes who has which role.
+
 ### Setting key art (camp movie posters)
 
 - Every Setting has a 2:3 movie-poster key art image: bold title, tagline, monster subtitle,
