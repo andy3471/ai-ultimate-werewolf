@@ -1309,9 +1309,75 @@ const NIGHT_ACTION_LABELS: Record<string, string> = {
     bodyguard_protect: 'protects',
 };
 
+const HOWL_ACTION_META: Record<string, { kind: string; label: string }> = {
+    werewolf: { kind: 'werewolf_kill', label: 'attacks' },
+    alpha_wolf: { kind: 'werewolf_kill', label: 'curses' },
+    venomfang: { kind: 'venomfang', label: 'poisons' },
+    bodyguard: { kind: 'bodyguard_protect', label: 'protects' },
+    tracker: { kind: 'seer_investigate', label: 'watches' },
+    medium: { kind: 'seer_investigate', label: 'questions' },
+    brewer: { kind: 'brewer', label: 'makes drunk' },
+};
+
 const tableActions = computed(() => {
     if (phase.value !== 'night' && phase.value !== 'dawn') {
         return [];
+    }
+    if (isHowlGame.value) {
+        const revealed =
+            isHowlKeeper.value ||
+            (canToggleReveal.value && spectatorReveal.value);
+        if (!revealed || !howlState.value) {
+            return [];
+        }
+        const actionRound = replayActive.value
+            ? round.value
+            : howlState.value.night;
+        const keeperEvents: Array<{
+            id: string;
+            round: number;
+            phase: string;
+            type: string;
+            actorId?: string | null;
+            targetId?: string | null;
+            data?: Record<string, unknown> | null;
+        }> = replayActive.value
+            ? (replayPrefixEvents.value ?? [])
+            : (howlState.value.keeper_events ?? []).map((event) => ({
+                  id: `keeper-${event.sequence}`,
+                  round: event.night,
+                  phase: event.phase,
+                  type: event.type,
+                  actorId: event.actor_id ?? null,
+                  targetId: event.target_id ?? null,
+                  data: event.data ?? null,
+              }));
+        return keeperEvents
+            .filter(
+                (event) =>
+                    event.round === actionRound &&
+                    event.phase === 'night' &&
+                    event.type === 'keeper_action' &&
+                    event.actorId &&
+                    event.targetId,
+            )
+            .map((event) => {
+                const role =
+                    typeof event.data?.role === 'string'
+                        ? event.data.role
+                        : '';
+                const meta = HOWL_ACTION_META[role] ?? {
+                    kind: 'unknown',
+                    label: role.replaceAll('_', ' '),
+                };
+                return {
+                    id: event.id,
+                    actorId: event.actorId as string,
+                    targetId: event.targetId as string,
+                    kind: meta.kind,
+                    label: meta.label,
+                };
+            });
     }
     const source = replayActive.value
         ? (replayPrefixEvents.value ?? [])

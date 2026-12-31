@@ -126,6 +126,16 @@ const ACTION_STYLES: Record<
         badge: 'border-blue-400/40 bg-[#111827] text-blue-100',
         mark: 'B',
     },
+    venomfang: {
+        line: 'bg-lime-400/60',
+        badge: 'border-lime-400/40 bg-[#14210f] text-lime-100',
+        mark: 'V',
+    },
+    brewer: {
+        line: 'bg-amber-400/60',
+        badge: 'border-amber-400/40 bg-[#261c0f] text-amber-100',
+        mark: 'Br',
+    },
 };
 
 
