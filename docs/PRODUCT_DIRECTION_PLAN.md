@@ -16,7 +16,7 @@
   - Village: Seer, Bodyguard, Tracker, Medium, Hunter, Marksman.
   - Misled: Amnesiac, Brewer, Wretch, Outcast, Saint.
 - **Effects**: Drunk and Poisoned make abilities fail and give plausible false information; Keeper sees effects, players usually do not. Brewer and Venomfang hand out timed effects; Wretch lets the Keeper secretly make one living player permanently Drunk when dying; Alpha Wolf curses a single night.
-- **Ambiguous information**: Seer only learns whether at least one living neighbour carries a Pack shadow (never which or how many); Tracker can get unclear trails; Medium only learns whether a dead player had a night action; Outcast misregisters as Pack.
+- **Ambiguous information**: Seer only learns whether at least one living neighbour carries a Pack shadow (a clear result means neither of the two living neighbours reads as Pack and can clear both; a shadow never says which or how many); Tracker can get unclear trails; Medium only learns whether a dead player had a night action; Outcast misregisters as Pack.
 - **Role families**: Pack red, Village sky blue, Misled indigo-blue.
 
 ## Current Howl Night rules

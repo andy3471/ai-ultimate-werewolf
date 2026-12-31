@@ -143,6 +143,8 @@ func howlAIContext(state *table.Game, player *table.Player) string {
 	lines = append(lines,
 		"- Village wins when all Pack are dead. The Pack wins when no Village-aligned players remain alive.",
 		"- Night 1 has no kill: the Pack only wakes to recognise each other.",
+		"- Seer reads the pair of closest living neighbours automatically (not one chosen player): a clear result means neither neighbour reads as Pack and can clear two players at once; a shadow means at least one of the pair reads as Pack, without saying which or how many.",
+		"- Tracker only says woke / did not stir / unclear; it is not a Pack check. Medium only says whether a dead player had a night action.",
 		"- Living and dead players can speak during the day. Each living player may charge once per day; the accused gets one defense before voting, and discussion stays open during the charge. A strict majority of living players is needed to banish.",
 		"- Dead players keep one Final Vote for the whole game.",
 		"- Drunk and Poisoned can make abilities fail and create false information; not every hint is reliable. Only the Keeper knows who has an effect.",

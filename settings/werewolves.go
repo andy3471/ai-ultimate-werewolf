@@ -37,7 +37,7 @@ func StarterWerewolves() Setting {
 				Team:       TeamVillage,
 				Category:   "villager",
 				Summary:    "Each night, sense whether one of your living neighbours carries a Pack shadow.",
-				Ability:    "Each night, you wake and learn only whether at least one of your two closest living neighbours is Pack-aligned. You are not told which neighbour or how many; an Outcast also reads as Pack.",
+				Ability:    "Each night, you wake and learn whether at least one of your two closest living neighbours is Pack-aligned. A clear result means neither living neighbour reads as Pack, so it can clear two players at once; a shadow means at least one of the pair reads as Pack without telling you which or how many. An Outcast also reads as Pack.",
 				Provenance: "generic-open",
 			},
 			{
