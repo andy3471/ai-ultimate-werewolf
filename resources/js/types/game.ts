@@ -1,5 +1,14 @@
 export type GameRole =
-    'werewolf' | 'villager' | 'seer' | 'bodyguard' | 'hunter' | 'tanner';
+    | 'werewolf'
+    | 'villager'
+    | 'seer'
+    | 'bodyguard'
+    | 'hunter'
+    | 'tanner'
+    | 'tracker'
+    | 'medium'
+    | 'amnesiac'
+    | 'alpha_wolf';
 export type GameTeam = 'village' | 'werewolves' | 'neutral';
 export type GameEventType =
     | 'werewolf_kill'

@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/game"
 	"app/models"
 	"app/support/gameaccess"
@@ -19,6 +20,9 @@ func Show(r *web.Request) *web.Response {
 
 	loaded, err := game.Load(r, gameModel.ID)
 	if err != nil {
+		return web.Fail(err)
+	}
+	if err := actions.AdvanceAIKeeper(r, loaded); err != nil {
 		return web.Fail(err)
 	}
 	user := models.CurrentUser(r)

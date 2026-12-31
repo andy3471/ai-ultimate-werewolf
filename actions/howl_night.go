@@ -75,7 +75,75 @@ func StartHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Gam
 	if err := saveHowlNightState(ctx, gameModel, state); err != nil {
 		return nil, err
 	}
+	if gameModel.KeeperMode == string(models.KeeperModeAI) {
+		if err := autoAdvanceAIKeeper(ctx, gameModel); err != nil {
+			return nil, err
+		}
+		state, err = LoadHowlNightGame(ctx, gameModel)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return state, nil
+}
+
+func AdvanceAIKeeper(ctx context.Context, gameModel *models.Game) error {
+	if gameModel.SettingID != settings.StarterWerewolvesID ||
+		gameModel.KeeperMode != string(models.KeeperModeAI) ||
+		gameModel.DayState == nil ||
+		gameModel.Status != models.StatusRunning {
+		return nil
+	}
+	return autoAdvanceAIKeeper(ctx, gameModel)
+}
+
+func autoAdvanceAIKeeper(ctx context.Context, gameModel *models.Game) error {
+	state, err := LoadHowlNightGame(ctx, gameModel)
+	if err != nil {
+		return err
+	}
+	if state.Status == table.StatusFinished || state.Phase != table.PhaseNight {
+		return nil
+	}
+	for {
+		prompt := state.CurrentNightPrompt()
+		if prompt == nil {
+			break
+		}
+		var actor *table.Player
+		for _, player := range state.Players {
+			if player.ID == prompt.PlayerID {
+				actor = player
+				break
+			}
+		}
+		if actor != nil && actor.Controller == table.ControllerHuman {
+			return saveHowlNightState(ctx, gameModel, state)
+		}
+		if len(prompt.TargetIDs) > 0 {
+			if err := state.SubmitNightAction(prompt.PlayerID, prompt.TargetIDs[0]); err != nil {
+				return err
+			}
+		} else if prompt.CanSkip {
+			if err := state.SkipNightAction(prompt.PlayerID); err != nil {
+				return err
+			}
+		} else {
+			break
+		}
+	}
+	if !state.NightReady() {
+		return saveHowlNightState(ctx, gameModel, state)
+	}
+	if _, err := state.ResolveNight(ctx); err != nil {
+		return err
+	}
+	if state.Phase == table.PhaseDawn && state.PendingHunterID == "" && state.Status != table.StatusFinished {
+		if err := state.StartDay(ctx); err != nil {
+			return err
+		}
+	}
+	return saveHowlNightState(ctx, gameModel, state)
 }
 
 func LoadHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Game, error) {

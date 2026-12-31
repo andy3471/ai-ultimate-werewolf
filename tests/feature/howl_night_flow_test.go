@@ -176,3 +176,28 @@ func TestHowlNightRejectsIllegalKeeperChosenSetup(t *testing.T) {
 		t.Fatal("expected illegal keeper setup to be rejected")
 	}
 }
+
+func TestAIKeeperAutoAdvancesNightToDay(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.SettingID = settings.StarterWerewolvesID
+		g.KeeperMode = string(models.KeeperModeAI)
+		g.AutoFillAI = true
+	})
+	for i := 0; i < 5; i++ {
+		client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)), func(p *models.Player) {
+			p.Controller = models.PlayerControllerAI
+		})
+	}
+	state, err := actions.StartHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if state.Phase != table.PhaseDay {
+		t.Fatalf("phase = %s, want day after AI keeper resolves night", state.Phase)
+	}
+	if gameModel.Phase != models.PhaseDayDiscussion {
+		t.Fatalf("persisted phase = %s, want day_discussion", gameModel.Phase)
+	}
+}

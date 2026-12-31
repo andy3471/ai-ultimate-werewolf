@@ -105,7 +105,7 @@ const ACTION_STYLES: Record<
 function lobbyStatus(
     player: PlayerData,
 ): { label: string; tone: 'open' | 'claimed' | 'ready' } | null {
-    if (props.phase !== 'lobby' || player.controller !== 'human') {
+    if (!props.pendingLobby || props.phase !== 'lobby' || player.controller !== 'human') {
         return null;
     }
     if (!player.user_id) {

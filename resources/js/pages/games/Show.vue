@@ -120,8 +120,7 @@ const currentUserId = computed(() => {
 const starting = ref(false);
 const ending = ref(false);
 const settingOpen = ref(false);
-const rightPanel = ref<'chat' | 'voice' | 'share' | null>(null);
-const keeperConsoleOpen = ref(true);
+const rightPanel = ref<'chat' | 'voice' | 'share' | 'keeper' | null>(null);
 const keeperState = ref<HowlState | null>(props.howlState ?? null);
 const keeperError = ref('');
 const keeperBusy = ref(false);
@@ -435,6 +434,26 @@ const tableNarration = computed(() => {
 const logEvents = computed(
     () => replayPrefixEvents.value ?? allEvents.value,
 );
+const effectiveLogEvents = computed<GameEventData[]>(() => {
+    if (!isHowlKeeper.value || !keeperState.value) {
+        return logEvents.value;
+    }
+    return keeperState.value.events.map((event) => ({
+        id: `howl-${event.sequence}`,
+        round: keeperState.value?.night ?? 0,
+        phase: keeperState.value?.phase ?? 'night',
+        type: event.type,
+        actor_player_id: event.actor_id ?? null,
+        target_player_id: event.target_id ?? null,
+        message: event.message ?? '',
+        thinking: null,
+        public_reasoning: null,
+        is_public: true,
+        created_at: '',
+        audio_url: null,
+        data: null,
+    }));
+});
 
 const playerMap = computed(() => {
     const map: Record<
@@ -747,6 +766,18 @@ const seatPlayers = computed<PlayerData[]>(() => {
                 ...player,
                 is_alive: !isDead,
                 role: showAllRoles.value || isDead ? player.role : null,
+            };
+        });
+    }
+    if (isHowlKeeper.value && keeperState.value) {
+        return currentGame.value.players.map((player) => {
+            const howl = keeperState.value?.players.find(
+                (entry) => entry.id === player.id,
+            );
+            return {
+                ...player,
+                is_alive: howl?.alive ?? player.is_alive,
+                role: (howl?.role ?? player.role) as GameRole | null,
             };
         });
     }
@@ -1571,7 +1602,7 @@ function pollUntilStarted(attempts = 0) {
                         :speech="latestSpeech"
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
-                        :center-action-active="isPending || showHumanActions"
+                        :center-action-active="isPending || showHumanActions || (isHowlKeeper && !!keeperState)"
                         :my-player-id="mySeat?.id ?? null"
                         :pending-lobby="isPending"
                         @select="handleSeatSelect"
@@ -1621,14 +1652,6 @@ function pollUntilStarted(attempts = 0) {
                                         @click="settingOpen = true"
                                     >
                                         Choose cast ({{ selectedRoles.length }}/{{ currentGame.players.length }})
-                                    </button>
-                                    <button
-                                        v-if="keeperClaimedByMe && keeperState"
-                                        type="button"
-                                        class="mt-1.5 rounded-md border border-sky-300/35 bg-sky-400/10 px-2.5 py-1 text-[10px] font-medium text-sky-100 transition hover:bg-sky-400/20"
-                                        @click="keeperConsoleOpen = true"
-                                    >
-                                        Keeper console
                                     </button>
                                     <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
@@ -1694,6 +1717,44 @@ function pollUntilStarted(attempts = 0) {
                                 </p>
                                 </div>
                             </div>
+                            <template v-else-if="isHowlKeeper && keeperState">
+                                <section class="mx-auto w-full max-w-[18rem] rounded-xl border border-amber-100/15 bg-[#11100e]/95 px-3 py-2 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]">
+                                    <div class="mb-1.5 flex items-center justify-between text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                        <span>Keeper · {{ keeperState.phase }}</span>
+                                        <span>Night {{ keeperState.night }} · Day {{ keeperState.day }}</span>
+                                    </div>
+                                    <p v-if="keeperError" class="mb-1.5 rounded border border-red-400/25 bg-red-950/20 px-2 py-1 text-[11px] text-red-200">{{ keeperError }}</p>
+                                    <template v-if="keeperState.phase === 'night'">
+                                        <template v-if="howlPrompt">
+                                            <p class="text-[11px] font-medium text-stone-200">{{ howlPrompt.player_name }} — {{ roleLabel(howlPrompt.role) }}</p>
+                                            <p class="mt-0.5 text-[10px] text-stone-400">{{ howlPrompt.prompt }}</p>
+                                            <div class="mt-1.5 grid grid-cols-2 gap-1">
+                                                <button v-for="targetId in howlPrompt.target_ids" :key="targetId" type="button" class="rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1 text-[10px] text-stone-200 hover:border-amber-200/50 hover:text-white disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'night_action', player_id: howlPrompt.player_id, target_id: targetId })">{{ howlPlayersById[targetId]?.name ?? targetId }}</button>
+                                                <button v-if="howlPrompt.can_skip" type="button" class="rounded-md border border-amber-100/15 bg-black/25 px-2 py-1 text-[10px] text-stone-300 hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'night_action', player_id: howlPrompt.player_id, skip: true })">Skip</button>
+                                            </div>
+                                        </template>
+                                        <button v-else type="button" class="btn-brand-solid w-full justify-center px-2 py-1.5 text-[11px] disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'resolve_night' })">Resolve night</button>
+                                    </template>
+                                    <template v-else-if="keeperState.phase === 'dawn'">
+                                        <template v-if="keeperState.pending_hunter_id">
+                                            <p class="text-[11px] text-stone-300">Hunter shot pending — choose a living target.</p>
+                                            <div class="mt-1.5 grid grid-cols-2 gap-1">
+                                                <button v-for="player in howlLiving" :key="player.id" type="button" class="rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1 text-[10px] text-stone-200 hover:border-amber-200/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'hunter_shot', target_id: player.id })">{{ player.name }}</button>
+                                            </div>
+                                        </template>
+                                        <button v-else type="button" class="btn-brand-solid w-full justify-center px-2 py-1.5 text-[11px] disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'start_day' })">Start day</button>
+                                    </template>
+                                    <template v-else-if="keeperState.phase === 'day' || keeperState.phase === 'dusk'">
+                                        <div class="flex flex-col gap-1.5">
+                                            <button v-if="keeperState.phase === 'day'" type="button" class="btn-brand-solid w-full justify-center px-2 py-1.5 text-[11px] disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'end_day' })">End day → next night</button>
+                                            <button type="button" class="rounded-md border border-sky-300/30 bg-sky-400/10 px-2 py-1.5 text-[11px] font-medium text-sky-100 hover:bg-sky-400/20" @click="rightPanel = 'keeper'">Open Keeper panel for charges & votes</button>
+                                        </div>
+                                    </template>
+                                    <template v-else>
+                                        <p class="text-[11px] text-stone-400">Game over<span v-if="keeperState.winner"> · {{ keeperState.winner }} wins</span></p>
+                                    </template>
+                                </section>
+                            </template>
                             <template v-else>
                                 <button
                                     v-if="showStartButton"
@@ -2089,6 +2150,15 @@ function pollUntilStarted(attempts = 0) {
                 >
                     <span class="block [writing-mode:vertical-rl]">Share</span>
                 </button>
+                <button
+                    v-if="isHowlKeeper && keeperState"
+                    type="button"
+                    class="rounded-l-lg border border-r-0 border-sky-300/30 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-sky-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    aria-label="Open Keeper panel"
+                    @click="rightPanel = 'keeper'"
+                >
+                    <span class="block [writing-mode:vertical-rl]">Keeper</span>
+                </button>
             </div>
             <div
                 v-if="rightPanel"
@@ -2240,7 +2310,7 @@ function pollUntilStarted(attempts = 0) {
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog
                             class="h-full"
-                            :events="logEvents"
+                            :events="effectiveLogEvents"
                             :players="playerMap"
                             :empty-title="logEmptyTitle"
                             :empty-description="logEmptyDescription"
@@ -2250,8 +2320,8 @@ function pollUntilStarted(attempts = 0) {
                 </template>
             </aside>
             <div
-                v-if="isHowlKeeper && keeperState && keeperConsoleOpen"
-                class="fixed inset-0 z-[70] overflow-y-auto bg-[#0d0c0b] p-4 text-stone-100 sm:p-8"
+                v-if="isHowlKeeper && keeperState && rightPanel === 'keeper'"
+                class="fixed inset-y-0 right-0 z-50 w-[min(96vw,38rem)] overflow-y-auto border-l border-amber-100/15 bg-[#0d0c0b] p-4 text-stone-100 shadow-[0_0_60px_rgba(0,0,0,0.55)]"
             >
                 <div class="mx-auto max-w-6xl space-y-5">
                     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100/10 pb-4">
@@ -2263,8 +2333,8 @@ function pollUntilStarted(attempts = 0) {
                                 <span v-if="keeperState.winner"> · Winner: {{ keeperState.winner }}</span>
                             </p>
                         </div>
-                        <button type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-black/50" @click="keeperConsoleOpen = false">
-                            View table
+                        <button type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-black/50" @click="rightPanel = null">
+                            Close
                         </button>
                     </header>
 
