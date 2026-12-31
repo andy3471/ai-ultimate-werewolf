@@ -1416,15 +1416,11 @@ function pollUntilStarted(attempts = 0) {
                         <template #center-action>
                             <div
                                 v-if="isPending && hasHumanSeats"
-                                class="flex flex-col items-center gap-2"
+                                class="flex w-full flex-col items-center gap-2 md:relative md:block md:h-full"
                             >
-                                <p
-                                    v-if="seatError"
-                                    class="max-w-[17rem] text-xs text-red-200/90"
-                                    role="alert"
+                                <div
+                                    class="md:absolute md:top-[56%] md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2"
                                 >
-                                    {{ seatError }}
-                                </p>
                                 <div
                                     class="mx-auto flex h-60 w-60 flex-col items-center justify-center overflow-hidden rounded-full border border-amber-100/25 bg-[#14120f] px-6 py-4 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
                                 >
@@ -1464,6 +1460,15 @@ function pollUntilStarted(attempts = 0) {
                                     </button>
                                     <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
+                                </div>
+                                <div class="flex flex-col items-center gap-2 md:absolute md:top-[calc(56%+8rem)] md:left-1/2 md:w-[22rem] md:-translate-x-1/2">
+                                <p
+                                    v-if="seatError"
+                                    class="max-w-[17rem] text-xs text-red-200/90"
+                                    role="alert"
+                                >
+                                    {{ seatError }}
+                                </p>
                                 <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
                                     <button
                                         type="button"
@@ -1541,6 +1546,7 @@ function pollUntilStarted(attempts = 0) {
                                               : 'Waiting for all human seats to be claimed.'
                                     }}
                                 </p>
+                                </div>
                             </div>
                             <template v-else>
                                 <button
