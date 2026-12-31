@@ -60,7 +60,7 @@ func TestGameIndexCreateAndStore(t *testing.T) {
 		AssertOK().
 		AssertInertia("games/Index").
 		AssertProp("quota.limit", 3).
-		AssertProp("quota.remaining", 5)
+		AssertProp("quota.remaining", 3)
 	client.ActingAs(&user).Get("/games/create").AssertOK().AssertInertia("games/Create").
 		AssertPropCount("availableProviders", 1).
 		AssertProp("availableProviders.0.id", "openai")
