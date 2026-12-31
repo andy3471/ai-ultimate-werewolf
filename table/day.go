@@ -100,6 +100,18 @@ func (g *Game) Speak(playerID, text string) error {
 	return nil
 }
 
+func (g *Game) SkipDiscussion(playerID string) error {
+	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
+		return fmt.Errorf("players can only pass during the day")
+	}
+	player, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	g.addEvent("discussion_pass", player.ID, "", "", map[string]any{"alive": player.Alive})
+	return nil
+}
+
 func (g *Game) OpenCharge(ctx context.Context, accuserID, accusedID string) error {
 	if g.Status != StatusRunning || g.Phase != PhaseDay {
 		return fmt.Errorf("charges can only be made during the day")

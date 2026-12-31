@@ -184,6 +184,7 @@ func TestHowlNightRejectsIllegalKeeperChosenSetup(t *testing.T) {
 
 func TestAIKeeperRunsFullModerationLoop(t *testing.T) {
 	client := tests.New(t)
+	fakeHowlAI(client)
 	owner := client.Create(factories.User)
 	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
 		g.SettingID = settings.StarterWerewolvesID

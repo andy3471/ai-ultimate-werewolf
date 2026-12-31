@@ -45,6 +45,20 @@ const selectedTarget = computed(
             (player) => player.id === props.selectedTargetId,
         ) ?? null,
 );
+const promptActor = computed(() =>
+    props.state.players.find(
+        (player) => player.id === props.state.current_prompt?.player_id,
+    ),
+);
+const promptIsAI = computed(() => promptActor.value?.controller === 'ai');
+const pendingHunterActor = computed(() =>
+    props.state.players.find(
+        (player) => player.id === props.state.pending_hunter_id,
+    ),
+);
+const pendingHunterIsAI = computed(
+    () => pendingHunterActor.value?.controller === 'ai',
+);
 const charge = computed(() => props.state.active_charge ?? null);
 const myVote = computed(() => {
     if (!charge.value || !props.viewerPlayerId) {
@@ -140,19 +154,6 @@ const eligibleVoters = computed(() => {
 
 const targetableIds = computed<string[]>(() => {
     if (props.isKeeper) {
-        if (props.state.phase === 'night' && props.state.current_prompt) {
-            return props.state.current_prompt.target_ids ?? [];
-        }
-        if (
-            (props.state.phase === 'dawn' ||
-                props.state.phase === 'day' ||
-                props.state.phase === 'dusk') &&
-            props.state.pending_hunter_id
-        ) {
-            return living.value
-                .filter((player) => player.id !== props.state.pending_hunter_id)
-                .map((player) => player.id);
-        }
         if (props.state.phase === 'day' && charge.value) {
             return eligibleVoters.value.map((player) => player.id);
         }
@@ -375,35 +376,9 @@ function submitMarksmanShot() {
     });
 }
 
-function keeperNightAction(targetId?: string) {
-    if (!props.state.current_prompt) {
-        return;
-    }
-    void keeperAction({
-        type: 'night_action',
-        player_id: props.state.current_prompt.player_id,
-        target_id: targetId ?? '',
-    });
-}
-function keeperSkipNight() {
-    if (!props.state.current_prompt) {
-        return;
-    }
-    void keeperAction({
-        type: 'night_action',
-        player_id: props.state.current_prompt.player_id,
-        skip: true,
-    });
-}
-function keeperHunterShot() {
-    if (!selectedTarget.value) {
-        return;
-    }
-    void keeperAction({
-        type: 'hunter_shot',
-        target_id: selectedTarget.value.id,
-    });
-}
+
+
+
 function keeperCastVote(vote: 'yes' | 'no') {
     if (!selectedTarget.value) {
         return;
@@ -606,47 +581,25 @@ const keeperAccuserName = computed(
                         Wake {{ (state.night_prompt_index ?? 0) + 1 }} of {{ state.night_prompts?.length ?? 1 }}
                     </p>
                     <p class="text-[11px] font-medium text-gray-100">
-                        Wake {{ state.current_prompt.player_name }} —
+                        {{ state.current_prompt.player_name }} wakes as
                         {{ displayRole(state.current_prompt.role) }}
                     </p>
-                    <p class="mt-0.5 text-[10px] text-gray-400">
-                        {{ state.current_prompt.prompt }}
-                    </p>
-                    <p class="mt-1.5 text-[10px] text-gray-300">
-                        {{
-                            selectedTarget
-                                ? `Target: ${selectedTarget.name}?`
-                                : 'Click a seat to choose a target.'
-                        }}
-                    </p>
-                    <div class="mt-1.5 flex justify-center gap-1.5">
+                    <template v-if="promptIsAI">
+                        <p class="mt-1 text-[10px] text-gray-400">
+                            The seat chooses its own target. Wake them and watch.
+                        </p>
                         <button
-                            v-if="(state.current_prompt.target_ids ?? []).length > 0"
                             type="button"
-                            class="btn-brand-solid px-2.5 py-1 text-[10px] disabled:opacity-50"
-                            :disabled="busy || !selectedTarget"
-                            @click="keeperNightAction(selectedTarget?.id)"
-                        >
-                            Confirm
-                        </button>
-                        <button
-                            v-if="state.current_prompt.can_skip"
-                            type="button"
-                            :class="
-                                (state.current_prompt.target_ids ?? []).length > 0
-                                    ? 'rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50'
-                                    : 'btn-brand-solid px-2.5 py-1 text-[10px] disabled:opacity-50'
-                            "
+                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
                             :disabled="busy"
-                            @click="keeperSkipNight"
+                            @click="keeperAction({ type: 'resolve_ai_prompt' })"
                         >
-                            {{
-                                (state.current_prompt.target_ids ?? []).length > 0
-                                    ? 'Skip'
-                                    : 'Continue'
-                            }}
+                            Wake {{ state.current_prompt.player_name }}
                         </button>
-                    </div>
+                    </template>
+                    <p v-else class="mt-1.5 text-[10px] text-accent-cyan">
+                        Waiting for {{ state.current_prompt.player_name }} to submit their action…
+                    </p>
                 </template>
                 <button
                     v-else
@@ -663,27 +616,24 @@ const keeperAccuserName = computed(
                 <template v-if="state.pending_hunter_id">
                     <p class="text-[11px] font-medium text-gray-200">
                         Dying shot pending —
-                        {{
-                            state.players.find(
-                                (player) => player.id === state.pending_hunter_id,
-                            )?.name
-                        }}
+                        {{ pendingHunterActor?.name }}
                     </p>
-                    <p class="mt-1 text-[10px] text-gray-400">
-                        {{
-                            selectedTarget
-                                ? `Shoot ${selectedTarget.name}?`
-                                : 'Click a living seat to resolve the shot.'
-                        }}
+                    <template v-if="pendingHunterIsAI">
+                        <p class="mt-1 text-[10px] text-gray-400">
+                            The seat chooses its own target. Let the shot play out.
+                        </p>
+                        <button
+                            type="button"
+                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
+                            :disabled="busy"
+                            @click="keeperAction({ type: 'resolve_ai_hunter' })"
+                        >
+                            Continue dying shot
+                        </button>
+                    </template>
+                    <p v-else class="mt-1.5 text-[10px] text-accent-cyan">
+                        Waiting for {{ pendingHunterActor?.name }} to shoot…
                     </p>
-                    <button
-                        type="button"
-                        class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
-                        :disabled="busy || !selectedTarget"
-                        @click="keeperHunterShot"
-                    >
-                        Resolve shot
-                    </button>
                 </template>
                 <button
                     v-else
@@ -700,27 +650,24 @@ const keeperAccuserName = computed(
                 <template v-if="state.pending_hunter_id">
                     <p class="text-[11px] font-medium text-gray-200">
                         Dying shot pending —
-                        {{
-                            state.players.find(
-                                (player) => player.id === state.pending_hunter_id,
-                            )?.name
-                        }}
+                        {{ pendingHunterActor?.name }}
                     </p>
-                    <p class="mt-1 text-[10px] text-gray-400">
-                        {{
-                            selectedTarget
-                                ? `Shoot ${selectedTarget.name}?`
-                                : 'Click a living seat to resolve the shot.'
-                        }}
+                    <template v-if="pendingHunterIsAI">
+                        <p class="mt-1 text-[10px] text-gray-400">
+                            The seat chooses its own target. Let the shot play out.
+                        </p>
+                        <button
+                            type="button"
+                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
+                            :disabled="busy"
+                            @click="keeperAction({ type: 'resolve_ai_hunter' })"
+                        >
+                            Continue dying shot
+                        </button>
+                    </template>
+                    <p v-else class="mt-1.5 text-[10px] text-accent-cyan">
+                        Waiting for {{ pendingHunterActor?.name }} to shoot…
                     </p>
-                    <button
-                        type="button"
-                        class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
-                        :disabled="busy || !selectedTarget"
-                        @click="keeperHunterShot"
-                    >
-                        Resolve shot
-                    </button>
                 </template>
 
                 <template v-else-if="charge">
@@ -885,27 +832,24 @@ const keeperAccuserName = computed(
                 <template v-if="state.pending_hunter_id">
                     <p class="text-[11px] font-medium text-gray-200">
                         Dying shot pending —
-                        {{
-                            state.players.find(
-                                (player) => player.id === state.pending_hunter_id,
-                            )?.name
-                        }}
+                        {{ pendingHunterActor?.name }}
                     </p>
-                    <p class="mt-1 text-[10px] text-gray-400">
-                        {{
-                            selectedTarget
-                                ? `Shoot ${selectedTarget.name}?`
-                                : 'Click a living seat to resolve the shot.'
-                        }}
+                    <template v-if="pendingHunterIsAI">
+                        <p class="mt-1 text-[10px] text-gray-400">
+                            The seat chooses its own target. Let the shot play out.
+                        </p>
+                        <button
+                            type="button"
+                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
+                            :disabled="busy"
+                            @click="keeperAction({ type: 'resolve_ai_hunter' })"
+                        >
+                            Continue dying shot
+                        </button>
+                    </template>
+                    <p v-else class="mt-1.5 text-[10px] text-accent-cyan">
+                        Waiting for {{ pendingHunterActor?.name }} to shoot…
                     </p>
-                    <button
-                        type="button"
-                        class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
-                        :disabled="busy || !selectedTarget"
-                        @click="keeperHunterShot"
-                    >
-                        Resolve shot
-                    </button>
                 </template>
                 <button
                     v-else

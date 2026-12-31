@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/actions"
@@ -25,6 +26,7 @@ type keeperActionResponse struct {
 
 func TestKeeperConsoleSetupStartAndActions(t *testing.T) {
 	client := tests.New(t)
+	fakeHowlAI(client)
 	owner := client.Create(factories.User)
 	other := client.Create(factories.User)
 	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
@@ -131,5 +133,47 @@ func TestKeeperConsoleSetupStartAndActions(t *testing.T) {
 	}
 	if err := model.Save(client.Context(), &gameModel); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestKeeperStepsAIWakeOneByOne(t *testing.T) {
+	client := tests.New(t)
+	fakeHowlAI(client)
+	owner := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.SettingID = settings.StarterWerewolvesID
+		g.KeeperMode = string(models.KeeperModeHuman)
+		g.KeeperUserID = &owner.ID
+	})
+	for i := 0; i < 5; i++ {
+		client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)))
+	}
+	roles := []string{"werewolf", "seer", "bodyguard", "brewer", "outcast"}
+	rolesJSON := db.NewJSON(roles)
+	gameModel.SetupRoles = &rolesJSON
+	if err := model.Save(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+	state, err := actions.StartHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.CurrentNightPrompt() == nil {
+		t.Fatal("human Keeper should start on the first wake prompt, not auto-resolved")
+	}
+	first := state.CurrentNightPrompt()
+	client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
+		"type": "resolve_ai_prompt",
+	}).AssertOK()
+	client.Refresh(&gameModel)
+	next, err := actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.CurrentNightPrompt() == nil || next.CurrentNightPrompt().PlayerID == first.PlayerID {
+		t.Fatal("resolve_ai_prompt should advance to the next wake prompt")
+	}
+	if len(next.KeeperEvents()) == 0 {
+		t.Fatal("Keeper log should record the wake and chosen target")
 	}
 }

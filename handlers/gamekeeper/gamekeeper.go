@@ -114,6 +114,10 @@ func Action(r *web.Request) *web.Response {
 	switch form.Type {
 	case "night_action":
 		err = actions.SubmitHowlNightAction(r, &gameModel, form.PlayerID, form.TargetID, form.Skip)
+	case "resolve_ai_prompt":
+		err = actions.ResolveAIHowlNightPrompt(r, &gameModel)
+	case "resolve_ai_hunter":
+		err = actions.ResolveAIHowlNightHunter(r, &gameModel)
 	case "resolve_night":
 		result, err = actions.ResolveHowlNightNight(r, &gameModel)
 	case "start_day":

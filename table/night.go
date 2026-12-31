@@ -183,7 +183,11 @@ func (g *Game) SkipNightAction(playerID string) error {
 
 	g.nightChoices[playerID] = nightChoice{Skipped: true}
 	if player := g.findPlayer(playerID); player != nil {
-		g.addKeeperEvent("keeper_action", playerID, "", fmt.Sprintf("%s woke as %s and did not act.", player.Name, g.roleName(prompt.Role)), map[string]any{"role": string(prompt.Role)})
+		message := fmt.Sprintf("%s woke as %s and did not act.", player.Name, g.roleName(prompt.Role))
+		if prompt.Role == settings.RoleEmpath {
+			message = fmt.Sprintf("%s woke as Empath and read the room.", player.Name)
+		}
+		g.addKeeperEvent("keeper_action", playerID, "", message, map[string]any{"role": string(prompt.Role)})
 	}
 	g.nightPromptIndex++
 	return nil

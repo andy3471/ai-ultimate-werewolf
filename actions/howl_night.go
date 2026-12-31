@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"strings"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -205,7 +206,12 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 		if actor == nil || actor.Controller != table.ControllerAI {
 			return false, nil
 		}
-		if target := aiNightTarget(state, prompt); target != "" {
+		target, chooseErr := aiChooseNightTarget(ctx, state, prompt)
+		if chooseErr != nil {
+			slog.WarnContext(ctx, "howl_ai_night_choice_failed", "game_id", state.ID, "player_id", prompt.PlayerID, "error", chooseErr)
+			target = aiNightTarget(state, prompt)
+		}
+		if target != "" {
 			if err := state.SubmitNightAction(prompt.PlayerID, target); err != nil {
 				return false, err
 			}
@@ -228,16 +234,23 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 		if hunter == nil || hunter.Controller != table.ControllerAI {
 			return false, nil
 		}
-		for _, player := range state.Players {
-			if !player.Alive || player.ID == hunter.ID {
-				continue
+		targetID, targetErr := aiHunterTarget(ctx, state, hunter)
+		if targetErr != nil {
+			slog.WarnContext(ctx, "howl_ai_hunter_choice_failed", "game_id", state.ID, "player_id", hunter.ID, "error", targetErr)
+			for _, player := range state.Players {
+				if player.Alive && player.ID != hunter.ID {
+					targetID = player.ID
+					break
+				}
 			}
-			if err := state.ResolveHunterShot(ctx, player.ID); err != nil {
-				return false, err
-			}
-			return true, nil
 		}
-		return false, nil
+		if targetID == "" {
+			return false, nil
+		}
+		if err := state.ResolveHunterShot(ctx, targetID); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
 
 	if state.Phase == table.PhaseDay {
@@ -252,7 +265,12 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 				if !player.Alive && player.FinalVoteUsed {
 					continue
 				}
-				if err := state.CastVote(ctx, player.ID, aiVoteChoice(state, player)); err != nil {
+				choice, voteErr := aiVoteChoice(ctx, state, player)
+				if voteErr != nil {
+					slog.WarnContext(ctx, "howl_ai_vote_choice_failed", "game_id", state.ID, "player_id", player.ID, "error", voteErr)
+					choice = aiVoteChoiceFallback(state, player)
+				}
+				if err := state.CastVote(ctx, player.ID, choice); err != nil {
 					return false, err
 				}
 				return true, nil
@@ -262,7 +280,21 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 			if player.Controller != table.ControllerAI || hasSpokenToday(state, player.ID) {
 				continue
 			}
-			if err := state.Speak(player.ID, aiSpeechText(state, player)); err != nil {
+			text, speechErr := aiGenerateSpeech(ctx, state, player)
+			if speechErr != nil {
+				slog.WarnContext(ctx, "howl_ai_speech_failed", "game_id", state.ID, "player_id", player.ID, "error", speechErr)
+				if err := state.SkipDiscussion(player.ID); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
+			if strings.TrimSpace(text) == "" {
+				if err := state.SkipDiscussion(player.ID); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
+			if err := state.Speak(player.ID, text); err != nil {
 				return false, err
 			}
 			return true, nil
@@ -272,11 +304,18 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 				if player.Controller != table.ControllerAI || !player.Alive || player.Role != settings.RoleMarksman || player.MarksmanUsed {
 					continue
 				}
-				for _, target := range state.Players {
-					if !target.Alive || target.ID == player.ID {
-						continue
+				targetID, targetErr := aiMarksmanTarget(ctx, state, player)
+				if targetErr != nil {
+					slog.WarnContext(ctx, "howl_ai_marksman_choice_failed", "game_id", state.ID, "player_id", player.ID, "error", targetErr)
+					for _, target := range state.Players {
+						if target.Alive && target.ID != player.ID {
+							targetID = target.ID
+							break
+						}
 					}
-					if err := state.MarksmanShot(ctx, player.ID, target.ID); err != nil {
+				}
+				if targetID != "" {
+					if err := state.MarksmanShot(ctx, player.ID, targetID); err != nil {
 						return false, err
 					}
 					return true, nil
@@ -341,7 +380,7 @@ func openAIHowlCharge(ctx context.Context, state *table.Game) bool {
 	return false
 }
 
-func aiVoteChoice(state *table.Game, voter *table.Player) bool {
+func aiVoteChoiceFallback(state *table.Game, voter *table.Player) bool {
 	if state.ActiveCharge == nil || voter.ID == state.ActiveCharge.AccusedID {
 		return false
 	}
@@ -374,60 +413,11 @@ func allLivingVoted(state *table.Game) bool {
 
 func hasSpokenToday(state *table.Game, playerID string) bool {
 	for _, event := range state.Events {
-		if event.Type == "discussion" && event.Day == state.Day && event.ActorID == playerID {
+		if (event.Type == "discussion" || event.Type == "discussion_pass") && event.Day == state.Day && event.ActorID == playerID {
 			return true
 		}
 	}
 	return false
-}
-
-func aiSpeechText(state *table.Game, player *table.Player) string {
-	results := state.PrivateResultsFor(player.ID)
-	if len(results) > 0 {
-		last := results[len(results)-1]
-		if last.TargetID == "" {
-			return fmt.Sprintf("Last night: %s.", last.Label)
-		}
-		target := howlPlayerByID(state, last.TargetID)
-		targetName := "someone"
-		if target != nil {
-			targetName = target.Name
-		}
-		return fmt.Sprintf("Last night I looked into %s: %s.", targetName, last.Label)
-	}
-	others := make([]string, 0, len(state.Players))
-	for _, candidate := range state.Players {
-		if candidate.ID != player.ID && candidate.Alive {
-			others = append(others, candidate.Name)
-		}
-	}
-	other := "someone"
-	if len(others) > 0 {
-		other = others[player.Order%len(others)]
-	}
-	if !player.Alive {
-		deadLines := []string{
-			fmt.Sprintf("I am out, but I would still watch %s closely.", other),
-			fmt.Sprintf("Use what I left behind: %s feels off to me.", other),
-			fmt.Sprintf("Dead voices still count. I do not trust %s.", other),
-		}
-		return deadLines[player.Order%len(deadLines)]
-	}
-	if player.Role == settings.RoleWerewolf || player.Role == settings.RoleAlphaWolf || player.Role == settings.RoleVenomfang {
-		packLines := []string{
-			fmt.Sprintf("I am Village. I think %s deserves a closer look today.", other),
-			fmt.Sprintf("%s has been too quiet for my liking.", other),
-			fmt.Sprintf("I do not trust %s. I would hear more from them.", other),
-		}
-		return packLines[player.Order%len(packLines)]
-	}
-	villageLines := []string{
-		fmt.Sprintf("I am Village. I think %s deserves a closer look today.", other),
-		fmt.Sprintf("Let us compare what we actually know before charging. %s first?", other),
-		fmt.Sprintf("I have no hard proof, but %s is pinging my suspicion.", other),
-		fmt.Sprintf("I would rather hear %s explain themselves before we commit.", other),
-	}
-	return villageLines[player.Order%len(villageLines)]
 }
 
 func howlPlayerByID(state *table.Game, id string) *table.Player {
@@ -514,6 +504,69 @@ func SubmitHowlNightPlayerAction(ctx context.Context, gameModel *models.Game, pl
 	default:
 		return fmt.Errorf("unknown action")
 	}
+}
+
+func ResolveAIHowlNightPrompt(ctx context.Context, gameModel *models.Game) error {
+	state, err := LoadHowlNightGame(ctx, gameModel)
+	if err != nil {
+		return err
+	}
+	prompt := state.CurrentNightPrompt()
+	if prompt == nil {
+		return fmt.Errorf("there is no night wake waiting")
+	}
+	actor := howlPlayerByID(state, prompt.PlayerID)
+	if actor == nil || actor.Controller != table.ControllerAI {
+		return fmt.Errorf("%s is a human seat and must choose for themselves", prompt.PlayerName)
+	}
+	target, chooseErr := aiChooseNightTarget(ctx, state, prompt)
+	if chooseErr != nil {
+		slog.WarnContext(ctx, "howl_ai_night_choice_failed", "game_id", state.ID, "player_id", prompt.PlayerID, "error", chooseErr)
+		target = aiNightTarget(state, prompt)
+	}
+	if target != "" {
+		if err := state.SubmitNightAction(prompt.PlayerID, target); err != nil {
+			return err
+		}
+	} else if prompt.CanSkip {
+		if err := state.SkipNightAction(prompt.PlayerID); err != nil {
+			return err
+		}
+	} else {
+		return fmt.Errorf("no legal AI night action is available")
+	}
+	return saveHowlNightState(ctx, gameModel, state)
+}
+
+func ResolveAIHowlNightHunter(ctx context.Context, gameModel *models.Game) error {
+	state, err := LoadHowlNightGame(ctx, gameModel)
+	if err != nil {
+		return err
+	}
+	if state.PendingHunterID == "" {
+		return fmt.Errorf("there is no pending dying shot")
+	}
+	hunter := howlPlayerByID(state, state.PendingHunterID)
+	if hunter == nil || hunter.Controller != table.ControllerAI {
+		return fmt.Errorf("the dying shot belongs to a human seat")
+	}
+	targetID, chooseErr := aiHunterTarget(ctx, state, hunter)
+	if chooseErr != nil {
+		slog.WarnContext(ctx, "howl_ai_hunter_choice_failed", "game_id", state.ID, "player_id", hunter.ID, "error", chooseErr)
+		for _, target := range state.Players {
+			if target.Alive && target.ID != hunter.ID {
+				targetID = target.ID
+				break
+			}
+		}
+	}
+	if targetID == "" {
+		return fmt.Errorf("there is no legal target for the dying shot")
+	}
+	if err := state.ResolveHunterShot(ctx, targetID); err != nil {
+		return err
+	}
+	return saveHowlNightState(ctx, gameModel, state)
 }
 
 func HowlNightMarksmanShot(ctx context.Context, gameModel *models.Game, playerID, targetID string) error {

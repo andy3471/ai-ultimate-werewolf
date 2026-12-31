@@ -287,6 +287,10 @@ func (g *Game) PublicEvents() []Event {
 	return append([]Event(nil), g.Events...)
 }
 
+func (g *Game) KeeperEvents() []Event {
+	return append([]Event(nil), g.keeperEvents...)
+}
+
 func (g *Game) PrivateResultsFor(playerID string) []InfoResult {
 	results := make([]InfoResult, 0)
 	for _, result := range g.privateResults {
