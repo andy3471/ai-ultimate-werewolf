@@ -100,7 +100,7 @@ func TestActiveHumanGameFiltersRolesAndPrivateEvents(t *testing.T) {
 		AssertJSONPath("viewer_player_id", humanSeat.ID).
 		AssertJSONPath("players.0.role", string(models.RoleVillager)).
 		AssertJSONPath("players.1.role", nil).
-		AssertJSONPath("players.2.role", string(models.RoleSeer)).
+		AssertJSONPath("players.2.role", nil).
 		AssertJSONPath("players.3.role", nil).
 		AssertJSONCount("events", 3).
 		AssertDontSee("private thought").
@@ -111,14 +111,14 @@ func TestActiveHumanGameFiltersRolesAndPrivateEvents(t *testing.T) {
 		AssertJSONPath("viewer_player_id", nil).
 		AssertJSONPath("players.0.role", nil).
 		AssertJSONPath("players.1.role", nil).
-		AssertJSONPath("players.2.role", string(models.RoleSeer)).
+		AssertJSONPath("players.2.role", nil).
 		AssertJSONCount("events", 2)
 
 	client.Get("/games/"+gameModel.ID).
 		AssertOK().
 		AssertInertia("games/Show").
 		AssertProp("game.players.0.role", nil).
-		AssertProp("game.players.2.role", string(models.RoleSeer))
+		AssertProp("game.players.2.role", nil)
 
 	// Finished human games reveal everything for public replay.
 	gameModel.Status = models.StatusFinished

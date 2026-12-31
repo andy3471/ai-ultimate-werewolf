@@ -44,7 +44,7 @@ func (p Player) IsHuman() bool {
 
 func (p Player) ToData(revealRole bool) PlayerData {
 	var role *GameRole
-	if revealRole || !p.IsAlive {
+	if revealRole {
 		role = p.Role
 	}
 	controller := p.Controller
