@@ -79,15 +79,6 @@ func StartHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Gam
 	if err := saveHowlNightState(ctx, gameModel, state); err != nil {
 		return nil, err
 	}
-	if gameModel.KeeperMode == string(models.KeeperModeAI) && !hasHumanSeat(state) {
-		if err := advanceHowlGame(ctx, gameModel, false); err != nil {
-			return nil, err
-		}
-		state, err = LoadHowlNightGame(ctx, gameModel)
-		if err != nil {
-			return nil, err
-		}
-	}
 	return state, nil
 }
 

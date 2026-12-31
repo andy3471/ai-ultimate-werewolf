@@ -217,6 +217,16 @@ func TestAIKeeperRunsFullModerationLoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
+	for step := 0; step < 500 && state.Status != table.StatusFinished; step++ {
+		if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+			t.Fatalf("advance AI Keeper: %v", err)
+		}
+		client.Refresh(&gameModel)
+		state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if state.Status != table.StatusFinished || state.Phase != table.PhaseGameOver {
 		t.Fatalf("phase = %s status = %s, want complete AI moderated game", state.Phase, state.Status)
 	}
