@@ -10,6 +10,17 @@ import (
 	"app/models"
 )
 
+type VoiceConfig struct {
+	Enabled          bool
+	LiveKitURL       string
+	LiveKitAPIKey    string
+	LiveKitAPISecret string
+}
+
+func (v VoiceConfig) LiveKitReady() bool {
+	return v.LiveKitURL != "" && v.LiveKitAPIKey != "" && v.LiveKitAPISecret != ""
+}
+
 type Services struct {
 	MonthlyGameLimit       int
 	RegistrationDailyLimit int
@@ -17,6 +28,7 @@ type Services struct {
 	AutoPauseGames         bool
 	AdminEmails            []string
 	GameRetentionDays      int
+	Voice                  VoiceConfig
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -27,6 +39,12 @@ func New(env *config.Env, app *laravel.App) Services {
 		AutoPauseGames:         env.Bool("GAME_AUTO_PAUSE", true),
 		AdminEmails:            parseEmails(env.String("ADMIN_EMAILS", "")),
 		GameRetentionDays:      env.Int("GAME_RETENTION_DAYS", 30),
+		Voice: VoiceConfig{
+			Enabled:          env.Bool("VOICE_ENABLED", false),
+			LiveKitURL:       env.String("LIVEKIT_URL", ""),
+			LiveKitAPIKey:    env.String("LIVEKIT_API_KEY", ""),
+			LiveKitAPISecret: env.String("LIVEKIT_API_SECRET", ""),
+		},
 	}
 }
 

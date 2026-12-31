@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
 import { roleMeta } from '@/lib/game';
 import { routes } from '@/routes';
 import type { GameData, GameEventData, PlayerData } from '@/types';
@@ -8,10 +8,14 @@ import type { GameData, GameEventData, PlayerData } from '@/types';
 const props = defineProps<{
     game: GameData;
     disabled?: boolean;
+    voiceEnabled?: boolean;
 }>();
 
 const page = usePage();
 const busy = ref(false);
+const localError = ref('');
+const recording = ref(false);
+const voiceBusy = ref(false);
 const message = ref('');
 const targetId = ref('');
 const addressedId = ref('');
@@ -30,8 +34,18 @@ const me = computed<PlayerData | null>(() => {
 const myRole = computed(() => (me.value?.role ? roleMeta(me.value.role) : null));
 const actionError = computed(() => {
     const errors = page.props.errors as Record<string, string> | undefined;
-    return errors?.action ?? null;
+    return localError.value || errors?.voice || errors?.action || null;
 });
+const canRecord = computed(
+    () =>
+        !!props.voiceEnabled &&
+        !props.disabled &&
+        props.game.phase === 'day_discussion' &&
+        !!me.value?.is_alive &&
+        typeof navigator !== 'undefined' &&
+        !!navigator.mediaDevices?.getUserMedia &&
+        typeof MediaRecorder !== 'undefined',
+);
 
 const alivePlayers = computed(() =>
     props.game.players.filter((player) => player.is_alive),
@@ -163,6 +177,7 @@ function post(payload: Record<string, string | boolean | undefined>) {
     if (busy.value || props.disabled) {
         return;
     }
+    localError.value = '';
     busy.value = true;
     targetId.value = '';
     addressedId.value = '';
@@ -175,6 +190,105 @@ function post(payload: Record<string, string | boolean | undefined>) {
         },
     });
 }
+
+let mediaRecorder: MediaRecorder | null = null;
+let mediaStream: MediaStream | null = null;
+let audioChunks: Blob[] = [];
+
+function stopTracks() {
+    mediaStream?.getTracks().forEach((track) => track.stop());
+    mediaStream = null;
+}
+
+function preferredMimeType(): string | undefined {
+    if (typeof MediaRecorder === 'undefined') {
+        return undefined;
+    }
+    const options = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/mp4',
+    ];
+    return options.find((type) => MediaRecorder.isTypeSupported(type));
+}
+
+async function startRecording() {
+    if (
+        !canRecord.value ||
+        recording.value ||
+        voiceBusy.value ||
+        props.disabled
+    ) {
+        return;
+    }
+    localError.value = '';
+    try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+        });
+        const mimeType = preferredMimeType();
+        mediaRecorder = new MediaRecorder(
+            mediaStream,
+            mimeType ? { mimeType } : undefined,
+        );
+        audioChunks = [];
+        mediaRecorder.ondataavailable = (event) => {
+            if (event.data.size > 0) {
+                audioChunks.push(event.data);
+            }
+        };
+        mediaRecorder.onstop = () => {
+            const type = mediaRecorder?.mimeType || 'audio/webm';
+            const blob = new Blob(audioChunks, { type });
+            mediaRecorder = null;
+            stopTracks();
+            if (blob.size > 0) {
+                uploadVoice(blob);
+            }
+        };
+        mediaRecorder.start();
+        recording.value = true;
+    } catch {
+        stopTracks();
+        recording.value = false;
+        localError.value =
+            'Microphone unavailable. Check browser permission and try again.';
+    }
+}
+
+function stopRecording() {
+    if (!recording.value) {
+        return;
+    }
+    recording.value = false;
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+    }
+}
+
+function uploadVoice(blob: Blob) {
+    const form = new FormData();
+    const extension = blob.type.includes('ogg')
+        ? 'ogg'
+        : blob.type.includes('mp4')
+          ? 'm4a'
+          : 'webm';
+    form.append('audio', blob, `speech.${extension}`);
+    voiceBusy.value = true;
+    router.post(routes.games.voice(props.game.id), form, {
+        forceFormData: true,
+        preserveScroll: true,
+        onFinish: () => {
+            voiceBusy.value = false;
+        },
+    });
+}
+
+onUnmounted(() => {
+    stopRecording();
+    stopTracks();
+});
 
 function speak() {
     post({
@@ -348,6 +462,29 @@ function hunterShot() {
             </template>
 
             <template v-else-if="game.phase === 'day_discussion'">
+                <button
+                    v-if="canRecord"
+                    type="button"
+                    class="w-full touch-none rounded-md border px-3 py-1.5 text-xs font-semibold transition select-none disabled:opacity-50"
+                    :class="
+                        recording
+                            ? 'border-rose-300/60 bg-rose-400/15 text-rose-100'
+                            : 'border-sky-300/35 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20'
+                    "
+                    :disabled="busy || voiceBusy"
+                    @pointerdown.prevent="startRecording"
+                    @pointerup.prevent="stopRecording"
+                    @pointerleave="stopRecording"
+                    @pointercancel="stopRecording"
+                >
+                    {{
+                        voiceBusy
+                            ? 'Transcribing…'
+                            : recording
+                              ? 'Release to send voice'
+                              : 'Hold to talk'
+                    }}
+                </button>
                 <textarea
                     v-model="message"
                     rows="3"

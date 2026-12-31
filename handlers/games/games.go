@@ -268,9 +268,10 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		"game":     loaded.ToDataFor(models.CurrentUser(r)),
-		"canStart": false,
-		"canEnd":   false,
+		"game":         loaded.ToDataFor(models.CurrentUser(r)),
+		"canStart":     false,
+		"canEnd":       false,
+		"voiceEnabled": services.From(r).Voice.Enabled,
 	}
 	if models.CurrentUser(r) != nil {
 		canStart, err := auth.Can(r, models.StartGame(loaded))

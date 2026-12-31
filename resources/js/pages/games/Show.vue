@@ -6,6 +6,7 @@ import GameLog from '@/components/game/GameLog.vue';
 import GameTable from '@/components/game/GameTable.vue';
 import HumanActionPanel from '@/components/game/HumanActionPanel.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
+import VoiceRoomControls from '@/components/game/VoiceRoomControls.vue';
 import { useAudioQueue } from '@/composables/useAudioQueue';
 import { useGameChannel } from '@/composables/useGameChannel';
 import { usePresence } from '@/composables/usePresence';
@@ -34,6 +35,7 @@ const props = defineProps<{
     game: GameData;
     canStart: boolean;
     canEnd: boolean;
+    voiceEnabled?: boolean;
 }>();
 
 const page = usePage();
@@ -1484,10 +1486,15 @@ function pollUntilStarted(attempts = 0) {
                 <aside
                     class="relative z-30 mx-4 mb-4 flex flex-col gap-3 xl:absolute xl:top-4 xl:right-4 xl:bottom-4 xl:mx-0 xl:mb-0 xl:w-[24.5rem]"
                 >
+                    <VoiceRoomControls
+                        v-if="(voiceEnabled ?? false) && isLive && authed"
+                        :game-id="currentGame.id"
+                    />
                     <HumanActionPanel
                         v-if="isLive"
                         :game="currentGame"
                         :disabled="replayActive"
+                        :voice-enabled="voiceEnabled ?? false"
                     />
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog

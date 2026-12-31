@@ -18,6 +18,7 @@ import (
 	"app/handlers/games"
 	"app/handlers/gamestarts"
 	"app/handlers/gamestates"
+	"app/handlers/gamevoices"
 	"app/handlers/home"
 	"app/handlers/passwordconfirmations"
 	"app/handlers/passwords"
@@ -60,6 +61,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games/{game}/ready", gamereadies.Store).Name("games.ready")
 		route.Delete("/games/{game}/seat", gamejoins.Destroy).Name("games.leave")
 		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store")
+		route.Post("/games/{game}/voice", gamevoices.Store).Name("games.voice.store")
+		route.Post("/games/{game}/voice-token", gamevoices.Token).Name("games.voice.token")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
 		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
 
