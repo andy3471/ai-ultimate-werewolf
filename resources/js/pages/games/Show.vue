@@ -113,6 +113,7 @@ const chargeBusy = ref(false);
 const replayActive = ref(false);
 const replayIndex = ref(0);
 const replayPlaying = ref(false);
+const spectatorReveal = ref(false);
 
 const polledGame = ref<GameData | null>(null);
 const currentGame = computed<GameData>(() =>
@@ -303,7 +304,9 @@ const howlLogEvents = computed<GameEventData[] | null>(() => {
         data: (event.data ?? null) as GameEventData['data'],
     });
     const includeKeeper =
-        isHowlKeeper.value || state.status === 'finished';
+        isHowlKeeper.value ||
+        (showRevealInfo.value &&
+            (state.status === 'finished' || (state.keeper_events?.length ?? 0) > 0));
     const timeline = [...state.events];
     if (includeKeeper && state.keeper_events?.length) {
         timeline.push(...state.keeper_events);
@@ -552,6 +555,15 @@ const spectatorKeeperView = computed(
         (!!howlState.value.keeper_events?.length ||
             !!howlState.value.current_prompt ||
             !!howlState.value.night_prompts?.length),
+);
+const canToggleReveal = computed(
+    () =>
+        isHowlGame.value &&
+        (replayActive.value ||
+            (!isHowlKeeper.value && spectatorKeeperView.value)),
+);
+const showRevealInfo = computed(
+    () => isHowlKeeper.value || !canToggleReveal.value || spectatorReveal.value,
 );
 const compositionCounts = computed<Record<string, number> | null>(() => {
     if (!isHowlGame.value) {
@@ -954,10 +966,13 @@ const seatPlayers = computed<PlayerData[]>(() => {
         }
         return currentGame.value.players.map((player) => {
             const isDead = eliminated.has(player.id);
+            const roleVisible = isHowlGame.value
+                ? showRevealInfo.value
+                : showAllRoles.value || isDead;
             return {
                 ...player,
                 is_alive: !isDead,
-                role: showAllRoles.value || isDead ? player.role : null,
+                role: roleVisible ? player.role : null,
             };
         });
     }
@@ -969,9 +984,11 @@ const seatPlayers = computed<PlayerData[]>(() => {
             return {
                 ...player,
                 is_alive: howl?.alive ?? player.is_alive,
-                role: (howl?.role ?? null) as GameRole | null,
+                role: (showRevealInfo.value
+                    ? (howl?.role ?? null)
+                    : null) as GameRole | null,
                 marksman_used: howl?.marksman_used ?? false,
-                effects: howl?.effects ?? [],
+                effects: showRevealInfo.value ? (howl?.effects ?? []) : [],
             };
         });
     }
@@ -1269,7 +1286,12 @@ const roleEntries = computed(() =>
 );
 
 const keeperCastRoles = computed(() => {
-    if (!isHowlGame.value || !howlState.value || !(isHowlKeeper.value || howlState.value.status === 'finished')) {
+    if (
+        !isHowlGame.value ||
+        !howlState.value ||
+        !(isHowlKeeper.value || howlState.value.status === 'finished') ||
+        !showRevealInfo.value
+    ) {
         return [];
     }
     const counts: Record<string, number> = {};
@@ -1396,6 +1418,7 @@ const latestSpeech = computed(() => {
             return speech;
         }
         if (
+            showRevealInfo.value &&
             event &&
             (event.type === 'keeper_action' ||
                 event.type === 'keeper_effect') &&
@@ -1916,6 +1939,23 @@ function pollUntilStarted(attempts = 0) {
                                 >
                                     ▶ Watch replay
                                 </button>
+                                <button
+                                    v-if="canToggleReveal"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
+                                    :class="
+                                        spectatorReveal
+                                            ? 'border-amber-300/45 bg-amber-400/15 text-amber-100 hover:bg-amber-400/25'
+                                            : 'border-white/20 bg-black/35 text-gray-100 hover:bg-black/55'
+                                    "
+                                    @click="spectatorReveal = !spectatorReveal"
+                                >
+                                    {{
+                                        spectatorReveal
+                                            ? 'Hide roles & info'
+                                            : 'Reveal roles & info'
+                                    }}
+                                </button>
                                 <Link
                                     v-if="authed && !isPending && !replayActive"
                                     :href="`${routes.games.create}?from=${currentGame.id}`"
@@ -2201,6 +2241,7 @@ function pollUntilStarted(attempts = 0) {
                             :viewer-player-id="currentGame.viewer_player_id"
                             :is-keeper="isHowlKeeper"
                             :readonly-keeper="spectatorKeeperView"
+                            :reveal-info="showRevealInfo"
                             :selected-target-id="actionTargetId"
                             :voice-enabled="voiceEnabled"
                             :keeper-mode="currentGame.keeper_mode"

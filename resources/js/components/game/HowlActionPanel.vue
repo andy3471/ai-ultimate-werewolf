@@ -12,6 +12,7 @@ const props = defineProps<{
     viewerPlayerId?: string | null;
     isKeeper?: boolean;
     readonlyKeeper?: boolean;
+    revealInfo?: boolean;
     selectedTargetId?: string | null;
     voiceEnabled?: boolean;
     keeperMode?: string;
@@ -653,6 +654,9 @@ onUnmounted(() => {
 });
 
 const keeperWakeLog = computed(() => {
+    if (props.readonlyKeeper && props.revealInfo === false) {
+        return [];
+    }
     const events = (props.state.keeper_events ?? [])
         .filter(
             (event) =>
@@ -794,7 +798,13 @@ const keeperAccuserName = computed(
                 </p>
             </div>
             <template v-if="state.phase === 'night'">
-                <template v-if="state.current_prompt">
+                <p
+                    v-if="readonlyKeeper && revealInfo === false"
+                    class="text-[11px] text-gray-400"
+                >
+                    Night actions are private. Reveal roles & info to watch the Keeper wakes and selections.
+                </p>
+                <template v-else-if="state.current_prompt">
                     <p class="text-[9px] font-medium tracking-[0.14em] text-gray-500 uppercase">
                         Wake {{ (state.night_prompt_index ?? 0) + 1 }} of {{ state.night_prompts?.length ?? 1 }}
                     </p>
@@ -820,7 +830,7 @@ const keeperAccuserName = computed(
                     </p>
                 </template>
                 <button
-                    v-else
+                    v-else-if="!(readonlyKeeper && revealInfo === false)"
                     type="button"
                     class="btn-brand-solid w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
                     :disabled="busy"

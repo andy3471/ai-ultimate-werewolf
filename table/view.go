@@ -167,6 +167,19 @@ func (g *Game) ViewerSnapshotWithKeeperReadonly(viewerPlayerID string, keeper, r
 	if keeper || !readonly {
 		return state
 	}
+	byID := make(map[string]*Player, len(g.Players))
+	for _, player := range g.Players {
+		byID[player.ID] = player
+	}
+	for i := range state.Players {
+		player := byID[state.Players[i].ID]
+		if player == nil {
+			continue
+		}
+		state.Players[i].Role = player.Role
+		state.Players[i].PerceivedRole = player.PerceivedRole
+		state.Players[i].Effects = append([]Effect(nil), player.Effects...)
+	}
 	state.Decisions = append([]KeeperDecision(nil), g.Decisions...)
 	state.KeeperEvents = append([]Event(nil), g.keeperEvents...)
 	state.CurrentPrompt = g.CurrentNightPrompt()
