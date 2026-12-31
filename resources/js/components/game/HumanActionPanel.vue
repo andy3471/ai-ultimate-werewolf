@@ -94,6 +94,10 @@ const accused = computed(() => {
 const hasSecond = computed(() =>
     dayVotingSession.value.some((event) => event.type === 'nomination_second'),
 );
+const isNominator = computed(() => {
+    const nominator = nominationResult.value?.data?.nominator_id;
+    return typeof nominator === 'string' && nominator === me.value?.id;
+});
 const defenseCount = computed(
     () =>
         dayVotingSession.value.filter(
@@ -399,19 +403,22 @@ function hunterShot() {
                     <p class="text-xs font-medium text-stone-300">
                         Hunter's revenge — shoot someone.
                     </p>
-                    <select
-                        v-model="targetId"
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-sm text-stone-100 focus:border-amber-200/50 focus:outline-none"
-                    >
-                        <option value="" disabled>Choose a player</option>
-                        <option
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button
                             v-for="player in otherAlivePlayers"
                             :key="player.id"
-                            :value="player.id"
+                            type="button"
+                            class="rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition"
+                            :class="
+                                targetId === player.id
+                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                    : 'border-amber-100/15 bg-[#0f0e0c] text-stone-300 hover:border-amber-100/30 hover:text-stone-100'
+                            "
+                            @click="targetId = player.id"
                         >
                             {{ player.name }}
-                        </option>
-                    </select>
+                        </button>
+                    </div>
                     <button
                         type="button"
                         class="btn-brand-solid w-full justify-center text-xs disabled:opacity-50"
@@ -428,19 +435,22 @@ function hunterShot() {
                     <p class="text-xs text-stone-300">
                         Choose your night target.
                     </p>
-                    <select
-                        v-model="targetId"
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-sm text-stone-100 focus:border-amber-200/50 focus:outline-none"
-                    >
-                        <option value="" disabled>Choose a player</option>
-                        <option
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button
                             v-for="player in nightTargets"
                             :key="player.id"
-                            :value="player.id"
+                            type="button"
+                            class="rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition"
+                            :class="
+                                targetId === player.id
+                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                    : 'border-amber-100/15 bg-[#0f0e0c] text-stone-300 hover:border-amber-100/30 hover:text-stone-100'
+                            "
+                            @click="targetId = player.id"
                         >
                             {{ player.name }}
-                        </option>
-                    </select>
+                        </button>
+                    </div>
                     <button
                         type="button"
                         class="btn-brand-solid w-full justify-center text-xs disabled:opacity-50"
@@ -515,19 +525,22 @@ function hunterShot() {
                     <p class="text-xs text-stone-300">
                         Nominations are open — nominate someone for trial.
                     </p>
-                    <select
-                        v-model="targetId"
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-sm text-stone-100 focus:border-amber-200/50 focus:outline-none"
-                    >
-                        <option value="" disabled>Choose a player</option>
-                        <option
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button
                             v-for="player in otherAlivePlayers"
                             :key="player.id"
-                            :value="player.id"
+                            type="button"
+                            class="rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition"
+                            :class="
+                                targetId === player.id
+                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                    : 'border-amber-100/15 bg-[#0f0e0c] text-stone-300 hover:border-amber-100/30 hover:text-stone-100'
+                            "
+                            @click="targetId = player.id"
                         >
                             {{ player.name }}
-                        </option>
-                    </select>
+                        </button>
+                    </div>
                     <input
                         v-model="message"
                         type="text"
@@ -556,6 +569,11 @@ function hunterShot() {
                 </template>
 
                 <template v-else-if="!hasSecond">
+                    <p v-if="isNominator" class="text-xs text-stone-400">
+                        You nominated {{ accused?.name }}. Waiting for someone
+                        else to second the nomination.
+                    </p>
+                    <template v-else>
                     <p class="text-xs text-stone-300">
                         {{ accused?.name }} is nominated for trial. Second it?
                     </p>
@@ -584,6 +602,7 @@ function hunterShot() {
                             Decline
                         </button>
                     </div>
+                    </template>
                 </template>
 
                 <template v-else-if="defenseCount < 2">
