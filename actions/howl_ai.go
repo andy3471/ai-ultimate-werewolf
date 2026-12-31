@@ -267,6 +267,38 @@ func aiGenerateReply(ctx context.Context, state *table.Game, player *table.Playe
 	return howlAILine{Text: strings.TrimSpace(result.Message), AddressedNumber: result.AddressedPlayerID}, nil
 }
 
+func aiGeneratePostGame(ctx context.Context, state *table.Game, player *table.Player) (howlAILine, error) {
+	cfg, err := loadHowlAIConfig(ctx, state.ID, player.ID)
+	if err != nil {
+		return howlAILine{}, err
+	}
+	winner := "The game has ended."
+	switch state.Winner {
+	case settings.TeamPack:
+		winner = "The Pack wins."
+	case settings.TeamVillage:
+		winner = "The Village wins."
+	}
+	revealed := make([]string, 0, len(state.Players))
+	for _, candidate := range howlSortedPlayers(state) {
+		roleName := string(candidate.Role)
+		if role, ok := state.Setting.Role(candidate.Role); ok {
+			roleName = role.Name
+		}
+		revealed = append(revealed, fmt.Sprintf("%s=%s", candidate.Name, roleName))
+	}
+	contextText := howlAIContext(state, player)
+	prompt := fmt.Sprintf("%s The game is over and all roles are now public: %s. Give one short final post-game message to the table as %s — under 35 words. React to the result, your true role, or someone who fooled you. Do not use bracketed player numbers.", winner, strings.Join(revealed, ", "), player.Name)
+	result, err := agents.Discussion(ctx, cfg.Provider, cfg.ModelName, howlRoleInstructions(state, player), cfg.Personality, contextText, prompt)
+	if err != nil {
+		return howlAILine{}, err
+	}
+	if !result.WantsToSpeak {
+		return howlAILine{}, nil
+	}
+	return howlAILine{Text: strings.TrimSpace(result.Message), AddressedNumber: result.AddressedPlayerID}, nil
+}
+
 func aiChooseNightTarget(ctx context.Context, state *table.Game, prompt *table.NightPrompt) (string, error) {
 	if len(prompt.TargetIDs) == 0 {
 		return "", nil

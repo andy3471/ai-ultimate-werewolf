@@ -132,7 +132,9 @@ async function pollGameState() {
     if (
         statePolling ||
         seatBusy.value ||
-        (starting.value && isPending.value)
+        (starting.value && isPending.value) ||
+        audioPlaying.value ||
+        audioQueue.value.length > 0
     ) {
         return;
     }
@@ -173,6 +175,7 @@ const {
     muted,
     isPlaying: audioPlaying,
     playingUrl,
+    queueLength: audioQueue,
 } = useAudioQueue();
 
 const seenAudioUrls = new Set<string>();
@@ -271,10 +274,54 @@ const allEvents = computed(() => {
     return merged;
 });
 
+const howlLogEvents = computed<GameEventData[] | null>(() => {
+    if (!isHowlGame.value || !howlState.value) {
+        return null;
+    }
+    const state = howlState.value;
+    const audioBySequence = new Map<number, string | null>();
+    for (const event of allEvents.value) {
+        const raw = event.data?.howl_sequence;
+        const sequence = typeof raw === 'number' ? raw : Number(raw);
+        if (sequence && event.audio_url) {
+            audioBySequence.set(sequence, event.audio_url);
+        }
+    }
+    const mapEvent = (event: HowlEvent): GameEventData => ({
+        id: `howl-${event.sequence}`,
+        round: event.night ?? state.night,
+        phase: event.phase ?? state.phase,
+        type: event.type,
+        actor_player_id: event.actor_id ?? null,
+        target_player_id: event.target_id ?? null,
+        message: event.message ?? '',
+        thinking: null,
+        public_reasoning: null,
+        is_public: true,
+        created_at: '',
+        audio_url: audioBySequence.get(event.sequence) ?? null,
+        data: (event.data ?? null) as GameEventData['data'],
+    });
+    const includeKeeper =
+        isHowlKeeper.value || state.status === 'finished';
+    const timeline = [...state.events];
+    if (includeKeeper && state.keeper_events?.length) {
+        timeline.push(...state.keeper_events);
+    }
+    timeline.sort((a, b) => a.sequence - b.sequence);
+    return timeline.map(mapEvent);
+});
+
 const visibleEvents = computed(() =>
     allEvents.value.filter((event) => isVisibleLogEvent(event)),
 );
-const replayEvents = computed(() => visibleEvents.value);
+const replayEvents = computed(() =>
+    isHowlGame.value &&
+    howlState.value?.status === 'finished' &&
+    howlLogEvents.value
+        ? howlLogEvents.value.filter((event) => isVisibleLogEvent(event))
+        : visibleEvents.value,
+);
 const replayPrefixEvents = computed(() =>
     replayActive.value
         ? replayEvents.value.slice(0, replayIndex.value + 1)
@@ -307,7 +354,12 @@ const displayedEvent = computed<GameEventData | null>(() =>
 
 const phase = computed(() => {
     if (replayActive.value) {
-        return replayCurrentEvent.value?.phase || currentGame.value.phase;
+        const eventPhase =
+            replayCurrentEvent.value?.phase || currentGame.value.phase;
+        if (isHowlGame.value && eventPhase === 'day') {
+            return replayHowlTrial.value ? 'day_voting' : 'day_discussion';
+        }
+        return eventPhase;
     }
     return currentPhase.value || currentGame.value.phase;
 });
@@ -319,6 +371,14 @@ const round = computed(() => {
 });
 const description = computed(() => {
     if (replayActive.value) {
+        if (isHowlGame.value) {
+            if (phase.value === 'day_voting') {
+                return 'Charge — defense and vote.';
+            }
+            if (phase.value === 'day_discussion') {
+                return 'Day discussion — talk it out.';
+            }
+        }
         return defaultPhaseDescription(phase.value);
     }
     if (isHowlGame.value && howlState.value) {
@@ -351,6 +411,29 @@ const winner = computed(() => {
     }
     return liveWinner.value || currentGame.value.winner;
 });
+const winnerMessageText = computed(() => {
+    if (winnerMessage.value) {
+        return winnerMessage.value;
+    }
+    const events = replayActive.value
+        ? (replayPrefixEvents.value ?? [])
+        : allEvents.value;
+    for (let i = events.length - 1; i >= 0; i--) {
+        const event = events[i];
+        if (event.type === 'game_end' && event.message) {
+            return event.message;
+        }
+    }
+    const howlEvents = howlState.value?.events ?? [];
+    for (let i = howlEvents.length - 1; i >= 0; i--) {
+        const event = howlEvents[i];
+        if (event.type === 'game_end' && event.message) {
+            return event.message;
+        }
+    }
+    return '';
+});
+
 const winnerBanner = computed(() =>
     winner.value ? winnerDisplay(winner.value) : null,
 );
@@ -369,31 +452,16 @@ const logEvents = computed(
     () => replayPrefixEvents.value ?? allEvents.value,
 );
 const effectiveLogEvents = computed<GameEventData[]>(() => {
-    if (!isHowlGame.value || !howlState.value) {
-        return logEvents.value;
+    if (howlLogEvents.value) {
+        if (replayActive.value) {
+            const ids = new Set(
+                (replayPrefixEvents.value ?? []).map((event) => event.id),
+            );
+            return howlLogEvents.value.filter((event) => ids.has(event.id));
+        }
+        return howlLogEvents.value;
     }
-    const state = howlState.value;
-    const mapEvent = (event: HowlEvent): GameEventData => ({
-        id: `howl-${event.sequence}`,
-        round: event.night ?? state.night,
-        phase: event.phase ?? state.phase,
-        type: event.type,
-        actor_player_id: event.actor_id ?? null,
-        target_player_id: event.target_id ?? null,
-        message: event.message ?? '',
-        thinking: null,
-        public_reasoning: null,
-        is_public: true,
-        created_at: '',
-        audio_url: null,
-        data: (event.data ?? null) as GameEventData['data'],
-    });
-    const events = [...state.events];
-    if (isHowlKeeper.value && state.keeper_events?.length) {
-        events.push(...state.keeper_events);
-    }
-    events.sort((a, b) => a.sequence - b.sequence);
-    return events.map(mapEvent);
+    return logEvents.value;
 });
 
 const playerMap = computed(() => {
@@ -510,7 +578,12 @@ const chargeableIds = computed(() => {
         return [];
     }
     return state.players
-        .filter((player) => player.alive && player.id !== mine.id)
+        .filter(
+            (player) =>
+                player.alive &&
+                player.id !== mine.id &&
+                !player.charged_today,
+        )
         .map((player) => player.id);
 });
 const pendingChargePlayer = computed(() => {
@@ -848,10 +921,25 @@ const seatPlayers = computed<PlayerData[]>(() => {
     if (replayActive.value) {
         const eliminated = new Set<string>();
         for (const event of replayPrefixEvents.value ?? []) {
-            if (['death', 'elimination', 'hunter_shot'].includes(event.type)) {
+            if (
+                [
+                    'death',
+                    'elimination',
+                    'hunter_shot',
+                    'banishment',
+                    'dying_shot',
+                ].includes(event.type)
+            ) {
                 if (event.target_player_id) {
                     eliminated.add(event.target_player_id);
                 }
+            }
+            if (
+                event.type === 'marksman_shot' &&
+                event.data?.hit === true &&
+                event.target_player_id
+            ) {
+                eliminated.add(event.target_player_id);
             }
         }
         return currentGame.value.players.map((player) => {
@@ -1053,9 +1141,85 @@ const howlTrial = computed<TrialState | null>(() => {
         },
     };
 });
-const tableTrial = computed<TrialState | null>(() =>
-    isHowlGame.value ? howlTrial.value : trialState.value,
-);
+const replayHowlTrial = computed<TrialState | null>(() => {
+    if (!isHowlGame.value || !replayActive.value) {
+        return null;
+    }
+    let current: {
+        accuserId: string;
+        accusedId: string;
+        defended: boolean;
+        votes: Record<string, TableVote>;
+    } | null = null;
+    for (const event of replayPrefixEvents.value ?? []) {
+        switch (event.type) {
+            case 'day_started':
+            case 'night_started':
+                current = null;
+                break;
+            case 'charge_opened':
+                if (event.actor_player_id && event.target_player_id) {
+                    current = {
+                        accuserId: event.actor_player_id,
+                        accusedId: event.target_player_id,
+                        defended: false,
+                        votes: {},
+                    };
+                }
+                break;
+            case 'defense':
+                if (current) {
+                    current.defended = true;
+                }
+                break;
+            case 'vote_cast':
+                if (current && event.actor_player_id) {
+                    const raw = event.data?.vote;
+                    const choice: TableVote =
+                        raw === 'yes' || raw === 'no'
+                            ? raw
+                            : event.target_player_id === current.accusedId
+                              ? 'yes'
+                              : 'no';
+                    current.votes[event.actor_player_id] = choice;
+                }
+                break;
+            case 'charge_result':
+                current = null;
+                break;
+        }
+    }
+    if (!current) {
+        return null;
+    }
+    let yes = 0;
+    let no = 0;
+    for (const choice of Object.values(current.votes)) {
+        if (choice === 'yes') yes++;
+        else no++;
+    }
+    const living = seatPlayers.value.filter((player) => player.is_alive).length;
+    return {
+        nomineeId: current.accusedId,
+        nomineeName: playerMap.value[current.accusedId]?.name ?? null,
+        nomineeLabel: current.defended ? 'On trial' : 'Defending',
+        nominatorName: playerMap.value[current.accuserId]?.name ?? null,
+        votes: current.votes,
+        tally: {
+            yes,
+            no,
+            required: Math.floor(living / 2) + 1,
+            waiting: Math.max(0, living - yes - no),
+        },
+    };
+});
+
+const tableTrial = computed<TrialState | null>(() => {
+    if (isHowlGame.value) {
+        return replayActive.value ? replayHowlTrial.value : howlTrial.value;
+    }
+    return trialState.value;
+});
 
 const activePlayerId = computed(() => {
     const event = displayedEvent.value;
@@ -1141,7 +1305,7 @@ const tableActions = computed(() => {
 function speechFromEvent(event: GameEventData | null) {
     if (
         !event ||
-        !['discussion', 'defense_speech', 'dying_speech'].includes(event.type) ||
+        !['discussion', 'defense', 'defense_speech', 'dying_speech', 'post_game'].includes(event.type) ||
         !event.actor_player_id ||
         !event.message
     ) {
@@ -1163,11 +1327,13 @@ function speechFromEvent(event: GameEventData | null) {
         message: event.message,
         addressedName,
         label:
-            event.type === 'defense_speech'
-                ? 'Defense'
-                : event.type === 'dying_speech'
-                  ? 'Last words'
-                  : null,
+            event.type === 'post_game'
+                ? 'Final words'
+                : event.type === 'defense' || event.type === 'defense_speech'
+                  ? 'Defense'
+                  : event.type === 'dying_speech'
+                    ? 'Last words'
+                    : null,
     };
 }
 
@@ -1214,10 +1380,33 @@ const keeperWakeSpeech = computed(() => {
 
 const latestSpeech = computed(() => {
     if (replayActive.value) {
-        return speechFromEvent(replayCurrentEvent.value);
-    }
-    if (!isLive.value || isFinished.value) {
+        const event = replayCurrentEvent.value;
+        const speech = speechFromEvent(event);
+        if (speech) {
+            return speech;
+        }
+        if (
+            event &&
+            (event.type === 'keeper_action' ||
+                event.type === 'keeper_effect') &&
+            event.actor_player_id &&
+            event.message
+        ) {
+            return {
+                actorId: event.actor_player_id,
+                message: event.message,
+                label: 'Night step',
+            };
+        }
         return null;
+    }
+    if (!isLive.value) {
+        return null;
+    }
+    if (isFinished.value) {
+        return displayedEvent.value?.type === 'post_game'
+            ? speechFromEvent(displayedEvent.value)
+            : null;
     }
     return (
         speechFromEvent(displayedEvent.value) ?? keeperWakeSpeech.value
@@ -1764,10 +1953,10 @@ function pollUntilStarted(attempts = 0) {
                                     {{ winnerBanner.label }}
                                 </h2>
                                 <p
-                                    v-if="winnerMessage"
+                                    v-if="winnerMessageText"
                                     class="mt-1 text-sm text-gray-300/80"
                                 >
-                                    {{ winnerMessage }}
+                                    {{ winnerMessageText }}
                                 </p>
                             </div>
                         </div>

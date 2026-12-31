@@ -47,6 +47,7 @@ type Player struct {
 	Alive               bool            `json:"alive"`
 	FinalVoteUsed       bool            `json:"final_vote_used"`
 	ChargesUsedToday    int             `json:"charges_used_today"`
+	ChargedToday        bool            `json:"charged_today,omitempty"`
 	AlphaUsed           bool            `json:"alpha_used"`
 	MediumUsed          bool            `json:"medium_used"`
 	BodyguardLastTarget string          `json:"bodyguard_last_target,omitempty"`
@@ -378,5 +379,36 @@ func (g *Game) finish(winner settings.Team, message string) {
 	g.Status = StatusFinished
 	g.Phase = PhaseGameOver
 	g.Winner = winner
-	g.addEvent("game_end", "", "", message, map[string]any{"winner": string(winner)})
+	g.addEvent("game_end", "", "", message, map[string]any{"winner": string(winner), "epilogue": true})
+}
+
+func (g *Game) PostGameLine(playerID, text string) error {
+	if g.Status != StatusFinished {
+		return fmt.Errorf("post-game messages are only allowed after the game ends")
+	}
+	player, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	message := strings.TrimSpace(text)
+	if message == "" {
+		return fmt.Errorf("message cannot be empty")
+	}
+	if len([]rune(message)) > 1000 {
+		return fmt.Errorf("message must be under 1000 characters")
+	}
+	g.addEvent("post_game", player.ID, "", message, map[string]any{"alive": player.Alive})
+	return nil
+}
+
+func (g *Game) SkipPostGame(playerID string) error {
+	if g.Status != StatusFinished {
+		return fmt.Errorf("post-game messages are only allowed after the game ends")
+	}
+	player, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	g.addEvent("post_game_pass", player.ID, "", "", nil)
+	return nil
 }

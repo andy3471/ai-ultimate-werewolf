@@ -53,6 +53,7 @@ func (g *Game) StartDay(ctx context.Context) error {
 	g.chargeSequence = 0
 	for _, player := range g.Players {
 		player.ChargesUsedToday = 0
+		player.ChargedToday = false
 	}
 	g.addEvent("day_started", "", "", fmt.Sprintf("Day %d begins.", g.Day), nil)
 	return nil
@@ -207,8 +208,12 @@ func (g *Game) OpenCharge(ctx context.Context, accuserID, accusedID string) erro
 	if accuser.ChargesUsedToday > 0 {
 		return fmt.Errorf("%s has already made a charge today", accuser.Name)
 	}
+	if accused.ChargedToday {
+		return fmt.Errorf("%s has already been charged today", accused.Name)
+	}
 
 	accuser.ChargesUsedToday++
+	accused.ChargedToday = true
 	g.chargeSequence++
 	g.ActiveCharge = &Charge{
 		Sequence:  g.chargeSequence,

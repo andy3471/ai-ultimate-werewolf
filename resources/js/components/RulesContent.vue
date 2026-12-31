@@ -21,7 +21,7 @@ const rules = [
     },
     {
         title: 'Charges and votes',
-        body: 'Each living player may make one charge per day against another living player. The accused gets one defense before voting, and the table can keep talking throughout the charge. Then a strict majority of living players (more than half) is needed to banish. Failed charges leave the day open.',
+        body: 'Each living player may make one charge per day, and each player can be charged at most once per day. The accused gets one defense before voting, and the table can keep talking throughout the charge. Then a strict majority of living players (more than half) is needed to banish. Failed charges leave the day open, but that player cannot be charged again that day.',
     },
     {
         title: 'One banishment per day',

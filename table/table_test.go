@@ -324,6 +324,43 @@ func TestDeadPlayersSpeakAndFinalVoteIsSpentOnce(t *testing.T) {
 	}
 }
 
+func TestPlayerCanOnlyBeChargedOncePerDay(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		settings.RoleHunter,
+		testPassiveRole,
+	}
+	game, _ := newTestGameAtNight(t, roles, nil, 1)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "",
+		"p2": "",
+		"p3": "p4",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.StartDay(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.OpenCharge(context.Background(), "p1", "p2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.DefendCharge(context.Background(), "p2", "I can explain."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := game.ResolveCharge(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.OpenCharge(context.Background(), "p3", "p2"); err == nil {
+		t.Fatal("same accused should not be chargeable twice in one day")
+	}
+	if err := game.OpenCharge(context.Background(), "p3", "p4"); err != nil {
+		t.Fatalf("different accused should still be chargeable: %v", err)
+	}
+}
+
 func TestChargeRequiresDefenseBeforeVoting(t *testing.T) {
 	roles := []settings.RoleID{
 		settings.RoleWerewolf,

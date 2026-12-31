@@ -17,6 +17,7 @@ export type HowlPlayer = {
     alive: boolean;
     final_vote_used: boolean;
     charges_used_today: number;
+    charged_today?: boolean;
     marksman_used: boolean;
     effects?: HowlEffect[];
 };

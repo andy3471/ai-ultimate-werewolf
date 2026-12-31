@@ -176,6 +176,12 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
         bar: 'border-red-400/55',
         surface: 'bg-red-950/20',
     },
+    post_game: {
+        label: 'Post-game',
+        chip: 'border-amber-300/25 bg-amber-400/10 text-amber-100',
+        bar: 'border-amber-300/45',
+        surface: 'bg-amber-950/10',
+    },
     dying_speech: {
         label: 'Last words',
         chip: 'border-red-400/20 bg-red-400/10 text-red-200',
@@ -318,7 +324,7 @@ const displayText = computed(() => {
 });
 
 const isSpeech = computed(() =>
-    ['discussion', 'dying_speech', 'defense_speech'].includes(props.event.type),
+    ['discussion', 'dying_speech', 'defense_speech', 'post_game'].includes(props.event.type),
 );
 </script>
 

@@ -21,7 +21,7 @@
 
 ## Current Howl Night rules
 - Night roles wake in Setting order. Dawn announces deaths (or no deaths); dead roles stay hidden.
-- Day is free discussion; living and dead players keep talking. Each living player may charge once per day.
+- Day is free discussion; living and dead players keep talking. Each living player may charge once per day, and each player may be charged at most once per day.
 - Strict majority of living players is needed to banish; one banishment per day.
 - Each dead player keeps one Final Vote token for the whole game.
 - Pack wins when no Village-aligned players remain alive; Village wins when no Pack remain. Night 1 has no kill — the Pack only wakes to recognise each other.

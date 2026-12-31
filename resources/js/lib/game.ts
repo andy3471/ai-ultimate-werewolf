@@ -483,6 +483,7 @@ export function formatDateTime(dateStr: string): string {
 const INTERNAL_LOG_EVENT_TYPES = new Set([
     'discussion_plan',
     'discussion_pass',
+    'post_game_pass',
     'discussion_extension',
     'discussion_warning_closing',
     'discussion_warning_final_call',

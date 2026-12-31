@@ -89,9 +89,10 @@ func StartHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Gam
 }
 
 func AdvanceAIKeeper(ctx context.Context, gameModel *models.Game) error {
-	if gameModel.SettingID != settings.StarterWerewolvesID ||
-		gameModel.DayState == nil ||
-		gameModel.Status != models.StatusRunning {
+	if gameModel.SettingID != settings.StarterWerewolvesID || gameModel.DayState == nil {
+		return nil
+	}
+	if gameModel.Status != models.StatusRunning && gameModel.Status != models.StatusFinished {
 		return nil
 	}
 	return advanceHowlGame(ctx, gameModel, true)
@@ -121,9 +122,25 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) 
 		return err
 	}
 	aiKeeper := gameModel.KeeperMode == string(models.KeeperModeAI)
+	if state.Status == table.StatusFinished {
+		if !hasPostGameEpilogue(state) {
+			return nil
+		}
+		did, err := advanceHowlAISeats(ctx, state, aiKeeper)
+		if err != nil {
+			return err
+		}
+		if did {
+			return saveHowlNightState(ctx, gameModel, state)
+		}
+		return nil
+	}
 	autoDay := aiKeeper || !hasHumanSeat(state)
 	changed := false
 	for step := 0; step < 500; step++ {
+		if limited && changed {
+			break
+		}
 		if state.Status == table.StatusFinished {
 			break
 		}
@@ -215,6 +232,28 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) 
 }
 
 func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (bool, error) {
+	if state.Status == table.StatusFinished {
+		for _, player := range howlSortedPlayers(state) {
+			if player.Controller != table.ControllerAI || hasPostGameEntry(state, player.ID) {
+				continue
+			}
+			line, err := aiGeneratePostGame(ctx, state, player)
+			if err != nil || strings.TrimSpace(line.Text) == "" {
+				if err != nil {
+					slog.WarnContext(ctx, "howl_ai_post_game_failed", "game_id", state.ID, "player_id", player.ID, "error", err)
+				}
+				if err := state.SkipPostGame(player.ID); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
+			if err := state.PostGameLine(player.ID, line.Text); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
+		return false, nil
+	}
 	if state.Phase == table.PhaseNight {
 		if !aiKeeper {
 			return false, nil
@@ -496,7 +535,7 @@ func openAIHowlCharge(ctx context.Context, state *table.Game) bool {
 		}
 		var target *table.Player
 		for _, candidate := range state.Players {
-			if !candidate.Alive || candidate.ID == accuser.ID {
+			if !candidate.Alive || candidate.ID == accuser.ID || candidate.ChargedToday {
 				continue
 			}
 			if target == nil {
@@ -637,6 +676,30 @@ func humanAwaitingReply(state *table.Game) bool {
 		}
 		target := howlPlayerByID(state, addressed)
 		return target != nil && target.Controller == table.ControllerHuman
+	}
+	return false
+}
+
+func hasPostGameEpilogue(state *table.Game) bool {
+	for _, event := range state.Events {
+		if event.Type != "game_end" {
+			continue
+		}
+		if enabled, ok := event.Data["epilogue"].(bool); ok && enabled {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPostGameEntry(state *table.Game, playerID string) bool {
+	for _, event := range state.Events {
+		if event.ActorID != playerID {
+			continue
+		}
+		if event.Type == "post_game" || event.Type == "post_game_pass" {
+			return true
+		}
 	}
 	return false
 }
@@ -1171,14 +1234,14 @@ func syncHowlGameEvents(ctx context.Context, gameModel *models.Game, state *tabl
 			slog.WarnContext(ctx, "howl event persist failed", "game_id", gameModel.ID, "error", err)
 			return
 		}
+		attachHowlEventAudio(ctx, gameModel, &modelEvent, ev)
 		if err := event.Dispatch(ctx, events.PlayerActed{GameID: gameModel.ID, Event: modelEvent.ToData()}); err != nil {
 			slog.WarnContext(ctx, "howl event broadcast failed", "game_id", gameModel.ID, "error", err)
 		}
-		scheduleHowlEventAudio(ctx, gameModel, modelEvent, ev)
 	}
 }
 
-func scheduleHowlEventAudio(ctx context.Context, gameModel *models.Game, eventModel models.GameEvent, ev table.Event) {
+func attachHowlEventAudio(ctx context.Context, gameModel *models.Game, eventModel *models.GameEvent, ev table.Event) {
 	message := strings.TrimSpace(ev.Message)
 	if message == "" || config.From(ctx).App.Env == config.Testing {
 		return
@@ -1187,46 +1250,44 @@ func scheduleHowlEventAudio(ctx context.Context, gameModel *models.Game, eventMo
 	if voice == nil || !voice.IsAvailable(ctx) {
 		return
 	}
-	audioCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
-	go func() {
-		defer cancel()
-		var audioURL *string
-		switch {
-		case ev.ActorID != "" && (ev.Type == "discussion" || ev.Type == "defense"):
-			player, err := model.Find[models.Player](audioCtx, ev.ActorID)
-			if err != nil {
-				slog.WarnContext(audioCtx, "howl event actor missing for audio", "game_id", gameModel.ID, "actor_id", ev.ActorID, "error", err)
-				return
-			}
-			result, err := voice.GenerateSpeech(audioCtx, &player, message, eventModel.ID)
-			if err != nil {
-				slog.WarnContext(audioCtx, "howl speech tts failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
-				return
-			}
-			if result != nil {
-				audioURL = &result.URL
-			}
-		case isHowlNarratedEvent(ev.Type):
-			if gameModel.KeeperMode != string(models.KeeperModeAI) {
-				return
-			}
-			result, err := voice.GenerateNarrationSpeech(audioCtx, gameModel, message, fmt.Sprintf("narrator-howl-%d.mp3", ev.Sequence))
-			if err != nil {
-				slog.WarnContext(audioCtx, "howl narration tts failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
-				return
-			}
-			if result != nil {
-				audioURL = &result.URL
-			}
-		}
-		if audioURL == nil {
+	audioCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	var audioURL *string
+	switch {
+	case ev.ActorID != "" && (ev.Type == "discussion" || ev.Type == "defense" || ev.Type == "post_game"):
+		player, err := model.Find[models.Player](audioCtx, ev.ActorID)
+		if err != nil {
+			slog.WarnContext(audioCtx, "howl event actor missing for audio", "game_id", gameModel.ID, "actor_id", ev.ActorID, "error", err)
 			return
 		}
-		eventModel.AudioURL = audioURL
-		if err := model.Save(audioCtx, &eventModel); err != nil {
-			slog.WarnContext(audioCtx, "howl event audio save failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+		result, err := voice.GenerateSpeech(audioCtx, &player, message, eventModel.ID)
+		if err != nil {
+			slog.WarnContext(audioCtx, "howl speech tts failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+			return
 		}
-	}()
+		if result != nil {
+			audioURL = &result.URL
+		}
+	case isHowlNarratedEvent(ev.Type):
+		if gameModel.KeeperMode != string(models.KeeperModeAI) {
+			return
+		}
+		result, err := voice.GenerateNarrationSpeech(audioCtx, gameModel, message, fmt.Sprintf("narrator-howl-%d.mp3", ev.Sequence))
+		if err != nil {
+			slog.WarnContext(audioCtx, "howl narration tts failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+			return
+		}
+		if result != nil {
+			audioURL = &result.URL
+		}
+	}
+	if audioURL == nil {
+		return
+	}
+	eventModel.AudioURL = audioURL
+	if err := model.Save(audioCtx, eventModel); err != nil {
+		slog.WarnContext(audioCtx, "howl event audio save failed", "game_id", gameModel.ID, "event_id", eventModel.ID, "error", err)
+	}
 }
 
 func ensureHowlVoices(ctx context.Context, gameModel *models.Game) *game.VoiceService {

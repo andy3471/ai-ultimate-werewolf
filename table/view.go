@@ -12,6 +12,7 @@ type ViewerPlayer struct {
 	Alive            bool            `json:"alive"`
 	FinalVoteUsed    bool            `json:"final_vote_used"`
 	ChargesUsedToday int             `json:"charges_used_today"`
+	ChargedToday     bool            `json:"charged_today,omitempty"`
 	MarksmanUsed     bool            `json:"marksman_used"`
 	Effects          []Effect        `json:"effects,omitempty"`
 }
@@ -64,6 +65,7 @@ func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
 			Alive:            player.Alive,
 			FinalVoteUsed:    player.FinalVoteUsed,
 			ChargesUsedToday: player.ChargesUsedToday,
+			ChargedToday:     player.ChargedToday,
 			MarksmanUsed:     player.MarksmanUsed,
 		}
 		switch {
