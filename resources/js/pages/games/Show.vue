@@ -1171,6 +1171,47 @@ function speechFromEvent(event: GameEventData | null) {
     };
 }
 
+function enrichedKeeperMessage(event: HowlEvent): string {
+    let message = event.message ?? '';
+    if (event.type === 'keeper_action' && event.actor_id) {
+        const result = (howlState.value?.my_results ?? []).find(
+            (entry) =>
+                entry.player_id === event.actor_id &&
+                entry.night === event.night,
+        );
+        if (result?.label && !message.includes(result.label)) {
+            message = `${message} Result: ${result.label}${result.false ? ' (false result)' : ''}.`;
+        }
+    }
+    return message;
+}
+
+const keeperWakeSpeech = computed(() => {
+    if (!isHowlKeeper.value || !isHowlGame.value || !howlState.value) {
+        return null;
+    }
+    const state = howlState.value;
+    if (state.phase !== 'night' && state.phase !== 'dawn') {
+        return null;
+    }
+    const events = (state.keeper_events ?? []).filter(
+        (event) =>
+            event.night === state.night &&
+            (event.type === 'keeper_action' || event.type === 'keeper_effect') &&
+            event.message &&
+            event.actor_id,
+    );
+    const latest = events[events.length - 1];
+    if (!latest?.actor_id) {
+        return null;
+    }
+    return {
+        actorId: latest.actor_id,
+        message: enrichedKeeperMessage(latest),
+        label: `Keeper wake · Night ${latest.night}`,
+    };
+});
+
 const latestSpeech = computed(() => {
     if (replayActive.value) {
         return speechFromEvent(replayCurrentEvent.value);
@@ -1178,7 +1219,9 @@ const latestSpeech = computed(() => {
     if (!isLive.value || isFinished.value) {
         return null;
     }
-    return speechFromEvent(displayedEvent.value);
+    return (
+        speechFromEvent(displayedEvent.value) ?? keeperWakeSpeech.value
+    );
 });
 
 const selectedPlayer = computed(

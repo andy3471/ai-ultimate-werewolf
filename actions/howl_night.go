@@ -121,6 +121,7 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) 
 		return err
 	}
 	aiKeeper := gameModel.KeeperMode == string(models.KeeperModeAI)
+	autoDay := aiKeeper || !hasHumanSeat(state)
 	changed := false
 	for step := 0; step < 500; step++ {
 		if state.Status == table.StatusFinished {
@@ -170,7 +171,7 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) 
 				continue
 			}
 			if state.ActiveCharge != nil {
-				if aiKeeper && allLivingVoted(state) {
+				if autoDay && allLivingVoted(state) {
 					if _, err := state.ResolveCharge(ctx); err != nil {
 						return err
 					}
@@ -180,7 +181,7 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) 
 				step = 500
 				continue
 			}
-			if !aiKeeper || hasLivingHuman(state) {
+			if !autoDay || hasLivingHuman(state) {
 				step = 500
 				continue
 			}
@@ -195,7 +196,7 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) 
 			}
 			changed = true
 		case table.PhaseDusk:
-			if state.PendingHunterID != "" || !aiKeeper {
+			if state.PendingHunterID != "" || !autoDay {
 				step = 500
 				continue
 			}
@@ -247,7 +248,7 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 	}
 
 	if state.PendingHunterID != "" && (state.Phase == table.PhaseDawn || state.Phase == table.PhaseDusk) {
-		if !aiKeeper {
+		if !aiKeeper && hasLivingHuman(state) {
 			return false, nil
 		}
 		hunter := howlPlayerByID(state, state.PendingHunterID)
@@ -407,6 +408,31 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 			}
 			return true, nil
 		}
+		if latest := latestDiscussionEvent(state); latest != nil && replyCountFor(state, latest.Sequence) == 0 && replyDepth(state, latest.Sequence) == 0 {
+			actor := howlPlayerByID(state, latest.ActorID)
+			rawAddressed, _ := latest.Data["addressed_player_id"].(string)
+			target := howlPlayerByID(state, rawAddressed)
+			if actor != nil && actor.Controller == table.ControllerAI && target != nil && target.Controller == table.ControllerAI && target.ID != actor.ID && !hasRepliedTo(state, target.ID, latest.Sequence) {
+				line, replyErr := aiGenerateReply(ctx, state, target, latest.Message, actor.Name)
+				if replyErr != nil || strings.TrimSpace(line.Text) == "" {
+					if replyErr != nil {
+						slog.WarnContext(ctx, "howl_ai_reply_failed", "game_id", state.ID, "player_id", target.ID, "error", replyErr)
+					}
+					if err := state.SkipReply(target.ID, latest.Sequence); err != nil {
+						return false, err
+					}
+					return true, nil
+				}
+				addressed := howlLineAddressedPlayerID(state, line)
+				if addressed == "" {
+					addressed = actor.ID
+				}
+				if err := state.ReplyTo(target.ID, line.Text, latest.Sequence, addressed); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
+		}
 		if state.ActiveCharge == nil && state.PendingHunterID == "" {
 			for _, player := range state.Players {
 				if player.Controller != table.ControllerAI || !player.Alive || player.Role != settings.RoleMarksman || player.MarksmanUsed {
@@ -428,6 +454,11 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 					}
 					return true, nil
 				}
+			}
+		}
+		if !hasHumanSeat(state) && state.ActiveCharge == nil && state.PendingHunterID == "" && !state.BanishmentUsedToday {
+			if openAIHowlCharge(ctx, state) {
+				return true, nil
 			}
 		}
 	}
@@ -608,6 +639,46 @@ func humanAwaitingReply(state *table.Game) bool {
 		return target != nil && target.Controller == table.ControllerHuman
 	}
 	return false
+}
+
+func latestDiscussionEvent(state *table.Game) *table.Event {
+	for i := len(state.Events) - 1; i >= 0; i-- {
+		event := state.Events[i]
+		if event.Type != "discussion" || event.Day != state.Day || event.ActorID == "" {
+			continue
+		}
+		copy := event
+		return &copy
+	}
+	return nil
+}
+
+func replyDepth(state *table.Game, sequence int) int {
+	depth := 0
+	current := sequence
+	for depth < 10 && current > 0 {
+		var event *table.Event
+		for i := range state.Events {
+			if state.Events[i].Sequence == current {
+				event = &state.Events[i]
+				break
+			}
+		}
+		if event == nil {
+			break
+		}
+		raw, ok := event.Data["reply_to_sequence"]
+		if !ok {
+			break
+		}
+		next, ok := sequenceValue(raw)
+		if !ok || next <= 0 || next == current {
+			break
+		}
+		depth++
+		current = next
+	}
+	return depth
 }
 
 func latestHumanDiscussion(state *table.Game) *table.Event {
