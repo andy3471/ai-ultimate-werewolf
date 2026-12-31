@@ -18,7 +18,6 @@ const recording = ref(false);
 const voiceBusy = ref(false);
 const message = ref('');
 const targetId = ref('');
-const addressedId = ref('');
 const voteReason = ref('');
 
 const me = computed<PlayerData | null>(() => {
@@ -180,7 +179,6 @@ function post(payload: Record<string, string | boolean | undefined>) {
     localError.value = '';
     busy.value = true;
     targetId.value = '';
-    addressedId.value = '';
     voteReason.value = '';
     message.value = '';
     router.post(routes.games.action(props.game.id), payload, {
@@ -295,7 +293,6 @@ function speak() {
     post({
         type: 'discussion',
         message: message.value,
-        target_id: addressedId.value,
     });
 }
 
@@ -493,19 +490,6 @@ function hunterShot() {
                     placeholder="Say something to the village..."
                     class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
                 />
-                <select
-                    v-model="addressedId"
-                    class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-xs text-stone-300 focus:border-amber-200/50 focus:outline-none"
-                >
-                    <option value="">Address nobody</option>
-                    <option
-                        v-for="player in otherAlivePlayers"
-                        :key="player.id"
-                        :value="player.id"
-                    >
-                        Address {{ player.name }}
-                    </option>
-                </select>
                 <div class="flex gap-2">
                     <button
                         type="button"
