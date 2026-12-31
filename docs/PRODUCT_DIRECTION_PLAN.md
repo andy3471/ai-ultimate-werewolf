@@ -16,24 +16,25 @@ different town/world with its own thematically consistent cast:
 - Each Setting is a self-contained town/world with its own cast of characters and monsters.
   Roles stay thematically consistent with that Setting: a Werewolves town has village and
   werewolf characters; a Witches town has witches/coven characters; save monster-specific
-  roles like `Witch` for **The Burning Season** rather than mixing them into The Long Howl.
+  roles like `Witch` for **The Burning Season** rather than mixing them into Howl Night.
 - Different Settings can have different monsters, teams, win conditions, night orders,
   and special rules, while sharing one engine and one play surface.
-- The first Setting is **The Long Howl** — Werewolves, deliberately compact and
-  beginner-friendly. Future Settings use creative, varied titles with a monster-theme
-  subtitle, e.g. **The Burning Season** — Witches, **The Highgate Vigil** — Vampires,
-  **The Vanished** — Ghosts, **Mothlight** — Cryptids.
+- The first Setting is **Howl Night** — Werewolves, deliberately compact and
+  beginner-friendly. Every Setting gets a camp movie-poster title and tagline, e.g.
+  **The Salem Scream** — Witches, **Fangs Over Paris** — Vampires,
+  **The Vanishing at Roanoke** — Ghosts, **The Point Pleasant Panic** — Cryptids.
 - Human players are the default experience. AI players and AI moderation are optional
   enhancements that fill seats or run the game when a human Keeper is not available.
 
 ### Naming direction
 
 - Product name: **Werewolves & Other Monsters**.
-- Setting names are creative, memorable titles with a monster-theme subtitle, not a
-  fixed `Monster of Place` formula: **The Long Howl** — Werewolves,
-  **The Burning Season** — Witches, **The Highgate Vigil** — Vampires,
-  **The Vanished** — Ghosts, **Mothlight** — Cryptids. Real places and local legends can
-  inspire the setting without being part of the title.
+- Setting display names are camp movie-poster titles with a tagline and monster-theme
+  subtitle, not a fixed formula. Current working title: **Howl Night** — Werewolves.
+  Future examples: **The Salem Scream** — Witches, **Fangs Over Paris** — Vampires,
+  **The Vanishing at Roanoke** — Ghosts, **The Point Pleasant Panic** — Cryptids.
+- Internal Setting IDs stay stable and generic (`starter-werewolves` for Howl Night) so
+  display title/tagline/poster text can be renamed later without migrating data or code.
 - All Setting names remain provisional until a trademark/domain/class search is done before
   public launch. Avoid names already used by tabletop/party games and avoid anything
   visually or verbally close to the reference game.
@@ -150,7 +151,9 @@ A Setting defines:
 - public/private announcement templates and original narration text
 - optional variant hooks (e.g. alternate win condition, special day phase)
 
-### Setting 1: The Long Howl — Werewolves (starter)
+### Setting 1: Howl Night — Werewolves (starter)
+
+Internal setting ID: `starter-werewolves` (stable; display name/tagline can be renamed).
 
 Theme: an isolated moorland village under a long moon — inspired by Dartmoor folklore,
 classic werewolf paranoia with unreliable information. Tuned initially for 5–10 players.
@@ -186,13 +189,13 @@ Setup bands will be deterministic and test-covered; example first pass:
 
 ### Future Settings (shape, not locked names)
 
-Settings have creative, varied titles with the monster theme as subtitle. After The Long
-Howl, future Settings should have a distinct monster identity and at least one mechanic
+Settings are camp movie-poster titles with the monster theme as subtitle. After Howl
+Night, future Settings should have a distinct monster identity and at least one mechanic
 that does not exist in this first Setting, for example:
-- **The Burning Season** — Witches: curses, charms, and shifting loyalties
-- **The Highgate Vigil** — Vampires: bloodlines, invitations, and night visitors
-- **The Vanished** — Ghosts: disappearances, possession, or lingering dead influence
-- **Mothlight** — Cryptids: local legends and strange sightings
+- **The Salem Scream** — Witches: curses, charms, and shifting loyalties
+- **Fangs Over Paris** — Vampires: bloodlines, invitations, and night visitors
+- **The Vanishing at Roanoke** — Ghosts: disappearances, possession, or lingering dead influence
+- **The Point Pleasant Panic** — Cryptids: local legends and strange sightings
 
 We should prove the engine supports one non-werewolf Setting before building a large roster
 of them.
@@ -228,6 +231,55 @@ Human games are private by default. Two independent controls:
 - If a watch link is active, participants should see a small indicator ("Watch link on").
 - Public discovery shows only public joinable games; private games never appear in lists,
   stats, or public replays.
+
+## Iconography and Placeholder Art
+
+We want strong visual identity without shipping unlicensed or unfinished art:
+
+### Setting key art (camp movie posters)
+
+- Every Setting has a 2:3 movie-poster key art image: bold title, tagline, monster subtitle,
+  and an original camp B-movie composition.
+- The poster is inspired by camp film **tropes** (drive-in creature feature, 80s teen
+  horror-comedy, folk horror, exploitation poster), never by copying an existing film
+  poster, title, actor likeness, logo, or character.
+- Setting title/tagline/subtitle live in Setting metadata and are rendered as UI text over
+  the artwork where possible; generated art should not bake in final typography unless
+  replaced by an original layout.
+
+### Role icons (SVG)
+
+- Every role gets a compact SVG icon for seat tokens, role cards, and logs.
+- Icons are original geometric/silhouette marks with a consistent visual system (limited
+  palette, heavy outline/poster print feel, readable at 24–64 px).
+- Avoid copying or closely echoing role iconography from any existing social-deduction
+  game.
+
+### Non-negotiable placeholder rule
+
+Anything generated (AI image, AI SVG, code-generated prototype icon, placeholder poster)
+is marked as temporary and must be visibly watermarked until replaced:
+
+- **Poster art:** embedded visible watermark `AI PLACEHOLDER — REPLACE BEFORE LAUNCH`
+  (diagonal or footer, cannot be cropped off trivially) plus `NOT FINAL ART` label.
+- **SVG role icons:** visible `PLACEHOLDER` watermark/band inside the SVG, plus
+  `<title>AI placeholder — replace before launch</title>` and
+  `data-asset-status="ai-placeholder"` on the root `<svg>`.
+- **Manifest:** every asset is recorded in an art manifest (e.g.
+  `resources/art/manifest.json`) with:
+  - `path`, `setting_id`, `kind` (`poster`, `role_icon`, `logo`, `background`)
+  - `status` (`ai-placeholder` | `final-original`)
+  - `ai_generated` (bool), `replacement_required` (bool)
+  - generation prompt/source note, created date, replacement notes
+- **Development visibility:** placeholder assets always show the watermark in dev/local
+  builds. No code path may hide the watermark while the asset is still marked
+  `ai-placeholder`.
+- **Launch gate:** a build/test check fails if any shipped asset in the manifest still has
+  `replacement_required: true` or `status: ai-placeholder`. Replace the asset, regenerate
+  as original/commissioned art with clean rights, update the manifest, then remove the
+  placeholder watermark only in the final original asset.
+- **No mixed provenance:** final assets must be original commissioned/self-authored work
+  with recorded rights; AI-generated placeholders are never treated as final shipped art.
 
 ## Homepage and Navigation (Human-First)
 
@@ -334,13 +386,13 @@ Human-first is a code default change, not only labeling:
   - `game_share_links` (token hash, scope, expires_at, revoked_at)
   - `game_votes` (charge/vote target, voter, vote_kind, token_spent, day)
   - `game_keeper_decisions` (prompt, legal options, chosen option, actor, rationale)
-  - Settings/casts live in Go code first (`settings/the-long-howl`), versioned in repo.
+  - Settings/casts live in Go code first (`settings/werewolves`), versioned in repo.
 - Unify old/new engine behind setting-aware interfaces; keep classic games replayable,
   migrate active/new games to new flow.
 
 ### Engine modules
 
-- `settings/`: Setting interface, The Long Howl definition, role hooks, night order, setup
+- `settings/`: Setting interface, Howl Night definition, role hooks, night order, setup
   tables, win conditions, narration copy.
 - `keeper/`: legal-option enumerator, human console service, AI structured adjudicator.
 - `game/`:
@@ -368,12 +420,12 @@ Human-first is a code default change, not only labeling:
 
 ### Milestone 0 — Plan approval (current)
 
-- Agree brand/working title, core loop, The Long Howl roster, privacy model, milestone order.
+- Agree brand/working title, core loop, Howl Night roster, privacy model, milestone order.
 - No code changes yet.
 
 ### Milestone 1 — Headless engine
 
-- Setting registry + The Long Howl; new schema; night/day/vote/day-end/win flow; dead Final
+- Setting registry + Howl Night; new schema; night/day/vote/day-end/win flow; dead Final
   Vote; Keeper legal-option interface; no-role-reveal; tests for every role and edge case.
 
 ### Milestone 2 — Lobby, privacy, Keeper console
