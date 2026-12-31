@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GameBackdrop from '@/components/game/GameBackdrop.vue';
 import GameLog from '@/components/game/GameLog.vue';
 import GameTable from '@/components/game/GameTable.vue';
@@ -213,7 +213,17 @@ const currentGame = computed<GameData>(() =>
 );
 let statePollTimer: number | undefined;
 
+watch(
+    () => props.game,
+    () => {
+        polledGame.value = null;
+    },
+);
+
 async function pollGameState() {
+    if (seatBusy.value || starting.value || keeperBusy.value) {
+        return;
+    }
     try {
         const response = await fetch(routes.games.state(props.game.id), {
             headers: { Accept: 'application/json' },
@@ -1442,6 +1452,15 @@ function pollUntilStarted(attempts = 0) {
                             </div>
 
                             <div class="flex shrink-0 items-center gap-2">
+                                <button
+                                    v-if="showStartButton"
+                                    type="button"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                    :disabled="starting"
+                                    @click="startGame"
+                                >
+                                    {{ starting ? 'Starting…' : 'Start game' }}
+                                </button>
                                 <button
                                     v-if="!replayActive && !isLive && visibleEvents.length > 0"
                                     type="button"

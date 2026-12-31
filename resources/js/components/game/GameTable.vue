@@ -114,6 +114,9 @@ function lobbyStatus(
     if (player.ready_at) {
         return { label: 'Ready', tone: 'ready' };
     }
+    if (player.id === props.myPlayerId) {
+        return null;
+    }
     return { label: 'Claimed', tone: 'claimed' };
 }
 
@@ -431,7 +434,7 @@ const actionLinks = computed(() => {
                     <button
                         v-if="pendingLobby && myPlayerId === seat.player.id"
                         type="button"
-                        class="absolute -top-5 left-1/2 z-30 -translate-x-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
+                        class="absolute top-1/2 -right-9 z-30 -translate-y-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
                         @click.stop="emit('leaveSeat', seat.player.id)"
                     >
                         Leave
@@ -540,7 +543,7 @@ const actionLinks = computed(() => {
                     <button
                         v-if="pendingLobby && myPlayerId === player.id"
                         type="button"
-                        class="absolute -top-3 left-1/2 z-30 -translate-x-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
+                        class="absolute top-1/2 -right-1 z-30 -translate-y-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
                         @click.stop="emit('leaveSeat', player.id)"
                     >
                         Leave
