@@ -57,6 +57,10 @@ const props = defineProps<{
     keeperIsAI?: boolean;
     keeperSpeaking?: boolean;
     chargeableIds?: string[];
+    votingMode?: boolean;
+    votableIds?: string[];
+    pendingVoterIds?: string[];
+    votingBusy?: boolean;
     withBottomBar?: boolean;
 }>();
 
@@ -64,6 +68,7 @@ const emit = defineEmits<{
     select: [playerId: string];
     leaveSeat: [playerId: string];
     charge: [playerId: string];
+    vote: [playerId: string, vote: 'yes' | 'no'];
 }>();
 
 const isDesktop = ref(
@@ -523,8 +528,38 @@ const actionLinks = computed(() => {
                         :vote="votes?.[seat.player.id] ?? null"
                         :targetable="targetableIds?.includes(seat.player.id) ?? false"
                         :targeted="selectedTargetId === seat.player.id"
+                        :vote-pending="votingMode && (pendingVoterIds?.includes(seat.player.id) ?? false)"
                         @select="emit('select', $event)"
                     />
+                    <div
+                        v-if="votingMode && votableIds?.includes(seat.player.id)"
+                        class="absolute top-0 -right-16 z-40 flex flex-col gap-1"
+                    >
+                        <button
+                            type="button"
+                            class="flex h-8 w-8 items-center justify-center rounded-full border border-emerald-300/60 bg-emerald-500/20 text-emerald-100 shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-emerald-400/35 disabled:opacity-50"
+                            :disabled="votingBusy"
+                            :aria-label="`Vote yes as ${seat.player.name}`"
+                            :title="`Vote YES as ${seat.player.name}`"
+                            @click.stop="emit('vote', seat.player.id, 'yes')"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            class="flex h-8 w-8 items-center justify-center rounded-full border border-rose-300/60 bg-rose-500/20 text-rose-100 shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-rose-400/35 disabled:opacity-50"
+                            :disabled="votingBusy"
+                            :aria-label="`Vote no as ${seat.player.name}`"
+                            :title="`Vote NO as ${seat.player.name}`"
+                            @click.stop="emit('vote', seat.player.id, 'no')"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6 6 18" />
+                            </svg>
+                        </button>
+                    </div>
                     <button
                         v-if="chargeableIds?.includes(seat.player.id)"
                         type="button"
@@ -657,8 +692,38 @@ const actionLinks = computed(() => {
                         :vote="votes?.[player.id] ?? null"
                         :targetable="targetableIds?.includes(player.id) ?? false"
                         :targeted="selectedTargetId === player.id"
+                        :vote-pending="votingMode && (pendingVoterIds?.includes(player.id) ?? false)"
                         @select="emit('select', $event)"
                     />
+                    <div
+                        v-if="votingMode && votableIds?.includes(player.id)"
+                        class="absolute top-8 right-0 z-40 flex gap-1"
+                    >
+                        <button
+                            type="button"
+                            class="flex h-8 w-8 items-center justify-center rounded-full border border-emerald-300/60 bg-emerald-500/20 text-emerald-100 shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-emerald-400/35 disabled:opacity-50"
+                            :disabled="votingBusy"
+                            :aria-label="`Vote yes as ${player.name}`"
+                            :title="`Vote YES as ${player.name}`"
+                            @click.stop="emit('vote', player.id, 'yes')"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            class="flex h-8 w-8 items-center justify-center rounded-full border border-rose-300/60 bg-rose-500/20 text-rose-100 shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-rose-400/35 disabled:opacity-50"
+                            :disabled="votingBusy"
+                            :aria-label="`Vote no as ${player.name}`"
+                            :title="`Vote NO as ${player.name}`"
+                            @click.stop="emit('vote', player.id, 'no')"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6 6 18" />
+                            </svg>
+                        </button>
+                    </div>
                     <button
                         v-if="chargeableIds?.includes(player.id)"
                         type="button"

@@ -197,15 +197,6 @@ const chargeAccusedName = computed(
         props.state.players.find((player) => player.id === chargeAccusedId.value)
             ?.name ?? 'Someone',
 );
-const canPlayerVote = computed(
-    () =>
-        !props.isKeeper &&
-        !!me.value &&
-        !!charge.value &&
-        !!charge.value.defended &&
-        !myVote.value &&
-        (me.value.alive || !me.value.final_vote_used),
-);
 const canMarksmanShot = computed(
     () =>
         !props.isKeeper &&
@@ -225,23 +216,8 @@ const canKeeperCharge = computed(
         !props.state.pending_hunter &&
         !props.state.pending_hunter_id,
 );
-const eligibleVoters = computed(() => {
-    if (!charge.value) {
-        return [];
-    }
-    return props.state.players.filter((player) => {
-        if (charge.value?.votes?.[player.id]) {
-            return false;
-        }
-        return player.alive || !player.final_vote_used;
-    });
-});
-
 const targetableIds = computed<string[]>(() => {
     if (props.isKeeper) {
-        if (props.state.phase === 'day' && charge.value) {
-            return eligibleVoters.value.map((player) => player.id);
-        }
         if (props.state.phase === 'day' && keeperChargeStep.value) {
             return living.value
                 .filter((player) =>
@@ -488,9 +464,6 @@ function defend() {
 function skipDefense() {
     playerAction({ type: 'skip_defense' });
 }
-function castVote(vote: 'yes' | 'no') {
-    playerAction({ type: 'cast_vote', vote });
-}
 function submitMarksmanShot() {
     if (!selectedTarget.value) {
         return;
@@ -509,16 +482,6 @@ function submitMarksmanShot() {
 
 
 
-function keeperCastVote(vote: 'yes' | 'no') {
-    if (!selectedTarget.value) {
-        return;
-    }
-    void keeperAction({
-        type: 'cast_vote',
-        voter_id: selectedTarget.value.id,
-        vote,
-    });
-}
 function startKeeperCharge() {
     keeperChargeStep.value = 'accuser';
     keeperAccuserId.value = '';
@@ -918,66 +881,9 @@ const keeperAccuserName = computed(
                         </button>
                     </template>
                     <template v-else>
-                    <blockquote
-                        v-if="latestDefense"
-                        class="mb-1.5 line-clamp-3 rounded border-l-2 border-amber-300/50 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300 italic"
-                    >
-                        “{{ latestDefense }}”
-                    </blockquote>
-                    <p class="mt-0.5 text-[10px] text-gray-400">
-                        {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
-                        {{ requiredVotes }} needed to banish
+                    <p class="mt-1 text-[10px] text-amber-100/80">
+                        Voting is open on the table — cast votes with the ✓ / ✗ icons beside seats.
                     </p>
-                    <div class="mt-1.5 rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300">
-                        <div
-                            v-for="player in state.players"
-                            :key="player.id"
-                            class="flex items-center justify-between gap-2 py-0.5"
-                        >
-                            <span :class="player.alive ? '' : 'text-gray-500'">
-                                {{ player.name }}{{ player.alive ? '' : ' (out)' }}
-                            </span>
-                            <span
-                                v-if="charge?.votes?.[player.id]"
-                                :class="
-                                    charge.votes[player.id].yes
-                                        ? 'font-semibold text-emerald-300'
-                                        : 'font-semibold text-rose-300'
-                                "
-                            >
-                                {{ charge.votes[player.id].yes ? 'YES' : 'NO' }}
-                                <template v-if="charge.votes[player.id].token_spent">
-                                    · final
-                                </template>
-                            </span>
-                            <span v-else class="text-gray-600">—</span>
-                        </div>
-                    </div>
-                    <p class="mt-1.5 text-[10px] text-gray-300">
-                        {{
-                            selectedTarget
-                                ? `Vote as ${selectedTarget.name}?`
-                                : 'Click a voter seat, then cast their vote.'
-                        }}
-                    </p>
-                    <div class="mt-1.5 grid grid-cols-2 gap-1">
-                        <button
-                            type="button"
-                            class="rounded-md border border-emerald-300/40 bg-emerald-400/10 px-2 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-400/20 disabled:opacity-50"
-                            :disabled="busy || !selectedTarget"
-                            @click="keeperCastVote('yes')"
-                        >
-                            YES
-                        </button>
-                        <button
-                            type="button"
-                            class="rounded-md border border-rose-300/40 bg-rose-400/10 px-2 py-1 text-[10px] font-semibold text-rose-100 hover:bg-rose-400/20 disabled:opacity-50"
-                            :disabled="busy || !selectedTarget"
-                            @click="keeperCastVote('no')"
-                        >
-                            NO
-                        </button>
-                    </div>
                     <button
                         type="button"
                         class="mt-1.5 w-full rounded-md border border-white/20 bg-black/30 px-2 py-1 text-[10px] font-medium text-gray-200 hover:bg-black/50 disabled:opacity-50"
@@ -1299,61 +1205,34 @@ const keeperAccuserName = computed(
                     </template>
 
                     <template v-else>
-                        <blockquote
-                            v-if="latestDefense"
-                            class="mt-1.5 line-clamp-3 rounded border-l-2 border-amber-300/50 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300 italic"
-                        >
-                            “{{ latestDefense }}”
-                        </blockquote>
-                        <p class="mt-1 text-[10px] text-gray-400">
-                            {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
-                            {{ requiredVotes }} yes needed
+                        <p class="mt-1.5 text-[10px] font-medium text-amber-100/80">
+                            Voting is open — use the ✓ or ✗ icon beside your seat.
                         </p>
-                        <template v-if="myVote">
-                            <p
-                                class="mt-1.5 text-[10px] font-medium"
-                                :class="
-                                    myVote.yes
-                                        ? 'text-emerald-200'
-                                        : 'text-rose-200'
-                                "
-                            >
-                                You voted {{ myVote.yes ? 'YES' : 'NO' }}.
-                                <template v-if="myVote.token_spent">
-                                    Final Vote spent.
-                                </template>
-                            </p>
-                        </template>
-                        <div
-                            v-else-if="canPlayerVote"
-                            class="mt-1.5 flex flex-wrap items-center justify-center gap-1.5"
-                        >
-                            <p class="text-[10px] text-gray-300">
-                                Vote on {{ chargeAccusedName }}:
-                                <template v-if="!me.alive"> Final Vote ·</template>
-                            </p>
-                            <button
-                                type="button"
-                                class="rounded-md border border-emerald-300/40 bg-emerald-400/10 px-3 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-400/20 disabled:opacity-50"
-                                :disabled="busy"
-                                @click="castVote('yes')"
-                            >
-                                YES
-                            </button>
-                            <button
-                                type="button"
-                                class="rounded-md border border-rose-300/40 bg-rose-400/10 px-3 py-1 text-[10px] font-semibold text-rose-100 hover:bg-rose-400/20 disabled:opacity-50"
-                                :disabled="busy"
-                                @click="castVote('no')"
-                            >
-                                NO
-                            </button>
-                        </div>
                         <p
-                            v-else-if="!me.alive"
-                            class="mt-1.5 text-[10px] text-gray-500"
+                            v-if="myVote"
+                            class="mt-1 text-[10px] font-medium"
+                            :class="
+                                myVote.yes
+                                    ? 'text-emerald-200'
+                                    : 'text-rose-200'
+                            "
+                        >
+                            You voted {{ myVote.yes ? 'YES' : 'NO' }}.
+                            <template v-if="myVote.token_spent">
+                                Final Vote spent.
+                            </template>
+                        </p>
+                        <p
+                            v-else-if="!me.alive && me.final_vote_used"
+                            class="mt-1 text-[10px] text-gray-500"
                         >
                             You are out and have already spent your Final Vote.
+                        </p>
+                        <p
+                            v-else-if="!me.alive"
+                            class="mt-1 text-[10px] text-gray-500"
+                        >
+                            Your Final Vote token is available — use the ✓ / ✗ icon beside your seat.
                         </p>
                     </template>
                 </template>

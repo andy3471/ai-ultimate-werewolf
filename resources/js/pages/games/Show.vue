@@ -153,7 +153,13 @@ async function pollGameState() {
             howlState.value = data.howl_state ?? null;
         }
         for (const event of data.events ?? []) {
-            enqueueEventAudio(event);
+            if (replayActive.value) {
+                if (event.audio_url) {
+                    seenAudioUrls.add(event.audio_url);
+                }
+            } else {
+                enqueueEventAudio(event);
+            }
         }
         if (currentPhase.value !== data.phase) {
             currentPhase.value = data.phase;
@@ -240,10 +246,14 @@ const {
     narrating: liveNarrating,
 } = useGameChannel(props.game.id, {
     onEvent(event) {
-        enqueueEventAudio(event);
+        if (!replayActive.value) {
+            enqueueEventAudio(event);
+        }
     },
     onPhaseChanged(data) {
-        enqueueAudioOnce(data.narration_audio_url);
+        if (!replayActive.value) {
+            enqueueAudioOnce(data.narration_audio_url);
+        }
     },
 });
 
@@ -608,6 +618,85 @@ const chargeableIds = computed(() => {
         )
         .map((player) => player.id);
 });
+const howlVoteCharge = computed(() => howlState.value?.active_charge ?? null);
+const howlVotingOpen = computed(
+    () =>
+        isHowlGame.value &&
+        !replayActive.value &&
+        !!howlState.value &&
+        howlState.value.phase === 'day' &&
+        !!howlVoteCharge.value?.defended,
+);
+const howlPendingVoterIds = computed(() => {
+    if (!howlState.value || !howlVoteCharge.value?.defended) {
+        return [];
+    }
+    const charge = howlVoteCharge.value;
+    return howlState.value.players
+        .filter(
+            (player) =>
+                !charge.votes?.[player.id] &&
+                (player.alive || !player.final_vote_used),
+        )
+        .map((player) => player.id);
+});
+const howlVotableIds = computed(() => {
+    if (!howlVotingOpen.value) {
+        return [];
+    }
+    if (isHowlKeeper.value) {
+        return howlPendingVoterIds.value;
+    }
+    const mine = myHowlPlayer.value;
+    if (!mine) {
+        return [];
+    }
+    return howlPendingVoterIds.value.includes(mine.id) ? [mine.id] : [];
+});
+const voteBusy = ref(false);
+function castHowlVote(playerId: string, vote: 'yes' | 'no') {
+    if (voteBusy.value || !howlVotableIds.value.includes(playerId)) {
+        return;
+    }
+    voteBusy.value = true;
+    if (isHowlKeeper.value) {
+        void fetch(`/api/games/${currentGame.value.id}/keeper/actions`, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+            body: JSON.stringify({
+                type: 'cast_vote',
+                voter_id: playerId,
+                vote,
+            }),
+        })
+            .then(async (response) => {
+                const data = await response.json().catch(() => null);
+                if (response.ok && data?.state) {
+                    howlState.value = data.state as HowlState;
+                }
+            })
+            .finally(() => {
+                voteBusy.value = false;
+            });
+        return;
+    }
+    router.post(
+        routes.games.action(currentGame.value.id),
+        { type: 'cast_vote', vote },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                voteBusy.value = false;
+                void pollGameState();
+            },
+        },
+    );
+}
+
 const pendingChargePlayer = computed(() => {
     if (!pendingChargeTargetId.value) {
         return null;
@@ -1596,7 +1685,10 @@ function stopReplayPlayback() {
     if (replayAudio) {
         replayAudio.onended = null;
         replayAudio.onerror = null;
+        replayAudio.onloadedmetadata = null;
         replayAudio.pause();
+        replayAudio.removeAttribute('src');
+        replayAudio.load();
         replayAudio = null;
     }
 }
@@ -2131,8 +2223,13 @@ function pollUntilStarted(attempts = 0) {
                         :keeper-is-ai="keeperIsAI"
                         :keeper-speaking="isHowlGame && keeperSpeaking"
                         :chargeable-ids="chargeableIds"
+                        :voting-mode="howlVotingOpen"
+                        :votable-ids="howlVotableIds"
+                        :pending-voter-ids="howlPendingVoterIds"
+                        :voting-busy="voteBusy"
                         :with-bottom-bar="showHowlPanel"
                         @select="handleSeatSelect"
+                        @vote="castHowlVote"
                         @leave-seat="leaveSeat"
                         @charge="requestCharge"
                     >

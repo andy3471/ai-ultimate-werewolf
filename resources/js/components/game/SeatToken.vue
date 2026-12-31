@@ -16,6 +16,7 @@ const props = defineProps<{
     vote?: 'yes' | 'no' | null;
     targetable?: boolean;
     targeted?: boolean;
+    votePending?: boolean;
     own?: boolean;
 }>();
 
@@ -102,6 +103,9 @@ const tokenTone = computed(() => {
                         : '',
                     selected
                         ? 'outline-2 outline-offset-4 outline-white/60'
+                        : '',
+                    votePending && alive
+                        ? 'outline-2 outline-offset-4 outline-dashed outline-amber-300/80'
                         : '',
                     targeted
                         ? 'outline-2 outline-offset-4 outline-emerald-300'
