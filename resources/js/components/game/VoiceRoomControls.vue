@@ -73,6 +73,23 @@ async function connect() {
         voiceRoom.on(RoomEvent.TrackUnsubscribed, (track) => {
             track.detach().forEach((element) => element.remove());
         });
+        voiceRoom.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+            if (speakers.length === 0) {
+                return;
+            }
+            window.dispatchEvent(new Event('werewolf:barge-in'));
+            if (speakers.some((speaker) => speaker.isLocal)) {
+                void voiceRoom.localParticipant.publishData(
+                    new TextEncoder().encode('barge-in'),
+                    { reliable: false },
+                );
+            }
+        });
+        voiceRoom.on(RoomEvent.DataReceived, (payload) => {
+            if (new TextDecoder().decode(payload) === 'barge-in') {
+                window.dispatchEvent(new Event('werewolf:barge-in'));
+            }
+        });
         await voiceRoom.connect(data.url, data.token);
         connected.value = true;
         canPublish.value = Boolean(data.can_publish);

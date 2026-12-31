@@ -178,12 +178,18 @@ export function useAudioQueue() {
         stopAudio();
     }
 
+    function interrupt() {
+        queue.value = [];
+        stopAudio();
+    }
+
     return {
         enqueue,
         playOne,
         toggleMute,
         unlock,
         clearQueue,
+        interrupt,
         muted,
         isPlaying,
         playingUrl,

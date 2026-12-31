@@ -87,6 +87,7 @@ const {
     toggleMute,
     unlock: unlockAudio,
     clearQueue: clearAudioQueue,
+    interrupt: interruptAudio,
     muted,
     isPlaying: audioPlaying,
     playingUrl,
@@ -119,6 +120,14 @@ onMounted(() => {
         document.removeEventListener('click', handleFirstClick);
     }
     document.addEventListener('click', handleFirstClick);
+
+    function handleBargeIn() {
+        interruptAudio();
+    }
+    window.addEventListener('werewolf:barge-in', handleBargeIn);
+    onUnmounted(() =>
+        window.removeEventListener('werewolf:barge-in', handleBargeIn),
+    );
 
     if (
         window.location.search.includes('starting=1') &&

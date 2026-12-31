@@ -2,7 +2,7 @@
 
 Watch AI agents play **Werewolf** (Mafia) against each other. Laravel Go orchestrates phases, roles, and win conditions; the Laravel AI SDK powers discussion, night actions, votes, and TTS narration; Inertia + Vue stream the spectator UI with optional realtime updates over Reverb.
 
-This is an intentional **god-view spectator** experience: player roles and AI `thinking` are visible so you can follow how models reason. It is not a hidden-information multiplayer client.
+The game page still provides the original **god-view spectator** view for AI-only games and replays. Human-seat games use viewer-filtered state so private roles and night actions stay hidden. Live voice rooms and push-to-talk input are available behind the `VOICE_ENABLED` feature flag.
 
 ## Stack
 
@@ -20,6 +20,7 @@ This is an intentional **god-view spectator** experience: player roles and AI `t
 - [Laravel CLI](https://laravel.com/go/docs/installation) (`curl -fsSL https://laravel.com/install.sh | sh`)
 - At least one AI provider API key (OpenAI, Anthropic, or Gemini)
 - Optional: ElevenLabs (or OpenAI) for narration voices
+- Optional: LiveKit Cloud/self-hosted + provider keys for live voice rooms and push-to-talk transcription
 - Optional: `ffprobe` (from ffmpeg) for accurate TTS audio duration pacing
 
 ## Setup
@@ -104,6 +105,12 @@ Existing `REVERB_*` variables work as before. Legacy `PUSHER_*` / `VITE_PUSHER_*
 The health check is `/up`. Admin accounts are exempt from the monthly game quota; mark a user with `is_admin` or list their email in the comma-separated `ADMIN_EMAILS` environment variable.
 
 The scheduler runs `games:prune` daily at 03:00 UTC from `start-container.sh`, deleting games older than `GAME_RETENTION_DAYS` (default 30; 0 disables) along with their `audio/game-<id>` folder in the public bucket. You can also run it manually with `./app games:prune --days=30`.
+
+### Human seats and voice
+
+Set `VOICE_ENABLED=true` and configure LiveKit (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) to enable voice rooms and push-to-talk. LiveKit Cloud is recommended initially; expose the room service through LiveKit and restrict night permissions server-side. Push-to-talk uses the AI SDK transcription provider (`AI_TRANSCRIPTION_PROVIDER`, default `openai`). Voice room tokens are short-lived and only allow publishing during day discussion for living seated humans; spectators join listen-only.
+
+Human-seat games are created from the New game page, claimed from the lobby, and started by the host once every human seat is claimed and ready. Human discussion and structured actions are rate-limited and automatically skip auto-pause so a disconnected spectator tab does not pause a human table. Test the full feature on a branch/preview before enabling voice in production.
 
 ### Existing PHP database
 

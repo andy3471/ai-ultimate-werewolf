@@ -249,6 +249,7 @@ async function startRecording() {
         };
         mediaRecorder.start();
         recording.value = true;
+        window.dispatchEvent(new Event('werewolf:barge-in'));
     } catch {
         stopTracks();
         recording.value = false;

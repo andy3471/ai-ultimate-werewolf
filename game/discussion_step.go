@@ -2,7 +2,6 @@ package game
 
 import (
 	"context"
-	"sort"
 
 	"go.laravel.com/event"
 	"go.laravel.com/model"
@@ -223,38 +222,7 @@ func (e *Engine) lastDiscussionSpeaker(ctx context.Context, game *models.Game) (
 }
 
 func selectDiscussionSpeaker(alive []models.Player, speechCounts map[string]int, lastSpeakerID *string, addressedID string) (*models.Player, bool) {
-	eligible := make([]models.Player, 0, len(alive))
-	for _, player := range alive {
-		if speechCounts[player.ID] < maxSpeechesPerPlayer {
-			eligible = append(eligible, player)
-		}
-	}
-	if len(eligible) == 0 {
-		return nil, false
-	}
-
-	if addressedID != "" {
-		for i := range eligible {
-			player := eligible[i]
-			if player.ID == addressedID && (lastSpeakerID == nil || player.ID != *lastSpeakerID) {
-				return &player, true
-			}
-		}
-	}
-
-	sorted := append([]models.Player(nil), eligible...)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		return speechCounts[sorted[i].ID] < speechCounts[sorted[j].ID]
-	})
-	for i := range sorted {
-		if lastSpeakerID == nil || sorted[i].ID != *lastSpeakerID {
-			player := sorted[i]
-			return &player, false
-		}
-	}
-
-	player := eligible[0]
-	return &player, false
+	return NewDirector().NextSpeaker(alive, speechCounts, lastSpeakerID, addressedID)
 }
 
 func openingSpeakerPrompt(round, step int, trialSpared bool) string {

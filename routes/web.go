@@ -60,9 +60,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games/{game}/join", gamejoins.Store).Name("games.join")
 		route.Post("/games/{game}/ready", gamereadies.Store).Name("games.ready")
 		route.Delete("/games/{game}/seat", gamejoins.Destroy).Name("games.leave")
-		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store")
-		route.Post("/games/{game}/voice", gamevoices.Store).Name("games.voice.store")
-		route.Post("/games/{game}/voice-token", gamevoices.Token).Name("games.voice.token")
+		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store").Middleware(middleware.ThrottlePerMinute(60))
+		route.Post("/games/{game}/voice", gamevoices.Store).Name("games.voice.store").Middleware(middleware.ThrottlePerMinute(30))
+		route.Post("/games/{game}/voice-token", gamevoices.Token).Name("games.voice.token").Middleware(middleware.ThrottlePerMinute(30))
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
 		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
 

@@ -111,6 +111,16 @@ func (j RunCurrentPhase) pauseIfNotWatching(ctx context.Context, gameID string, 
 	if !services.From(ctx).AutoPauseGames {
 		return false, nil
 	}
+	hasHuman, err := model.Query[models.Player]().
+		WhereEq("game_id", gameID).
+		WhereEq("controller", string(models.PlayerControllerHuman)).
+		Exists(ctx)
+	if err != nil {
+		return false, err
+	}
+	if hasHuman {
+		return false, nil
+	}
 	hasViewer, err := game.GameHasViewer(ctx, gameID)
 	if err != nil {
 		return false, err
