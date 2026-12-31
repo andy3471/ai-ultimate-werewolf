@@ -14,6 +14,7 @@ import (
 	"app/handlers/gameends"
 	"app/handlers/gamejoins"
 	"app/handlers/gamekeeper"
+	"app/handlers/gamelobby"
 	"app/handlers/gamepresences"
 	"app/handlers/gamereadies"
 	"app/handlers/games"
@@ -60,6 +61,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/games/create", games.Create).Name("games.create")
 		route.Post("/games", games.Store).Name("games.store")
 		route.Post("/games/{game}/join", gamejoins.Store).Name("games.join")
+		route.Post("/games/{game}/seats", gamelobby.AddSeat).Name("games.seats.store")
+		route.Delete("/games/{game}/seats/{player}", gamelobby.RemoveSeat).Name("games.seats.destroy")
+		route.Post("/games/{game}/keeper/claim", gamelobby.ClaimKeeper).Name("games.keeper.claim")
+		route.Delete("/games/{game}/keeper/claim", gamelobby.LeaveKeeper).Name("games.keeper.leave")
 		route.Post("/games/{game}/ready", gamereadies.Store).Name("games.ready")
 		route.Delete("/games/{game}/seat", gamejoins.Destroy).Name("games.leave")
 		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store").Middleware(middleware.ThrottlePerMinute(60))

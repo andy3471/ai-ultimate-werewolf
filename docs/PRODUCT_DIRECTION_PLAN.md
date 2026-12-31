@@ -366,6 +366,36 @@ Human-first is a code default change, not only labeling:
    - Existing classic AI-game path (explicit AI-only mode) still passes.
    - Private/public + watch-link tests cover default non-observability for human games.
 
+### Revised Create → Lobby Flow
+
+The create screen is a short setup form, not a seat editor:
+
+1. **Create screen (first screen)**
+   - Choose **Setting** (e.g. Howl Night), **player count** (5–12), and table-level options
+     (visibility, who can watch).
+   - Nothing per-seat is configured here; no AI models/personalities here.
+   - Submitting creates a lobby with `N` open player seats and an open Keeper seat.
+2. **Lobby screen (second screen)**
+   - Any authenticated user can claim **any open player seat** or the **Keeper seat**.
+   - Claiming is by seat, not "first open seat": clicking an open seat claims that seat;
+     clicking an open Keeper seat claims Keeper.
+   - The host/admin can add or remove empty seats in the lobby (within Setting limits).
+   - A claim shows who holds the seat; leaving frees it back to open.
+   - Keeper seat shows Human (claimed user) or Open (will become AI if not claimed).
+3. **Start**
+   - The host/admin presses **Start**; every unclaimed player seat is automatically filled
+     with an AI player (generated name + default provider/model/personality from available
+     providers).
+   - If the Keeper seat is still unclaimed, Start fills it with an **AI Keeper**; if claimed
+     by a human, that human is the Keeper.
+   - Claimed human players keep their seats and ready state; unclaimed seats are not left
+     open or blocking start.
+   - Keeper always chooses the cast from legal Setting roles before/at start; no
+     auto-recommended cast.
+4. **Seat naming**
+   - Human player seats are always `Open seat` until claimed; then the user's account name.
+   - AI seats are the only seats with generated names (broad pool, rerollable before start).
+
 ### Create / Lobby
 
 - Host chooses Setting and total seats; the Keeper chooses the exact cast from the Setting pool.
@@ -451,11 +481,14 @@ Human-first is a code default change, not only labeling:
 - **Lobby / privacy:** human-first seat defaults, Open seat naming + AI-only generated
   names, human/AI Keeper selector in the setup circle, private/public games with scoped
   revocable share links, participants-only observation by default.
+- **Revised lobby flow (in progress):** open-lobby create, claim any seat/Keeper, admin add/remove seats, start auto-fills unclaimed seats with AI/AI Keeper.
 - **Keeper API:** `/api/games/{game}/keeper` (state), `/keeper/setup` (Keeper-chosen cast),
   `/keeper/actions` (wake/day/charge/vote actions); Howl Night start branches to the new
   state engine while classic AI-only path stays intact.
 - **UI:** Create/Show/Homepage/Index human-first updates, center Keeper HUD/indicator, share
   link panel, placeholder cartoon/icon plan documented for future assets.
+  Remaining UI work: replace legacy classic Rules/role-mix panels with the full Setting
+  roster and hide actual in-play cast during active games.
 
 ## Delivery Milestones
 

@@ -20,6 +20,10 @@ var (
 	errSeatTaken  = errors.New("human seat was claimed")
 )
 
+type SeatRequest struct {
+	SeatID string `json:"seat_id"`
+}
+
 func Store(r *web.Request) *web.Response {
 	gameModel, err := model.FromRoute[models.Game](r)
 	if err != nil {
@@ -36,6 +40,10 @@ func Store(r *web.Request) *web.Response {
 	if !canJoin {
 		return web.Abort(http.StatusNotFound)
 	}
+	form, bindErr := r.Bind[SeatRequest]()
+	if bindErr != nil {
+		form = SeatRequest{}
+	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		seated, err := model.Query[models.Player]().
@@ -49,12 +57,14 @@ func Store(r *web.Request) *web.Response {
 			return nil
 		}
 
-		seat, err := model.Query[models.Player]().
+		query := model.Query[models.Player]().
 			WhereEq("game_id", gameModel.ID).
 			WhereEq("controller", string(models.PlayerControllerHuman)).
-			WhereNull("user_id").
-			OrderBy("order").
-			First(ctx)
+			WhereNull("user_id")
+		if form.SeatID != "" {
+			query = query.WhereEq("id", form.SeatID)
+		}
+		seat, err := query.OrderBy("order").First(ctx)
 		if err != nil {
 			if db.IsNotFound(err) {
 				return errNoOpenSeat

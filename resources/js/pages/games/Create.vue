@@ -6,9 +6,8 @@ import GameQuota from '@/components/game/GameQuota.vue';
 import GameTable from '@/components/game/GameTable.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import GameLayout from '@/layouts/GameLayout.vue';
-import { roleMeta } from '@/lib/game';
 import { routes } from '@/routes';
-import type { PlayerData } from '@/types';
+import type { PlayerData, SettingData } from '@/types';
 
 interface ModelOption {
     id: string;
@@ -43,6 +42,7 @@ const props = defineProps<{
     expensiveModelLimit: number;
     quota: Quota;
     initialPlayers?: PlayerSlot[];
+    settings?: SettingData[];
 }>();
 
 const page = usePage();
@@ -504,31 +504,17 @@ const canSubmit = computed(
         players.value.length <= 12,
 );
 
-const roleBreakdown = computed(() => {
-    const count = players.value.length;
-    const wolves = count <= 6 ? 1 : count <= 11 ? 2 : 3;
-    const specialCount = wolves + 3 + (count >= 7 ? 1 : 0);
-    const counts: Array<[string, number]> = [
-        ['Werewolf', wolves],
-        ['Seer', 1],
-        ['Bodyguard', 1],
-        ['Hunter', 1],
-    ];
-    if (count >= 7) {
-        counts.push(['Tanner', 1]);
-    }
-    counts.push(['Villager', Math.max(0, count - specialCount)]);
-
-    return counts.map(([name, roleCount]) => {
-        const meta = roleMeta(name);
-        return {
-            name,
-            icon: meta?.mark ?? name.charAt(0),
-            count: roleCount,
-            bg: `${meta?.bg ?? 'bg-dark-tertiary'} ring-1 ring-amber-100/10`,
-        };
-    });
-});
+const selectedSetting = computed(() => props.settings?.[0] ?? null);
+const roleBreakdown = computed(() =>
+    (selectedSetting.value?.roles ?? []).map((role) => ({
+        name: role.name,
+        icon: role.name.charAt(0),
+        bg:
+            role.team === 'pack'
+                ? 'bg-red-950/40 ring-1 ring-red-300/20'
+                : 'bg-dark-tertiary ring-1 ring-amber-100/10',
+    })),
+);
 </script>
 
 <template>
@@ -853,7 +839,10 @@ const roleBreakdown = computed(() => {
                                 <p
                                     class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
                                 >
-                                    Role mix at {{ players.length }} players
+                                    All roles in {{ selectedSetting?.name ?? 'this Setting' }}
+                                </p>
+                                <p class="mt-1 text-[10px] text-stone-500">
+                                    You see the full Setting roster, not which roles are in play.
                                 </p>
                                 <div class="mt-2 flex flex-wrap gap-1.5">
                                     <RoleTooltip
@@ -872,10 +861,7 @@ const roleBreakdown = computed(() => {
                                                 aria-hidden="true"
                                                 >{{ role.icon }}</span
                                             >
-                                            <span
-                                                >{{ role.count }}×
-                                                {{ role.name }}</span
-                                            >
+                                            <span>{{ role.name }}</span>
                                         </span>
                                     </RoleTooltip>
                                 </div>

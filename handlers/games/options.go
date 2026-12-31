@@ -109,3 +109,20 @@ func availablePersonalities() []string {
 		"Veteran strategist — references past rounds constantly and builds long-running theories",
 	}
 }
+
+func DefaultAIProfile(r *web.Request) (providerID, modelID, personality string, ok bool) {
+	providers := availableProviders(r)
+	personalities := availablePersonalities()
+	if len(providers) == 0 || len(personalities) == 0 {
+		return "", "", "", false
+	}
+	provider := providers[0]
+	model := provider.Models[0]
+	for _, candidate := range provider.Models {
+		if !candidate.Expensive {
+			model = candidate
+			break
+		}
+	}
+	return provider.ID, model.ID, personalities[0], true
+}

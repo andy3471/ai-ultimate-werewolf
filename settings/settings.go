@@ -105,3 +105,41 @@ func Get(id string) (Setting, bool) {
 
 	return Setting{}, false
 }
+
+type PublicSetting struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Monster    string `json:"monster"`
+	Summary    string `json:"summary"`
+	MinPlayers int    `json:"min_players"`
+	MaxPlayers int    `json:"max_players"`
+	Roles      []Role `json:"roles"`
+}
+
+func (s Setting) Public() PublicSetting {
+	return PublicSetting{
+		ID:         s.ID,
+		Name:       s.Name,
+		Monster:    s.Monster,
+		Summary:    s.Summary,
+		MinPlayers: s.MinPlayers,
+		MaxPlayers: s.MaxPlayers,
+		Roles:      append([]Role(nil), s.Roles...),
+	}
+}
+
+func AllPublic() []PublicSetting {
+	out := make([]PublicSetting, 0, len(registry))
+	for _, setting := range registry {
+		out = append(out, setting.Public())
+	}
+	return out
+}
+
+func Public(id string) (PublicSetting, bool) {
+	setting, ok := Get(id)
+	if !ok {
+		return PublicSetting{}, false
+	}
+	return setting.Public(), true
+}

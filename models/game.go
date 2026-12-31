@@ -30,6 +30,7 @@ type KeeperMode string
 const (
 	KeeperModeHuman KeeperMode = "human"
 	KeeperModeAI    KeeperMode = "ai"
+	KeeperModeOpen  KeeperMode = "open"
 )
 
 type GameStatus string
@@ -167,6 +168,7 @@ type Game struct {
 	ShareLinkVersion    int                      `json:"share_link_version" db:",default"`
 	SetupRoles          *db.JSON[[]string]       `json:"setup_roles"`
 	DayState            *db.JSON[map[string]any] `json:"day_state"`
+	AutoFillAI          bool                     `json:"auto_fill_ai" db:",default"`
 	CreatedAt           time.Time                `json:"created_at"`
 	UpdatedAt           time.Time                `json:"updated_at"`
 
@@ -260,6 +262,9 @@ func (g Game) ToDataFor(viewer *User) GameData {
 		viewerID = *viewerPlayerID
 	}
 	activeHumanGame := g.HasHumanPlayers() && !g.Status.IsTerminal()
+	if activeHumanGame {
+		distribution = nil
+	}
 
 	viewerIsWerewolf := false
 	if viewerID != "" {

@@ -76,3 +76,23 @@ export type GameData = {
     keeper_mode: string;
     created_at: string;
 };
+
+export type SettingRole = {
+    id: string;
+    name: string;
+    team: 'village' | 'pack';
+    category: string;
+    summary: string;
+    ability: string;
+    provenance: string;
+};
+
+export type SettingData = {
+    id: string;
+    name: string;
+    monster: string;
+    summary: string;
+    min_players: number;
+    max_players: number;
+    roles: SettingRole[];
+};

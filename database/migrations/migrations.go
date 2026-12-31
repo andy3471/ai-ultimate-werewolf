@@ -21,4 +21,5 @@ var All = []db.Migration{
 	{Name: "2026_12_31_000007_create_game_share_links_table", Run: createGameShareLinksTable},
 	{Name: "2026_12_31_000008_add_setup_roles_to_games_table", Run: addSetupRolesToGamesTable},
 	{Name: "2026_12_31_000009_add_day_state_to_games_table", Run: addDayStateToGamesTable},
+	{Name: "2026_12_31_000010_add_auto_fill_ai_to_games_table", Run: addAutoFillAIToGamesTable},
 }

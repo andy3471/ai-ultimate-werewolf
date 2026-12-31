@@ -20,6 +20,7 @@ import (
 	"app/jobs"
 	"app/models"
 	"app/services"
+	"app/settings"
 	"app/support/gameaccess"
 )
 
@@ -49,6 +50,7 @@ type StoreGame struct {
 	Visibility      string        `json:"visibility"`
 	ObservationMode string        `json:"observation_mode"`
 	KeeperMode      string        `json:"keeper_mode"`
+	SettingID       string        `json:"setting_id"`
 }
 
 func (f *StoreGame) Rules() validation.Rules {
@@ -60,7 +62,7 @@ func (f *StoreGame) Rules() validation.Rules {
 			string(models.ObservationWatchLink),
 			string(models.ObservationPublic),
 		))),
-		rule.Field(&f.KeeperMode, rule.When(f.KeeperMode != "", rule.In(string(models.KeeperModeHuman), string(models.KeeperModeAI)))),
+		rule.Field(&f.KeeperMode, rule.When(f.KeeperMode != "", rule.In(string(models.KeeperModeHuman), string(models.KeeperModeAI), string(models.KeeperModeOpen)))),
 	)
 }
 
@@ -132,6 +134,7 @@ func Create(r *web.Request) *web.Response {
 		"availablePersonalities": availablePersonalities(),
 		"expensiveModelLimit":    services.From(r).ExpensiveModelLimit,
 		"quota":                  quota,
+		"settings":               settings.AllPublic(),
 	}
 	if slots := sourcePlayerSlots(r, filters.From); len(slots) > 0 {
 		props["initialPlayers"] = slots
@@ -211,15 +214,23 @@ func Store(r *web.Request) *web.Response {
 	if keeperMode == "" {
 		keeperMode = string(models.KeeperModeHuman)
 	}
+	openLobby := keeperMode == string(models.KeeperModeOpen)
 	keeperUserID := (*string)(nil)
-	if keeperMode == string(models.KeeperModeHuman) {
+	if keeperMode == string(models.KeeperModeHuman) && !openLobby {
 		id := user.ID
 		keeperUserID = &id
+	}
+	settingID := form.SettingID
+	if settingID == "" {
+		settingID = "classic"
+	}
+	if settingID != "classic" && settingID != "starter-werewolves" {
+		return web.Invalid("setting_id", "Unknown setting.")
 	}
 
 	engine := game.NewEngine()
 	gameModel, err := engine.Setup.CreatePendingGame(r, user, playerSlots(form.Players), game.GameSetupOptions{
-		SettingID:       "classic",
+		SettingID:       settingID,
 		SettingVersion:  "1",
 		RulesetVersion:  "classic-v1",
 		Visibility:      visibility,
@@ -230,8 +241,14 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if hasHumans {
+	if hasHumans && !openLobby {
 		if err := game.ClaimFirstHumanSeat(r, gameModel.ID, user); err != nil {
+			return web.Fail(err)
+		}
+	}
+	if openLobby {
+		gameModel.AutoFillAI = true
+		if err := model.Save(r, gameModel); err != nil {
 			return web.Fail(err)
 		}
 	}
@@ -349,6 +366,9 @@ func Show(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		props["shareLinks"] = links
+	}
+	if publicSetting, ok := settings.Public(loaded.SettingID); ok {
+		props["setting"] = publicSetting
 	}
 	if user != nil {
 		canStart, err := auth.Can(r, models.StartGame(loaded))
