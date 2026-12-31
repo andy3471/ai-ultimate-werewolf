@@ -243,6 +243,9 @@ type GameData struct {
 	Visibility       string          `json:"visibility"`
 	ObservationMode  string          `json:"observation_mode"`
 	KeeperMode       string          `json:"keeper_mode"`
+	KeeperUserID     *string         `json:"keeper_user_id"`
+	AutoFillAI       bool            `json:"auto_fill_ai"`
+	SetupRoles       []string        `json:"setup_roles"`
 	CreatedAt        string          `json:"created_at"`
 }
 
@@ -316,6 +319,9 @@ func (g Game) ToDataFor(viewer *User) GameData {
 		Visibility:       g.Visibility,
 		ObservationMode:  g.ObservationMode,
 		KeeperMode:       g.KeeperMode,
+		KeeperUserID:     g.KeeperUserID,
+		AutoFillAI:       g.AutoFillAI,
+		SetupRoles:       setupRoles(g),
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
@@ -377,4 +383,11 @@ func CreateGame() auth.Ability[User] {
 	return func(_ context.Context, _ *User) error {
 		return nil
 	}
+}
+
+func setupRoles(g Game) []string {
+	if g.SetupRoles == nil {
+		return []string{}
+	}
+	return append([]string(nil), g.SetupRoles.V...)
 }

@@ -486,7 +486,9 @@ The create screen is a short setup form, not a seat editor:
   `/keeper/actions` (wake/day/charge/vote actions); Howl Night start branches to the new
   state engine while classic AI-only path stays intact.
 - **UI:** Create/Show/Homepage/Index human-first updates, center Keeper HUD/indicator, share
-  link panel, placeholder cartoon/icon plan documented for future assets.
+  link panel, placeholder cartoon/icon plan documented for future assets. Game page uses a
+  left **Setting** slideover (full Setting roster, never exact cast) and a right **Chat
+  log** slideover containing log/voice/sharing controls instead of a fixed right column.
   Remaining UI work: replace legacy classic Rules/role-mix panels with the full Setting
   roster and hide actual in-play cast during active games.
 

@@ -358,7 +358,13 @@ func Show(r *web.Request) *web.Response {
 		"canManage":    canManage,
 		"canJoin":      canJoin,
 		"shareLinks":   []models.GameShareLink{},
+		"keeperName":   "",
 		"voiceEnabled": services.From(r).Voice.Enabled,
+	}
+	if loaded.KeeperUserID != nil {
+		if keeper, err := model.Find[models.User](r, *loaded.KeeperUserID); err == nil {
+			props["keeperName"] = keeper.Name
+		}
 	}
 	if canManage {
 		links, err := actions.ActiveShareLinks(r, loaded.ID)

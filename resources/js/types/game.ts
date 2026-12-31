@@ -74,6 +74,9 @@ export type GameData = {
     visibility: string;
     observation_mode: string;
     keeper_mode: string;
+    keeper_user_id: string | null;
+    auto_fill_ai: boolean;
+    setup_roles: string[];
     created_at: string;
 };
 

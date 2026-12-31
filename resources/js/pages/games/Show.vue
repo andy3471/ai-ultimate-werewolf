@@ -29,6 +29,7 @@ import type {
     GameRole,
     GameTeam,
     PlayerData,
+    SettingData,
 } from '@/types';
 
 type ShareLink = {
@@ -45,12 +46,16 @@ const props = withDefaults(
         canManage?: boolean;
         canJoin?: boolean;
         shareLinks?: ShareLink[];
+        setting?: SettingData | null;
+        keeperName?: string;
         voiceEnabled?: boolean;
     }>(),
     {
         canManage: false,
         canJoin: true,
         shareLinks: () => [],
+        setting: null,
+        keeperName: '',
     },
 );
 
@@ -63,6 +68,10 @@ const currentUserId = computed(() => {
 
 const starting = ref(false);
 const ending = ref(false);
+const settingOpen = ref(false);
+const chatOpen = ref(false);
+const selectedRoles = ref<string[]>([...(props.game.setup_roles ?? [])]);
+const castError = ref('');
 const shareBusy = ref(false);
 const shareError = ref('');
 const generatedShareUrl = ref('');
@@ -378,9 +387,40 @@ const allHumansClaimed = computed(
 const allHumansReady = computed(
     () => !hasHumanSeats.value || humanSeats.value.every((player) => !!player.ready_at),
 );
-const humansReadyToStart = computed(
-    () => !hasHumanSeats.value || (allHumansClaimed.value && allHumansReady.value),
+const claimedHumansReady = computed(() =>
+    humanSeats.value.filter((player) => !!player.user_id).every((player) => !!player.ready_at),
 );
+const humansReadyToStart = computed(() => {
+    if (currentGame.value.auto_fill_ai) {
+        return claimedHumansReady.value;
+    }
+    return !hasHumanSeats.value || (allHumansClaimed.value && allHumansReady.value);
+});
+const keeperClaimedByMe = computed(
+    () =>
+        !!currentUserId.value &&
+        currentGame.value.keeper_user_id === currentUserId.value,
+);
+const keeperClaimed = computed(() => !!currentGame.value.keeper_user_id);
+const canClaimKeeper = computed(
+    () =>
+        authed.value &&
+        isPending.value &&
+        !keeperClaimed.value &&
+        !mySeat.value,
+);
+const lastOpenSeat = computed(() =>
+    [...seatPlayers.value]
+        .reverse()
+        .find((player) => player.controller === 'human' && !player.user_id) ?? null,
+);
+const selectedRoleCounts = computed(() => {
+    const counts: Record<string, number> = {};
+    for (const id of selectedRoles.value) {
+        counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return counts;
+});
 const canClaimSeat = computed(
     () =>
         authed.value &&
@@ -402,14 +442,14 @@ const seatError = computed(() => {
 });
 const seatBusy = ref(false);
 
-function joinSeat() {
+function joinSeat(seatId?: string) {
     if (seatBusy.value) {
         return;
     }
     seatBusy.value = true;
     router.post(
         routes.games.join(props.game.id),
-        {},
+        seatId ? { seat_id: seatId } : {},
         {
             preserveScroll: true,
             onFinish: () => {
@@ -417,6 +457,57 @@ function joinSeat() {
             },
         },
     );
+}
+
+function claimKeeper() {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.post(`/games/${currentGame.value.id}/keeper/claim`, {}, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function leaveKeeper() {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.delete(`/games/${currentGame.value.id}/keeper/claim`, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function addSeat() {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.post(`/games/${currentGame.value.id}/seats`, {}, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function removeSeat(seatId: string) {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.delete(`/games/${currentGame.value.id}/seats/${seatId}`, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function toggleCastRole(roleId: string) {
+    if (!isPending.value) return;
+    const count = selectedRoles.value.filter((id) => id === roleId).length;
+    if (count > 0 && (roleId !== 'villager' || selectedRoles.value.length >= currentGame.value.players.length || count >= 2)) {
+        selectedRoles.value = selectedRoles.value.filter((id, index) => {
+            if (id !== roleId) return true;
+            const firstIndex = selectedRoles.value.indexOf(roleId);
+            return index !== (count > 1 ? selectedRoles.value.lastIndexOf(roleId) : firstIndex);
+        });
+        return;
+    }
+    if (selectedRoles.value.length >= currentGame.value.players.length) return;
+    selectedRoles.value.push(roleId);
 }
 
 function toggleReady() {
@@ -785,6 +876,23 @@ function setActionTargets(playerIds: string[]) {
 }
 
 function handleSeatSelect(playerId: string) {
+    if (isPending.value) {
+        const player = seatPlayers.value.find((p) => p.id === playerId);
+        if (
+            player &&
+            player.controller === 'human' &&
+            !player.user_id &&
+            authed.value &&
+            props.canJoin &&
+            !mySeat.value &&
+            !keeperClaimedByMe.value
+        ) {
+            joinSeat(playerId);
+            return;
+        }
+        toggleSelectedPlayer(playerId);
+        return;
+    }
     if (replayActive.value || !isLive.value) {
         toggleSelectedPlayer(playerId);
         return;
@@ -946,9 +1054,35 @@ const logEmptyDescription = computed(() => {
     return 'The next speech, vote or night action will appear here.';
 });
 
-function startGame() {
+async function startGame() {
+    if (starting.value) return;
     starting.value = true;
     markPresence();
+    castError.value = '';
+    if (currentGame.value.setting_id === 'starter-werewolves') {
+        castError.value = '';
+        try {
+            const response = await fetch(`/api/games/${currentGame.value.id}/keeper/setup`, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({ roles: selectedRoles.value }),
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => null);
+                castError.value = data?.errors?.roles?.[0] ?? 'Choose a legal cast before starting.';
+                starting.value = false;
+                return;
+            }
+        } catch {
+            castError.value = 'Could not save the cast before starting.';
+            starting.value = false;
+            return;
+        }
+    }
     router.post(
         routes.games.start(props.game.id),
         {},
@@ -1165,6 +1299,21 @@ function pollUntilStarted(attempts = 0) {
 
                             <div class="flex shrink-0 items-center gap-2">
                                 <button
+                                    v-if="setting"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                    @click="settingOpen = !settingOpen"
+                                >
+                                    ☰ Setting
+                                </button>
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                    @click="chatOpen = !chatOpen"
+                                >
+                                    Chat log
+                                </button>
+                                <button
                                     v-if="!replayActive && !isLive && visibleEvents.length > 0"
                                     type="button"
                                     class="inline-flex items-center gap-2 rounded-md border border-amber-200/40 bg-amber-100/10 px-3 py-2 text-sm font-medium text-amber-50 transition hover:bg-amber-100/15"
@@ -1324,6 +1473,80 @@ function pollUntilStarted(attempts = 0) {
                                 >
                                     {{ seatError }}
                                 </p>
+                                <div
+                                    class="w-full max-w-[18rem] rounded-lg border border-amber-100/15 bg-black/30 px-3 py-2 text-center"
+                                >
+                                    <p class="text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                        Keeper
+                                    </p>
+                                    <p class="mt-0.5 text-xs font-medium text-stone-200">
+                                        {{ keeperClaimedByMe ? 'You are Keeper' : keeperClaimed ? `${keeperName || 'Human'} is Keeper` : 'Open seat · becomes AI if unclaimed at start' }}
+                                    </p>
+                                    <div class="mt-1 flex justify-center gap-1.5">
+                                        <button
+                                            v-if="canClaimKeeper"
+                                            type="button"
+                                            class="rounded-md border border-amber-100/20 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                            :disabled="seatBusy"
+                                            @click="claimKeeper"
+                                        >
+                                            Claim Keeper
+                                        </button>
+                                        <button
+                                            v-if="keeperClaimedByMe"
+                                            type="button"
+                                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                            :disabled="seatBusy"
+                                            @click="leaveKeeper"
+                                        >
+                                            Leave Keeper
+                                        </button>
+                                    </div>
+                                </div>
+                                <div
+                                    v-if="setting && currentGame.setting_id === setting.id && canManage"
+                                    class="w-full max-w-[19rem] rounded-lg border border-amber-100/15 bg-black/30 px-2.5 py-2 text-center"
+                                >
+                                    <p class="text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                        Keeper cast · {{ selectedRoles.length }} / {{ currentGame.players.length }}
+                                    </p>
+                                    <div class="mt-1.5 flex max-h-28 flex-wrap justify-center gap-1 overflow-y-auto">
+                                        <button
+                                            v-for="role in setting.roles"
+                                            :key="role.id"
+                                            type="button"
+                                            class="rounded border px-1.5 py-0.5 text-[10px] font-medium transition"
+                                            :class="
+                                                (selectedRoleCounts[role.id] ?? 0) > 0
+                                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                                    : 'border-amber-100/15 bg-black/20 text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="toggleCastRole(role.id)"
+                                        >
+                                            {{ role.name }}
+                                            <span v-if="(selectedRoleCounts[role.id] ?? 0) > 0">×{{ selectedRoleCounts[role.id] }}</span>
+                                        </button>
+                                    </div>
+                                    <p v-if="castError" class="mt-1 text-[10px] text-red-200">{{ castError }}</p>
+                                </div>
+                                <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                        :disabled="seatBusy || currentGame.players.length >= (setting?.max_players ?? 12)"
+                                        @click="addSeat"
+                                    >
+                                        + Open seat
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                        :disabled="seatBusy || !lastOpenSeat || currentGame.players.length <= (setting?.min_players ?? 5)"
+                                        @click="lastOpenSeat && removeSeat(lastOpenSeat.id)"
+                                    >
+                                        − Remove open seat
+                                    </button>
+                                </div>
                                 <button
                                     v-if="showStartButton"
                                     type="button"
@@ -1365,7 +1588,7 @@ function pollUntilStarted(attempts = 0) {
                                     type="button"
                                     class="btn-brand-solid disabled:cursor-not-allowed disabled:opacity-60"
                                     :disabled="seatBusy"
-                                    @click="joinSeat"
+                                    @click="joinSeat()"
                                 >
                                     Claim human seat
                                 </button>
@@ -1393,9 +1616,11 @@ function pollUntilStarted(attempts = 0) {
                                     class="max-w-[17rem] text-[10px] leading-relaxed text-stone-500"
                                 >
                                     {{
-                                        allHumansClaimed
-                                            ? 'Waiting for all human players to ready up.'
-                                            : 'Waiting for all human seats to be claimed.'
+                                        currentGame.auto_fill_ai
+                                            ? 'Ready up when you have claimed a seat. Open seats become AI when you press Start.'
+                                            : allHumansClaimed
+                                              ? 'Waiting for all human players to ready up.'
+                                              : 'Waiting for all human seats to be claimed.'
                                     }}
                                 </p>
                             </div>
@@ -1641,9 +1866,66 @@ function pollUntilStarted(attempts = 0) {
                     </div>
                 </div>
 
-                <aside
-                    class="relative z-30 mx-4 mb-4 flex flex-col gap-3 xl:absolute xl:top-4 xl:right-4 xl:bottom-4 xl:mx-0 xl:mb-0 xl:w-[24.5rem]"
-                >
+            </div>
+
+            <div
+                v-if="settingOpen"
+                class="fixed inset-0 z-40 bg-black/40"
+                aria-hidden="true"
+                @click="settingOpen = false"
+            />
+            <aside
+                class="fixed inset-y-0 left-0 z-50 flex w-[min(92vw,24rem)] flex-col border-r border-amber-100/15 bg-[#11100e] shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
+                :class="settingOpen ? 'translate-x-0' : '-translate-x-full'"
+                aria-label="Setting"
+                :aria-hidden="!settingOpen"
+            >
+                <div class="flex items-center justify-between gap-3 border-b border-amber-100/10 px-4 py-3">
+                    <div>
+                        <p class="text-[10px] font-medium tracking-[0.16em] text-amber-200/75 uppercase">Setting</p>
+                        <h2 class="mt-0.5 text-base font-semibold text-stone-100">
+                            {{ setting?.name ?? 'Setting' }}
+                            <span class="text-sm font-normal text-stone-400">— {{ setting?.monster }}</span>
+                        </h2>
+                    </div>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close setting" @click="settingOpen = false">✕</button>
+                </div>
+                <div v-if="setting" class="min-h-0 flex-1 overflow-y-auto p-4">
+                    <p class="text-xs leading-relaxed text-stone-400">{{ setting.summary }}</p>
+                    <p class="mt-2 text-[11px] text-stone-500">
+                        {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which are in play.
+                    </p>
+                    <div class="mt-4 space-y-2">
+                        <article v-for="role in setting.roles" :key="role.id" class="rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
+                                <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : 'border-sky-300/30 text-sky-200'">
+                                    {{ role.team === 'pack' ? 'Pack' : 'Village' }}
+                                </span>
+                            </div>
+                            <p class="mt-1.5 text-xs leading-relaxed text-stone-400">{{ role.summary }}</p>
+                        </article>
+                    </div>
+                </div>
+            </aside>
+
+            <div
+                v-if="chatOpen"
+                class="fixed inset-0 z-40 bg-black/40"
+                aria-hidden="true"
+                @click="chatOpen = false"
+            />
+            <aside
+                class="fixed inset-y-0 right-0 z-50 flex w-[min(94vw,26rem)] flex-col gap-3 border-l border-amber-100/15 bg-[#11100e] p-3 shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
+                :class="chatOpen ? 'translate-x-0' : 'translate-x-full'"
+                aria-label="Chat log"
+                :aria-hidden="!chatOpen"
+            >
+                <div class="flex items-center justify-between gap-3 px-1 pt-1">
+                    <h2 class="text-sm font-semibold text-stone-100">Chat log</h2>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close chat log" @click="chatOpen = false">✕</button>
+                </div>
+
                     <VoiceRoomControls
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
@@ -1733,8 +2015,7 @@ function pollUntilStarted(attempts = 0) {
                             :show-thoughts-toggle="!isLive || isFinished"
                         />
                     </div>
-                </aside>
-            </div>
+                            </aside>
 
             <div
                 v-if="replayActive"
