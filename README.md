@@ -110,7 +110,7 @@ The scheduler runs `games:prune` daily at 03:00 UTC from `start-container.sh`, d
 
 Set `VOICE_ENABLED=true` and configure LiveKit (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) to enable voice rooms and push-to-talk. LiveKit Cloud is recommended initially; expose the room service through LiveKit and restrict night permissions server-side. Push-to-talk uses the AI SDK transcription provider (`AI_TRANSCRIPTION_PROVIDER`, default `openai`). Voice room tokens are short-lived and only allow publishing during day discussion for living seated humans; spectators join listen-only.
 
-Human-seat games are created from the New game page, claimed from the lobby, and started by the host once every human seat is claimed and ready. Human discussion and structured actions are rate-limited and automatically skip auto-pause so a disconnected spectator tab does not pause a human table. Test the full feature on a branch/preview before enabling voice in production.
+Human-seat games are created from the New game page, claimed from the lobby, and started by the host once every human seat is claimed and ready. Human discussion and structured actions are rate-limited and automatically skip auto-pause so a disconnected spectator tab does not pause a human table. If a human seat does not act in time, `HUMAN_ACTION_TIMEOUT_SECONDS` (default 120; 0 disables) auto-passes, skips, spares, or picks a valid fallback target so a disconnected player cannot stall the table. Test the full feature on a branch/preview before enabling voice in production.
 
 ### Existing PHP database
 

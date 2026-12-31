@@ -95,7 +95,7 @@ func (s *DiscussionService) CreateDiscussionMessage(ctx context.Context, game *m
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(speaker.ID, "discussion")
 		}
 		return nil
 	}

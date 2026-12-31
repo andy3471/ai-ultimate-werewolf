@@ -57,7 +57,7 @@ func (*Hunter) OnElimination(ctx context.Context, game *models.Game, eliminated 
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(eliminated.ID, "hunter_shot")
 		}
 		return nil
 	}

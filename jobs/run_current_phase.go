@@ -90,6 +90,22 @@ func (j RunCurrentPhase) Handle(ctx context.Context) error {
 		return nil
 	}
 
+	if engine.Waiting && engine.WaitingPlayerID != "" && engine.WaitingAction != "" {
+		if timeout := services.From(ctx).HumanActionTimeoutSecs; timeout > 0 {
+			_, err := queue.Delay(time.Duration(timeout)*time.Second).Dispatch(ctx, TimeoutHumanTurn{
+				GameID:            gameModel.ID,
+				PlayerID:          engine.WaitingPlayerID,
+				Action:            engine.WaitingAction,
+				ExpectedRound:     gameModel.Round,
+				ExpectedPhase:     string(gameModel.Phase),
+				ExpectedPhaseStep: gameModel.PhaseStep,
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+
 	if delaySeconds <= 0 || finishedGame(&gameModel, engine.MaxRounds()) {
 		slog.InfoContext(ctx, "phase_job_stop_dispatch", "game_id", gameModel.ID, "delay_seconds", delaySeconds)
 		return nil

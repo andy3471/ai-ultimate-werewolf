@@ -348,3 +348,66 @@ func TestHumanActionEndpointCreatesEventAndDispatchesResume(t *testing.T) {
 		return job.Job.GameID == gameModel.ID && job.Job.ExpectedPhaseStep == 1
 	})
 }
+
+func TestHumanTurnTimeoutProducesSafeFallbackAction(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	human := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDayDiscussion
+		g.Round = 1
+		g.PhaseStep = 0
+	})
+	role := models.RoleVillager
+	seat := client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(0)), func(p *models.Player) {
+		p.Controller = models.PlayerControllerHuman
+		p.UserID = &human.ID
+		p.Role = &role
+		p.Provider = ""
+		p.ModelName = ""
+		p.Personality = ""
+	})
+	client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(1)), func(p *models.Player) {
+		p.Role = &role
+	})
+	planData := db.NewJSON(map[string]any{"opening_order": []string{seat.ID}, "total_budget": 4})
+	plan := models.GameEvent{
+		GameID:   gameModel.ID,
+		Round:    1,
+		Phase:    "day_discussion",
+		Type:     "discussion_plan",
+		Data:     &planData,
+		IsPublic: false,
+	}
+	if err := model.Create(client.Context(), &plan); err != nil {
+		t.Fatal(err)
+	}
+
+	engine := game.NewEngine()
+	_, err := engine.RunStep(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !engine.Waiting || engine.WaitingPlayerID != seat.ID || engine.WaitingAction != "discussion" {
+		t.Fatalf("waiting=%v player=%q action=%q", engine.Waiting, engine.WaitingPlayerID, engine.WaitingAction)
+	}
+	if err := game.SubmitHumanActionTimeout(client.Context(), &gameModel, &seat, engine.WaitingAction); err != nil {
+		t.Fatal(err)
+	}
+	client.Refresh(&gameModel)
+	if gameModel.PhaseStep != 1 {
+		t.Fatalf("phase step = %d, want 1", gameModel.PhaseStep)
+	}
+	pass, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "discussion_pass").
+		WhereEq("actor_player_id", seat.ID).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pass.Type != "discussion_pass" {
+		t.Fatalf("event type = %s", pass.Type)
+	}
+}

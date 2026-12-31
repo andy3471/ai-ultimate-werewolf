@@ -29,6 +29,8 @@ type Engine struct {
 	Setup               *GameSetupService
 	PendingDelaySeconds int
 	Waiting             bool
+	WaitingPlayerID     string
+	WaitingAction       string
 }
 
 func NewEngine() *Engine {
@@ -88,6 +90,12 @@ func (e *Engine) RunStep(ctx context.Context, game *models.Game) (int, error) {
 
 func (e *Engine) Wait() {
 	e.Waiting = true
+}
+
+func (e *Engine) WaitFor(playerID, action string) {
+	e.Waiting = true
+	e.WaitingPlayerID = playerID
+	e.WaitingAction = action
 }
 
 func (e *Engine) recordRunError(ctx context.Context, game *models.Game, cause error) error {

@@ -32,7 +32,7 @@ func (s *EliminationService) GiveDyingSpeech(ctx context.Context, game *models.G
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(player.ID, "dying_speech")
 		}
 		return nil
 	}

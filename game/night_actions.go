@@ -37,7 +37,7 @@ func performNightAction(ctx context.Context, execution *RoleExecutionContext, op
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(actor.ID, "night_action")
 		}
 		return nil
 	}

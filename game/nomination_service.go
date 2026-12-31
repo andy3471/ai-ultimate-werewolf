@@ -35,7 +35,7 @@ func (s *NominationService) CreateNomination(ctx context.Context, game *models.G
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(player.ID, "nomination")
 		}
 		return nil
 	}
@@ -150,7 +150,7 @@ func (s *NominationService) CreateNominationSecond(ctx context.Context, game *mo
 			return false, err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(seconder.ID, "second")
 		}
 		return false, nil
 	}

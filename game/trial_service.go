@@ -45,7 +45,7 @@ func (s *TrialService) createDefenseSpeech(ctx context.Context, game *models.Gam
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(speaker.ID, "defense")
 		}
 		return nil
 	}
@@ -83,7 +83,7 @@ func (s *TrialService) CreateTrialVote(ctx context.Context, game *models.Game, v
 			return err
 		}
 		if !acted {
-			engine.Wait()
+			engine.WaitFor(voter.ID, "vote")
 		}
 		return nil
 	}

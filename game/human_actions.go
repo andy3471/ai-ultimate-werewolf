@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -836,4 +837,58 @@ func findAliveTarget(ctx context.Context, game *models.Game, targetID, excludeID
 	}
 
 	return target, nil
+}
+
+func SubmitHumanActionTimeout(ctx context.Context, game *models.Game, player *models.Player, action string) error {
+	switch action {
+	case "discussion":
+		return SubmitHumanAction(ctx, game, player, HumanAction{Type: "discussion", Pass: true})
+	case "nomination":
+		return SubmitHumanAction(ctx, game, player, HumanAction{Type: "nomination", Skip: true})
+	case "second":
+		return SubmitHumanAction(ctx, game, player, HumanAction{Type: "second", Skip: true})
+	case "defense":
+		return SubmitHumanAction(ctx, game, player, HumanAction{Type: "defense", Message: "I have nothing further to add."})
+	case "vote":
+		return SubmitHumanAction(ctx, game, player, HumanAction{Type: "vote", Vote: "no"})
+	case "night_action":
+		return submitTimeoutTargetAction(ctx, game, player, "night_action")
+	case "hunter_shot":
+		return submitTimeoutTargetAction(ctx, game, player, "hunter_shot")
+	case "dying_speech":
+		return SubmitHumanAction(ctx, game, player, HumanAction{Type: "dying_speech", Message: "No last words."})
+	}
+
+	return nil
+}
+
+func submitTimeoutTargetAction(ctx context.Context, game *models.Game, player *models.Player, actionType string) error {
+	alive, err := alivePlayers(ctx, game.ID)
+	if err != nil {
+		return err
+	}
+	ordered := make([]models.Player, 0, len(alive))
+	for _, target := range alive {
+		if target.ID != player.ID {
+			ordered = append(ordered, target)
+		}
+	}
+	if *player.Role == models.RoleBodyguard {
+		ordered = append(ordered, *player)
+	}
+	for _, target := range ordered {
+		err := SubmitHumanAction(ctx, game, player, HumanAction{
+			Type:     actionType,
+			TargetID: target.ID,
+		})
+		if err == nil {
+			return nil
+		}
+		var actionErr *ActionError
+		if !errors.As(err, &actionErr) {
+			return err
+		}
+	}
+
+	return nil
 }

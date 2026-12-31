@@ -28,6 +28,7 @@ type Services struct {
 	AutoPauseGames         bool
 	AdminEmails            []string
 	GameRetentionDays      int
+	HumanActionTimeoutSecs int
 	Voice                  VoiceConfig
 }
 
@@ -39,6 +40,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		AutoPauseGames:         env.Bool("GAME_AUTO_PAUSE", true),
 		AdminEmails:            parseEmails(env.String("ADMIN_EMAILS", "")),
 		GameRetentionDays:      env.Int("GAME_RETENTION_DAYS", 30),
+		HumanActionTimeoutSecs: env.Int("HUMAN_ACTION_TIMEOUT_SECONDS", 120),
 		Voice: VoiceConfig{
 			Enabled:          env.Bool("VOICE_ENABLED", false),
 			LiveKitURL:       env.String("LIVEKIT_URL", ""),
