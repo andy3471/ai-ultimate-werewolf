@@ -584,7 +584,7 @@ const watchOnly = computed(
 );
 const seatError = computed(() => {
     const errors = page.props.errors as Record<string, string> | undefined;
-    return errors?.seat ?? errors?.players ?? errors?.seats ?? null;
+    return errors?.seat ?? errors?.players ?? errors?.seats ?? errors?.setup ?? null;
 });
 const seatBusy = ref(false);
 
@@ -1561,10 +1561,10 @@ function pollUntilStarted(attempts = 0) {
                         <template #center-action>
                             <div
                                 v-if="isPending && hasHumanSeats"
-                                class="flex w-full flex-col items-center gap-2 md:relative md:block md:h-full"
+                                class="flex w-full flex-col items-center gap-2 md:pointer-events-none md:relative md:block md:h-full"
                             >
                                 <div
-                                    class="md:absolute md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2"
+                                    class="pointer-events-auto md:absolute md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2"
                                 >
                                 <div
                                     class="mx-auto flex h-60 w-60 flex-col items-center justify-center overflow-hidden rounded-full border border-amber-100/25 bg-[#14120f] px-6 py-4 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
@@ -1614,7 +1614,7 @@ function pollUntilStarted(attempts = 0) {
                                     <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
                                 </div>
-                                <div class="flex flex-col items-center gap-2 md:absolute md:top-[calc(50%+8rem)] md:left-1/2 md:w-[22rem] md:-translate-x-1/2">
+                                <div class="pointer-events-auto flex flex-col items-center gap-2 md:absolute md:top-[calc(50%+8rem)] md:left-1/2 md:w-[22rem] md:-translate-x-1/2">
                                 <p
                                     v-if="seatError"
                                     class="max-w-[17rem] text-xs text-red-200/90"
@@ -1622,33 +1622,7 @@ function pollUntilStarted(attempts = 0) {
                                 >
                                     {{ seatError }}
                                 </p>
-                                <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
-                                        :disabled="seatBusy || currentGame.players.length >= (setting?.max_players ?? 12)"
-                                        @click="addSeat"
-                                    >
-                                        + Open seat
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
-                                        :disabled="seatBusy || !lastOpenSeat || currentGame.players.length <= (setting?.min_players ?? 5)"
-                                        @click="lastOpenSeat && removeSeat(lastOpenSeat.id)"
-                                    >
-                                        − Remove open seat
-                                    </button>
-                                </div>
-                                <button
-                                    v-if="showStartButton"
-                                    type="button"
-                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
-                                    :disabled="starting"
-                                    @click="startGame"
-                                >
-                                    {{ starting ? 'Starting…' : 'Start game' }}
-                                </button>
+
                                 <template v-if="mySeat">
                                     <button
                                         type="button"
@@ -1754,6 +1728,28 @@ function pollUntilStarted(attempts = 0) {
                             />
                         </template>
                     </GameTable>
+
+                    <div
+                        v-if="isPending && canManage && currentGame.auto_fill_ai"
+                        class="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-100/15 bg-[#11100e]/95 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+                    >
+                        <button
+                            type="button"
+                            class="rounded-full border border-amber-100/15 bg-black/30 px-3 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                            :disabled="seatBusy || currentGame.players.length >= (setting?.max_players ?? 12)"
+                            @click="addSeat"
+                        >
+                            + Open seat
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-full border border-amber-100/15 bg-black/30 px-3 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                            :disabled="seatBusy || !lastOpenSeat || currentGame.players.length <= (setting?.min_players ?? 5)"
+                            @click="lastOpenSeat && removeSeat(lastOpenSeat.id)"
+                        >
+                            − Remove open seat
+                        </button>
+                    </div>
 
                     <div
                         class="absolute inset-x-0 bottom-0 z-30 hidden flex-wrap items-end justify-between gap-3 p-4 sm:p-6 md:flex"

@@ -272,7 +272,7 @@ const actionLinks = computed(() => {
 
                 <div
                     v-if="centerActionActive"
-                    class="absolute inset-0 z-30 flex items-center justify-center px-4"
+                    class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4"
                 >
                     <slot name="center-action" />
                 </div>

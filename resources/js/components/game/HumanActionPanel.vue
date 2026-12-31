@@ -390,7 +390,7 @@ function hunterShot() {
 <template>
     <section
         v-if="me"
-        class="mx-auto w-full max-w-[17rem] rounded-xl border border-amber-100/15 bg-[#11100e]/95 px-2.5 py-2 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+        class="pointer-events-auto mx-auto w-full max-w-[17rem] rounded-xl border border-amber-100/15 bg-[#11100e]/95 px-2.5 py-2 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
         aria-label="Your actions"
     >
         <div
