@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" data-asset-status="ai-placeholder" role="img" aria-label="Villager placeholder icon">
+<title>AI placeholder — replace before launch</title>
+<rect width="128" height="128" rx="64" fill="#0c4a6e"/>
+<circle cx="64" cy="54" r="30" fill="none" stroke="#7dd3fc" stroke-width="7"/>
+<path d="M40 104c8-16 16-24 24-24s16 8 24 24" fill="none" stroke="#7dd3fc" stroke-width="7" stroke-linecap="round"/>
+<text x="64" y="70" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#7dd3fc">VILLAGER</text>
+<g transform="rotate(-28 64 64)"><rect x="-8" y="48" width="144" height="22" fill="rgba(0,0,0,.55)"/><text x="64" y="63" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#fff">PLACEHOLDER</text></g>
+</svg>

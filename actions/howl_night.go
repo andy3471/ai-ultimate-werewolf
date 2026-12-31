@@ -31,12 +31,21 @@ func StartHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Gam
 		return nil, fmt.Errorf("%s supports %d-%d players, got %d", setting.Name, setting.MinPlayers, setting.MaxPlayers, len(players))
 	}
 
+	var roles []settings.RoleID
 	if gameModel.SetupRoles == nil {
-		return nil, fmt.Errorf("keeper must choose the cast before the game starts")
-	}
-	roles := make([]settings.RoleID, 0, len(gameModel.SetupRoles.V))
-	for _, raw := range gameModel.SetupRoles.V {
-		roles = append(roles, settings.RoleID(raw))
+		if gameModel.KeeperMode != string(models.KeeperModeAI) && gameModel.KeeperUserID != nil {
+			return nil, fmt.Errorf("keeper must choose the cast before the game starts")
+		}
+		var err error
+		roles, err = setting.SetupFor(len(players))
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		roles = make([]settings.RoleID, 0, len(gameModel.SetupRoles.V))
+		for _, raw := range gameModel.SetupRoles.V {
+			roles = append(roles, settings.RoleID(raw))
+		}
 	}
 	if len(roles) != len(players) {
 		return nil, fmt.Errorf("setup has %d roles for %d players", len(roles), len(players))
