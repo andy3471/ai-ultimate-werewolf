@@ -20,6 +20,8 @@ func TestActiveHumanGameFiltersRolesAndPrivateEvents(t *testing.T) {
 		g.Status = models.StatusRunning
 		g.Phase = models.PhaseDayDiscussion
 		g.Round = 1
+		g.Visibility = string(models.VisibilityPublic)
+		g.ObservationMode = string(models.ObservationPublic)
 	})
 
 	makePlayer := func(order int, controller models.PlayerController, role models.GameRole, alive bool, userID *string) models.Player {
@@ -136,6 +138,8 @@ func TestActiveAIGameKeepsFullStateCompatibility(t *testing.T) {
 		g.Status = models.StatusRunning
 		g.Phase = models.PhaseDayDiscussion
 		g.Round = 1
+		g.Visibility = string(models.VisibilityPublic)
+		g.ObservationMode = string(models.ObservationPublic)
 	})
 	role := models.RoleWerewolf
 	player := client.Create(factories.Player.For(gameModel), func(p *models.Player) {

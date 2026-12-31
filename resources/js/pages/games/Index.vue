@@ -45,8 +45,9 @@ const mineHref = `${routes.games.index}?filter=mine`;
                     </p>
                     <h1 class="mt-1.5 page-title">Games</h1>
                     <p class="mt-2 max-w-xl text-sm text-slate-400">
-                        Lobbies, live tables and completed matches. No login
-                        needed to watch.
+                        Open public lobbies, shared live tables and public
+                        replays. Private games stay unlisted and are joined by
+                        share link.
                         <Link :href="routes.rules" class="ml-1 link-quiet"
                             >How it works</Link
                         >
@@ -61,7 +62,7 @@ const mineHref = `${routes.games.index}?filter=mine`;
                         :href="routes.games.create"
                         class="btn-brand-solid"
                     >
-                        New game
+                        Start a lobby
                     </Link>
                     <Link v-else :href="routes.login" class="btn-brand-solid">
                         Log in to play
@@ -131,8 +132,8 @@ const mineHref = `${routes.games.index}?filter=mine`;
                     }}
                 </h2>
                 <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">
-                    Set up a lobby, choose the players, then watch the night
-                    begin.
+                    Start a lobby, share the link with friends, and let the
+                    night begin.
                 </p>
                 <Link
                     v-if="authed"

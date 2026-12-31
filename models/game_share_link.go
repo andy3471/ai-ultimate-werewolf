@@ -6,6 +6,11 @@ import (
 	"go.laravel.com/model"
 )
 
+const (
+	ShareScopeJoin  = "join"
+	ShareScopeWatch = "watch"
+)
+
 type GameShareLink struct {
 	model.Model
 

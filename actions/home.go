@@ -181,6 +181,7 @@ func modelStats(ctx context.Context) ([]ModelStat, error) {
 func GamesByStatus(ctx context.Context, viewer *models.User, status string, limit int) ([]models.GameData, error) {
 	games, err := model.Query[models.Game]().
 		WhereEq("status", status).
+		WhereEq("visibility", string(models.VisibilityPublic)).
 		With("players").
 		OrderByDesc("created_at").
 		OrderByDesc("id").
@@ -192,6 +193,9 @@ func GamesByStatus(ctx context.Context, viewer *models.User, status string, limi
 
 	data := make([]models.GameData, 0, len(games))
 	for i := range games {
+		if games[i].HasHumanPlayers() && games[i].ObservationMode != string(models.ObservationPublic) {
+			continue
+		}
 		sort.SliceStable(games[i].Players, func(a, b int) bool {
 			return games[i].Players[a].Order < games[i].Players[b].Order
 		})
@@ -204,6 +208,7 @@ func GamesByStatus(ctx context.Context, viewer *models.User, status string, limi
 func JoinableGames(ctx context.Context, viewer *models.User, limit int) ([]models.GameData, error) {
 	games, err := model.Query[models.Game]().
 		WhereEq("status", string(models.StatusPending)).
+		WhereEq("visibility", string(models.VisibilityPublic)).
 		With("players").
 		OrderByDesc("created_at").
 		OrderByDesc("id").

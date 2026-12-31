@@ -31,12 +31,28 @@ import type {
     PlayerData,
 } from '@/types';
 
-const props = defineProps<{
-    game: GameData;
-    canStart: boolean;
-    canEnd: boolean;
-    voiceEnabled?: boolean;
-}>();
+type ShareLink = {
+    id: string;
+    scope: 'join' | 'watch';
+    created_at: string;
+};
+
+const props = withDefaults(
+    defineProps<{
+        game: GameData;
+        canStart: boolean;
+        canEnd: boolean;
+        canManage?: boolean;
+        canJoin?: boolean;
+        shareLinks?: ShareLink[];
+        voiceEnabled?: boolean;
+    }>(),
+    {
+        canManage: false,
+        canJoin: true,
+        shareLinks: () => [],
+    },
+);
 
 const page = usePage();
 const authed = computed(() => Boolean(page.props.auth?.user));
@@ -47,6 +63,10 @@ const currentUserId = computed(() => {
 
 const starting = ref(false);
 const ending = ref(false);
+const shareBusy = ref(false);
+const shareError = ref('');
+const generatedShareUrl = ref('');
+const activeShareLinks = ref<ShareLink[]>([...(props.shareLinks ?? [])]);
 const showAllRoles = ref(false);
 const selectedPlayerId = ref<string | null>(null);
 const actionTargetIds = ref<string[]>([]);
@@ -364,7 +384,15 @@ const humansReadyToStart = computed(
 const canClaimSeat = computed(
     () =>
         authed.value &&
+        props.canJoin &&
         isPending.value &&
+        !mySeat.value &&
+        openHumanSeats.value > 0,
+);
+const watchOnly = computed(
+    () =>
+        authed.value &&
+        !props.canJoin &&
         !mySeat.value &&
         openHumanSeats.value > 0,
 );
@@ -954,6 +982,81 @@ function endGame() {
     );
 }
 
+function csrfToken(): string {
+    return (
+        document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+            ?.content ?? ''
+    );
+}
+
+async function createShareLink(scope: 'join' | 'watch') {
+    if (shareBusy.value) {
+        return;
+    }
+    shareBusy.value = true;
+    shareError.value = '';
+    try {
+        const response = await fetch(routes.games.shareLinks(currentGame.value.id), {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+            body: JSON.stringify({ scope }),
+        });
+        if (!response.ok) {
+            throw new Error('share link failed');
+        }
+        const data = (await response.json()) as {
+            id: string;
+            scope: 'join' | 'watch';
+            url: string;
+        };
+        generatedShareUrl.value = data.url;
+        activeShareLinks.value.unshift({
+            id: data.id,
+            scope: data.scope,
+            created_at: new Date().toISOString(),
+        });
+        await navigator.clipboard?.writeText(data.url).catch(() => {});
+    } catch {
+        shareError.value = 'Could not create a share link. Try again.';
+    } finally {
+        shareBusy.value = false;
+    }
+}
+
+async function revokeShareLink(linkId: string) {
+    if (shareBusy.value) {
+        return;
+    }
+    shareBusy.value = true;
+    shareError.value = '';
+    try {
+        const response = await fetch(
+            routes.games.shareLink(currentGame.value.id, linkId),
+            {
+                method: 'DELETE',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+            },
+        );
+        if (!response.ok) {
+            throw new Error('revoke failed');
+        }
+        activeShareLinks.value = activeShareLinks.value.filter(
+            (link) => link.id !== linkId,
+        );
+    } catch {
+        shareError.value = 'Could not revoke that link. Try again.';
+    } finally {
+        shareBusy.value = false;
+    }
+}
+
 function pollUntilStarted(attempts = 0) {
     if (attempts > 15 || currentPhase.value) {
         if (!currentPhase.value && attempts > 15) {
@@ -1274,6 +1377,12 @@ function pollUntilStarted(attempts = 0) {
                                     Log in to claim a human seat
                                 </Link>
                                 <p
+                                    v-else-if="watchOnly"
+                                    class="max-w-[17rem] text-[10px] leading-relaxed text-stone-400"
+                                >
+                                    This is a watch-only link. Ask the host for a join link to claim a seat.
+                                </p>
+                                <p
                                     v-else-if="openHumanSeats === 0 && !mySeat"
                                     class="text-xs text-stone-400"
                                 >
@@ -1539,6 +1648,81 @@ function pollUntilStarted(attempts = 0) {
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
                     />
+                    <section
+                        v-if="canManage"
+                        class="rounded-xl border border-amber-100/15 bg-[#11100e] px-4 py-3"
+                        aria-label="Sharing"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="text-xs font-semibold text-stone-100">
+                                    Sharing
+                                </h2>
+                                <p class="mt-0.5 text-[10px] text-stone-500">
+                                    {{ game.visibility === 'private' ? 'Private' : 'Public' }} lobby ·
+                                    {{ game.observation_mode === 'public' ? 'Public watch' : game.observation_mode === 'watch_link' ? 'Watch link only' : 'Players only' }}
+                                </p>
+                            </div>
+                            <div class="flex gap-1.5">
+                                <button
+                                    type="button"
+                                    class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                    :disabled="shareBusy"
+                                    @click="createShareLink('join')"
+                                >
+                                    Join link
+                                </button>
+                                <button
+                                    type="button"
+                                    class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                    :disabled="shareBusy"
+                                    @click="createShareLink('watch')"
+                                >
+                                    Watch link
+                                </button>
+                            </div>
+                        </div>
+                        <p
+                            v-if="shareError"
+                            class="mt-2 text-[11px] text-red-200"
+                            role="alert"
+                        >
+                            {{ shareError }}
+                        </p>
+                        <div v-if="generatedShareUrl" class="mt-2">
+                            <input
+                                :value="generatedShareUrl"
+                                readonly
+                                class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-[10px] text-stone-300"
+                                aria-label="New share link"
+                                @focus="($event.target as HTMLInputElement).select()"
+                            />
+                            <p class="mt-1 text-[10px] text-stone-500">
+                                Copied to clipboard. Share links only work while active.
+                            </p>
+                        </div>
+                        <ul
+                            v-if="activeShareLinks.length > 0"
+                            class="mt-2 space-y-1"
+                            role="list"
+                        >
+                            <li
+                                v-for="link in activeShareLinks"
+                                :key="link.id"
+                                class="flex items-center justify-between gap-2 text-[10px] text-stone-400"
+                            >
+                                <span class="capitalize">{{ link.scope }} link</span>
+                                <button
+                                    type="button"
+                                    class="rounded border border-red-300/20 px-1.5 py-0.5 text-[10px] text-red-200/80 transition hover:bg-red-950/30 disabled:opacity-50"
+                                    :disabled="shareBusy"
+                                    @click="revokeShareLink(link.id)"
+                                >
+                                    Revoke
+                                </button>
+                            </li>
+                        </ul>
+                    </section>
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog
                             class="h-full"

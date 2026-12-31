@@ -3,6 +3,7 @@ package games
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"sort"
 
@@ -19,6 +20,7 @@ import (
 	"app/jobs"
 	"app/models"
 	"app/services"
+	"app/support/gameaccess"
 )
 
 type PlayerInput struct {
@@ -30,25 +32,35 @@ type PlayerInput struct {
 }
 
 func (f *PlayerInput) Rules() validation.Rules {
-	isHuman := f.Controller == string(models.PlayerControllerHuman)
+	isAI := f.Controller == string(models.PlayerControllerAI)
 
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(30)),
 		rule.Field(&f.Controller, rule.When(f.Controller != "", rule.In("ai", "human"))),
-		rule.Field(&f.Provider, rule.When(!isHuman, rule.Required)),
-		rule.Field(&f.Model, rule.When(!isHuman, rule.Required)),
-		rule.Field(&f.Personality, rule.When(!isHuman, rule.Required)),
+		rule.Field(&f.Provider, rule.When(isAI, rule.Required)),
+		rule.Field(&f.Model, rule.When(isAI, rule.Required)),
+		rule.Field(&f.Personality, rule.When(isAI, rule.Required)),
 	)
 }
 
 type StoreGame struct {
-	Players []PlayerInput `json:"players"`
-	Start   bool          `json:"start"`
+	Players         []PlayerInput `json:"players"`
+	Start           bool          `json:"start"`
+	Visibility      string        `json:"visibility"`
+	ObservationMode string        `json:"observation_mode"`
+	KeeperMode      string        `json:"keeper_mode"`
 }
 
 func (f *StoreGame) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Players, rule.Required, rule.Min(5), rule.Max(12)),
+		rule.Field(&f.Visibility, rule.When(f.Visibility != "", rule.In(string(models.VisibilityPublic), string(models.VisibilityPrivate)))),
+		rule.Field(&f.ObservationMode, rule.When(f.ObservationMode != "", rule.In(
+			string(models.ObservationParticipants),
+			string(models.ObservationWatchLink),
+			string(models.ObservationPublic),
+		))),
+		rule.Field(&f.KeeperMode, rule.When(f.KeeperMode != "", rule.In(string(models.KeeperModeHuman), string(models.KeeperModeAI)))),
 	)
 }
 
@@ -74,6 +86,8 @@ func Index(r *web.Request) *web.Response {
 		OrderByDesc("id")
 	if filter == "mine" {
 		query = query.WhereEq("user_id", user.ID)
+	} else {
+		query = query.WhereEq("visibility", string(models.VisibilityPublic))
 	}
 	gameModels, err := query.Get(r)
 	if err != nil {
@@ -173,16 +187,50 @@ func Store(r *web.Request) *web.Response {
 		}
 		return web.Invalid("players", fmt.Sprintf("You can use at most %d expensive model(s) per game.", expensiveLimit))
 	}
-	if form.Start && hasHumanSeats(form.Players) {
+	hasHumans := hasHumanSeats(form.Players)
+	if form.Start && hasHumans {
 		form.Start = false
+	}
+	visibility := form.Visibility
+	if visibility == "" {
+		if hasHumans {
+			visibility = string(models.VisibilityPrivate)
+		} else {
+			visibility = string(models.VisibilityPublic)
+		}
+	}
+	observationMode := form.ObservationMode
+	if observationMode == "" {
+		if hasHumans {
+			observationMode = string(models.ObservationParticipants)
+		} else {
+			observationMode = string(models.ObservationPublic)
+		}
+	}
+	keeperMode := form.KeeperMode
+	if keeperMode == "" {
+		keeperMode = string(models.KeeperModeHuman)
+	}
+	var keeperUserID *string
+	if keeperMode == string(models.KeeperModeHuman) {
+		id := user.ID
+		keeperUserID = &id
 	}
 
 	engine := game.NewEngine()
-	gameModel, err := engine.Setup.CreatePendingGame(r, user, playerSlots(form.Players))
+	gameModel, err := engine.Setup.CreatePendingGame(r, user, playerSlots(form.Players), game.GameSetupOptions{
+		SettingID:       "classic",
+		SettingVersion:  "1",
+		RulesetVersion:  "classic-v1",
+		Visibility:      visibility,
+		ObservationMode: observationMode,
+		KeeperMode:      keeperMode,
+		KeeperUserID:    keeperUserID,
+	})
 	if err != nil {
 		return web.Fail(err)
 	}
-	if hasHumanSeats(form.Players) {
+	if hasHumans {
 		if err := game.ClaimFirstHumanSeat(r, gameModel.ID, user); err != nil {
 			return web.Fail(err)
 		}
@@ -235,11 +283,11 @@ func hasHumanSeats(players []PlayerInput) bool {
 }
 
 func normalizeController(raw string) models.PlayerController {
-	if raw == string(models.PlayerControllerHuman) {
-		return models.PlayerControllerHuman
+	if raw == string(models.PlayerControllerAI) {
+		return models.PlayerControllerAI
 	}
 
-	return models.PlayerControllerAI
+	return models.PlayerControllerHuman
 }
 
 func playerSlots(players []PlayerInput) []game.PlayerSlot {
@@ -271,14 +319,37 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	user := models.CurrentUser(r)
+	canView, err := gameaccess.CanView(r, loaded, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !canView {
+		return web.Abort(http.StatusNotFound)
+	}
+	canManage := gameaccess.IsManager(loaded, user)
+	canJoin, err := gameaccess.CanJoin(r, loaded, user)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	props := inertia.Props{
-		"game":         loaded.ToDataFor(models.CurrentUser(r)),
+		"game":         loaded.ToDataFor(user),
 		"canStart":     false,
 		"canEnd":       false,
+		"canManage":    canManage,
+		"canJoin":      canJoin,
+		"shareLinks":   []models.GameShareLink{},
 		"voiceEnabled": services.From(r).Voice.Enabled,
 	}
-	if models.CurrentUser(r) != nil {
+	if canManage {
+		links, err := actions.ActiveShareLinks(r, loaded.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["shareLinks"] = links
+	}
+	if user != nil {
 		canStart, err := auth.Can(r, models.StartGame(loaded))
 		if err != nil {
 			return web.Fail(err)

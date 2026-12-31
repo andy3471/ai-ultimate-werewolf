@@ -39,5 +39,8 @@ export const routes = {
         end: (gameId: string) => `/games/${gameId}/end`,
         state: (gameId: string) => `/api/games/${gameId}/state`,
         presence: (gameId: string) => `/api/games/${gameId}/presence`,
+        shareLinks: (gameId: string) => `/games/${gameId}/share-links`,
+        shareLink: (gameId: string, linkId: string) =>
+            `/games/${gameId}/share-links/${linkId}`,
     },
 } as const;

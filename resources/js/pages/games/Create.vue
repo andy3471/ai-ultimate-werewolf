@@ -100,7 +100,22 @@ function flattenModels(providers: ProviderOption[]): ModelChoice[] {
     );
 }
 
-function buildDefaultPlayers(
+function buildDefaultHumanPlayers(): PlayerSlot[] {
+    const usedNames: string[] = [];
+    return Array.from({ length: 7 }, () => {
+        const name = nextName(usedNames);
+        usedNames.push(name);
+        return {
+            name,
+            controller: 'human',
+            provider: '',
+            model: '',
+            personality: '',
+        };
+    });
+}
+
+function buildDefaultAIPlayers(
     providers: ProviderOption[],
     personalities: string[],
     expensiveModelLimit: number,
@@ -158,7 +173,8 @@ function buildSourcePlayers(
     const usableProviders = providers.filter(
         (provider) => provider.models.length > 0,
     );
-    if (usableProviders.length === 0 || personalities.length === 0) {
+    const hasAISource = source.some((slot) => slot.controller === 'ai');
+    if (hasAISource && (usableProviders.length === 0 || personalities.length === 0)) {
         return null;
     }
 
@@ -209,14 +225,20 @@ function initialPlayerSetup(): PlayerSlot[] {
             return source;
         }
     }
-    return buildDefaultPlayers(
-        props.availableProviders,
-        props.availablePersonalities,
-        props.expensiveModelLimit,
-    );
+    return buildDefaultHumanPlayers();
 }
 
 const players = ref<PlayerSlot[]>(initialPlayerSetup());
+const hasInitialHumans = players.value.some(
+    (player) => player.controller === 'human',
+);
+const visibility = ref<'private' | 'public'>(
+    hasInitialHumans ? 'private' : 'public',
+);
+const observationMode = ref<'participants' | 'watch_link' | 'public'>(
+    hasInitialHumans ? 'participants' : 'public',
+);
+const keeperMode = ref<'human' | 'ai'>('human');
 const selectedIndex = ref(0);
 const hasProviders = computed(() =>
     props.availableProviders.some((provider) => provider.models.length > 0),
@@ -291,10 +313,23 @@ function canSelectExpensive(
 }
 
 function addPlayer() {
+    if (players.value.length >= 12) {
+        return;
+    }
+    players.value.push({
+        name: nextName(players.value.map((p) => p.name)),
+        controller: 'human',
+        provider: '',
+        model: '',
+        personality: '',
+    });
+    selectedIndex.value = players.value.length - 1;
+}
+
+function addAIPlayer() {
     if (!hasProviders.value || players.value.length >= 12) {
         return;
     }
-
     const providerIndex =
         players.value.length % props.availableProviders.length;
     const provider = props.availableProviders[providerIndex];
@@ -304,7 +339,6 @@ function addPlayer() {
     if (!provider || !model) {
         return;
     }
-
     players.value.push({
         name: nextName(players.value.map((p) => p.name)),
         controller: 'ai',
@@ -316,6 +350,29 @@ function addPlayer() {
             ],
     });
     selectedIndex.value = players.value.length - 1;
+}
+
+function switchToAIMode() {
+    const slots = buildDefaultAIPlayers(
+        props.availableProviders,
+        props.availablePersonalities,
+        props.expensiveModelLimit,
+    );
+    if (slots.length < 5) {
+        return;
+    }
+    players.value = slots;
+    visibility.value = 'public';
+    observationMode.value = 'public';
+    selectedIndex.value = 0;
+}
+
+function switchToHumanMode() {
+    players.value = buildDefaultHumanPlayers();
+    visibility.value = 'private';
+    observationMode.value = 'participants';
+    keeperMode.value = 'human';
+    selectedIndex.value = 0;
 }
 
 function removePlayer(index: number) {
@@ -347,7 +404,13 @@ function submit(start: boolean) {
     submitting.value = true;
     router.post(
         routes.games.store,
-        { players: players.value, start },
+        {
+            players: players.value,
+            start,
+            visibility: visibility.value,
+            observation_mode: observationMode.value,
+            keeper_mode: keeperMode.value,
+        },
         {
             onFinish: () => {
                 submitting.value = false;
@@ -444,14 +507,26 @@ const roleBreakdown = computed(() => {
                         @select="selectSlot"
                     >
                         <template #center-action>
-                            <button
-                                v-if="(hasProviders || !hasAI) && players.length < 12"
-                                type="button"
-                                class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/25 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/55"
-                                @click="addPlayer"
+                            <div
+                                v-if="players.length < 12"
+                                class="flex flex-wrap items-center justify-center gap-1.5"
                             >
-                                + Add player
-                            </button>
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/25 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/55"
+                                    @click="addPlayer"
+                                >
+                                    + Add human seat
+                                </button>
+                                <button
+                                    v-if="hasProviders"
+                                    type="button"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/15 bg-black/25 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/50"
+                                    @click="addAIPlayer"
+                                >
+                                    + Add AI seat
+                                </button>
+                            </div>
                             <p
                                 v-else-if="!hasProviders && hasAI"
                                 class="text-xs text-amber-200/80"
@@ -713,6 +788,139 @@ const roleBreakdown = computed(() => {
                             </template>
 
                             <div
+                                class="space-y-3 border-t border-amber-100/10 pt-3"
+                            >
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Keeper</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                keeperMode === 'human'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="keeperMode = 'human'"
+                                        >
+                                            Human Keeper
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                keeperMode === 'ai'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="keeperMode = 'ai'"
+                                        >
+                                            AI Keeper
+                                        </button>
+                                    </div>
+                                    <p class="mt-1 text-[11px] text-stone-500">
+                                        {{
+                                            keeperMode === 'human'
+                                                ? 'You will run the game as Keeper.'
+                                                : 'AI Keeper is optional and will handle rules and rulings.'
+                                        }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Access</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                visibility === 'private'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="visibility = 'private'"
+                                        >
+                                            Private link
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                visibility === 'public'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="visibility = 'public'"
+                                        >
+                                            Public listed
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Who can watch</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-3 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
+                                            :class="
+                                                observationMode ===
+                                                'participants'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="
+                                                observationMode =
+                                                    'participants'
+                                            "
+                                        >
+                                            Players
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
+                                            :class="
+                                                observationMode ===
+                                                'watch_link'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="observationMode = 'watch_link'"
+                                        >
+                                            Watch link
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
+                                            :class="
+                                                observationMode === 'public'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="observationMode = 'public'"
+                                        >
+                                            Public
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
                                 v-if="roleBreakdown.length > 0"
                                 class="border-t border-amber-100/10 pt-3"
                             >
@@ -748,9 +956,12 @@ const roleBreakdown = computed(() => {
                             </div>
 
                             <p class="text-[11px] leading-relaxed text-stone-500">
-                                Games are public — anyone can watch live or
-                                read the replay. Player names will be visible,
-                                so don't use private information.
+                                {{
+                                    visibility === 'private'
+                                        ? 'Private games are unlisted and only people with the share link can find the lobby.'
+                                        : 'Public lobbies appear on the homepage for players to join.'
+                                }}
+                                Human games are not watchable unless you explicitly enable a watch link or public watch.
                             </p>
                         </div>
 
@@ -790,6 +1001,24 @@ const roleBreakdown = computed(() => {
                                 @click="submit(false)"
                             >
                                 Save lobby for later
+                            </button>
+                            <button
+                                v-if="hasHumanSeats && hasProviders"
+                                type="button"
+                                class="w-full rounded-md border border-amber-100/10 bg-transparent px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-black/30 hover:text-stone-200"
+                                :disabled="submitting"
+                                @click="switchToAIMode"
+                            >
+                                Switch to AI-only game
+                            </button>
+                            <button
+                                v-if="hasAI && !hasHumanSeats"
+                                type="button"
+                                class="w-full rounded-md border border-amber-100/10 bg-transparent px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-black/30 hover:text-stone-200"
+                                :disabled="submitting"
+                                @click="switchToHumanMode"
+                            >
+                                Back to human-first setup
                             </button>
                         </div>
                     </div>

@@ -70,5 +70,9 @@ export type GameData = {
     players: PlayerData[];
     events: GameEventData[];
     viewer_player_id: string | null;
+    setting_id: string;
+    visibility: string;
+    observation_mode: string;
+    keeper_mode: string;
     created_at: string;
 };

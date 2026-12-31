@@ -10,6 +10,28 @@ import (
 	"go.laravel.com/model"
 )
 
+type GameVisibility string
+
+const (
+	VisibilityPublic  GameVisibility = "public"
+	VisibilityPrivate GameVisibility = "private"
+)
+
+type ObservationMode string
+
+const (
+	ObservationParticipants ObservationMode = "participants"
+	ObservationWatchLink    ObservationMode = "watch_link"
+	ObservationPublic       ObservationMode = "public"
+)
+
+type KeeperMode string
+
+const (
+	KeeperModeHuman KeeperMode = "human"
+	KeeperModeAI    KeeperMode = "ai"
+)
+
 type GameStatus string
 
 const (
@@ -213,6 +235,10 @@ type GameData struct {
 	Players          []PlayerData    `json:"players"`
 	Events           []GameEventData `json:"events"`
 	ViewerPlayerID   *string         `json:"viewer_player_id"`
+	SettingID        string          `json:"setting_id"`
+	Visibility       string          `json:"visibility"`
+	ObservationMode  string          `json:"observation_mode"`
+	KeeperMode       string          `json:"keeper_mode"`
 	CreatedAt        string          `json:"created_at"`
 }
 
@@ -279,6 +305,10 @@ func (g Game) ToDataFor(viewer *User) GameData {
 		Players:          players,
 		Events:           events,
 		ViewerPlayerID:   viewerPlayerID,
+		SettingID:        g.SettingID,
+		Visibility:       g.Visibility,
+		ObservationMode:  g.ObservationMode,
+		KeeperMode:       g.KeeperMode,
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
@@ -317,6 +347,18 @@ func ownerOnly(game *Game) auth.Ability[User] {
 func StartGame(game *Game) auth.Ability[User] { return ownerOnly(game) }
 
 func EndGame(game *Game) auth.Ability[User] { return ownerOnly(game) }
+
+func ManageGame(game *Game) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if user.ID == game.UserID {
+			return nil
+		}
+		if game.KeeperUserID != nil && *game.KeeperUserID == user.ID {
+			return nil
+		}
+		return auth.Deny("You cannot manage this game.")
+	}
+}
 
 func ViewGame(_ *Game) auth.Ability[User] {
 	return func(_ context.Context, _ *User) error {

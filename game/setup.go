@@ -19,6 +19,16 @@ type PlayerSlot struct {
 	Personality string                  `json:"personality"`
 }
 
+type GameSetupOptions struct {
+	SettingID       string
+	SettingVersion  string
+	RulesetVersion  string
+	Visibility      string
+	ObservationMode string
+	KeeperMode      string
+	KeeperUserID    *string
+}
+
 type GameSetupService struct {
 	roles *RoleRegistry
 	voice *VoiceService
@@ -28,14 +38,52 @@ func NewGameSetupService(roles *RoleRegistry, voice *VoiceService) *GameSetupSer
 	return &GameSetupService{roles: roles, voice: voice}
 }
 
-func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.User, slots []PlayerSlot) (*models.Game, error) {
+func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.User, slots []PlayerSlot, option ...GameSetupOptions) (*models.Game, error) {
+	options := GameSetupOptions{
+		SettingID:       "classic",
+		SettingVersion:  "1",
+		RulesetVersion:  "classic-v1",
+		Visibility:      string(models.VisibilityPrivate),
+		ObservationMode: string(models.ObservationParticipants),
+		KeeperMode:      string(models.KeeperModeHuman),
+	}
+	if len(option) > 0 {
+		given := option[0]
+		if given.SettingID != "" {
+			options.SettingID = given.SettingID
+		}
+		if given.SettingVersion != "" {
+			options.SettingVersion = given.SettingVersion
+		}
+		if given.RulesetVersion != "" {
+			options.RulesetVersion = given.RulesetVersion
+		}
+		if given.Visibility != "" {
+			options.Visibility = given.Visibility
+		}
+		if given.ObservationMode != "" {
+			options.ObservationMode = given.ObservationMode
+		}
+		if given.KeeperMode != "" {
+			options.KeeperMode = given.KeeperMode
+		}
+		options.KeeperUserID = given.KeeperUserID
+	}
 	game := models.Game{
-		Name:      models.GenerateGameName(),
-		UserID:    user.ID,
-		Status:    models.StatusPending,
-		Phase:     models.PhaseLobby,
-		Round:     0,
-		PhaseStep: 0,
+		Name:             models.GenerateGameName(),
+		UserID:           user.ID,
+		Status:           models.StatusPending,
+		Phase:            models.PhaseLobby,
+		Round:            0,
+		PhaseStep:        0,
+		SettingID:        options.SettingID,
+		SettingVersion:   options.SettingVersion,
+		RulesetVersion:   options.RulesetVersion,
+		Visibility:       options.Visibility,
+		ObservationMode:  options.ObservationMode,
+		KeeperMode:       options.KeeperMode,
+		KeeperUserID:     options.KeeperUserID,
+		ShareLinkVersion: 1,
 	}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
@@ -45,7 +93,7 @@ func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.U
 		for index, slot := range slots {
 			controller := slot.Controller
 			if controller == "" {
-				controller = models.PlayerControllerAI
+				controller = models.PlayerControllerHuman
 			}
 			player := models.Player{
 				GameID:      game.ID,

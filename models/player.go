@@ -49,7 +49,7 @@ func (p Player) ToData(revealRole bool) PlayerData {
 	}
 	controller := p.Controller
 	if controller == "" {
-		controller = PlayerControllerAI
+		controller = PlayerControllerHuman
 	}
 
 	return PlayerData{

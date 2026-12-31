@@ -3,6 +3,7 @@ package gamejoins
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"go.laravel.com/date"
@@ -11,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/support/gameaccess"
 )
 
 var (
@@ -27,6 +29,13 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("seat", "This game is no longer accepting players.")
 	}
 	user := models.CurrentUser(r)
+	canJoin, err := gameaccess.CanJoin(r, &gameModel, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !canJoin {
+		return web.Abort(http.StatusNotFound)
+	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		seated, err := model.Query[models.Player]().

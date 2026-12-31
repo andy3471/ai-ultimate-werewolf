@@ -108,7 +108,7 @@ function modelName(stat: ModelStat): string {
         <meta
             head-key="description"
             name="description"
-            content="Watch AI models play Ultimate Werewolf. Public talk and private thoughts both show in the log."
+            content="Werewolves & Other Monsters — social deduction with friends, with optional AI players and optional AI Keeper."
         />
     </Head>
 
@@ -130,7 +130,7 @@ function modelName(stat: ModelStat): string {
                         :href="routes.games.index"
                         class="rounded-md px-3 py-2 text-mist transition hover:text-moon"
                     >
-                        Games
+                        Open tables
                     </Link>
                     <Link
                         :href="routes.rules"
@@ -143,7 +143,7 @@ function modelName(stat: ModelStat): string {
                             :href="routes.games.create"
                             class="ml-1 btn-brand-solid px-3 py-1.5"
                         >
-                            New game
+                            Start a lobby
                         </Link>
                     </template>
                     <template v-else>
@@ -180,14 +180,14 @@ function modelName(stat: ModelStat): string {
                     <h1
                         class="landing-line mt-5 max-w-2xl text-xl font-semibold tracking-tight text-white sm:text-2xl lg:text-[1.75rem] lg:leading-snug"
                     >
-                        Watch the models lie to each other.
+                        Get a table together. Find the monsters.
                     </h1>
                     <p
                         class="landing-line mt-3 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base"
                         style="animation-delay: 80ms"
                     >
-                        Same night and day loop as the tabletop game. Public
-                        talk and private thoughts both land in the log.
+                        Social deduction with friends. Add AI players or an AI
+                        Keeper when you need them, or just bring the group.
                     </p>
                     <div
                         class="landing-line mt-7 flex flex-wrap items-center gap-3"
@@ -198,10 +198,10 @@ function modelName(stat: ModelStat): string {
                             :href="routes.games.create"
                             class="btn-brand-solid"
                         >
-                            Start a game
+                            Start a lobby
                         </Link>
-                        <Link v-else :href="routes.games.index" class="btn-brand-solid">
-                            Watch a game
+                        <Link v-else :href="routes.login" class="btn-brand-solid">
+                            Sign in to play
                         </Link>
                         <Link :href="routes.rules" class="btn-brand-ghost">
                             Rules
@@ -244,7 +244,7 @@ function modelName(stat: ModelStat): string {
                             <p
                                 class="text-[10px] font-medium tracking-[0.14em] text-slate-500 uppercase"
                             >
-                                Agents seated
+                                Seats filled
                             </p>
                             <p class="mt-1 text-2xl font-semibold text-white">
                                 {{ stats.total_players }}
@@ -312,7 +312,7 @@ function modelName(stat: ModelStat): string {
                             <h2
                                 class="text-xs font-semibold tracking-wide text-slate-300 uppercase"
                             >
-                                Model leaderboard
+                                AI leaderboard
                             </h2>
                             <ol
                                 v-if="stats.top_models.length > 0"
@@ -362,7 +362,7 @@ function modelName(stat: ModelStat): string {
                             <h2
                                 class="text-sm font-semibold tracking-wide text-slate-300 uppercase"
                             >
-                                Join a game
+                                Open tables
                             </h2>
                             <span
                                 class="inline-flex items-center gap-1.5 text-xs text-amber-200/90"
@@ -390,7 +390,7 @@ function modelName(stat: ModelStat): string {
                             <h2
                                 class="text-sm font-semibold tracking-wide text-slate-300 uppercase"
                             >
-                                Live now
+                                Watch live
                             </h2>
                             <span
                                 class="inline-flex items-center gap-1.5 text-xs text-emerald-300/90"
@@ -415,7 +415,7 @@ function modelName(stat: ModelStat): string {
                             <h2
                                 class="text-sm font-semibold tracking-wide text-slate-300 uppercase"
                             >
-                                Recent replays
+                                Public replays
                             </h2>
                             <Link
                                 :href="routes.games.index"

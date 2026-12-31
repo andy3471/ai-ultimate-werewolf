@@ -16,6 +16,7 @@ import (
 	"app/handlers/gamepresences"
 	"app/handlers/gamereadies"
 	"app/handlers/games"
+	"app/handlers/gamesharelinks"
 	"app/handlers/gamestarts"
 	"app/handlers/gamestates"
 	"app/handlers/gamevoices"
@@ -63,6 +64,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store").Middleware(middleware.ThrottlePerMinute(60))
 		route.Post("/games/{game}/voice", gamevoices.Store).Name("games.voice.store").Middleware(middleware.ThrottlePerMinute(30))
 		route.Post("/games/{game}/voice-token", gamevoices.Token).Name("games.voice.token").Middleware(middleware.ThrottlePerMinute(30))
+		route.Post("/games/{game}/share-links", gamesharelinks.Store).Name("games.share-links.store")
+		route.Delete("/games/{game}/share-links/{link}", gamesharelinks.Destroy).Name("games.share-links.destroy")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
 		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
 
@@ -89,6 +92,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		})
 	})
 
+	route.Get("/share/{token}", gamesharelinks.Show).Name("share.show")
 	route.Get("/games/{game}", games.Show).Name("games.show")
 
 	route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {

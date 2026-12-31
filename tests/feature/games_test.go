@@ -21,6 +21,7 @@ func gamePayload(playerCount int) map[string]any {
 	for i := 0; i < playerCount; i++ {
 		players = append(players, map[string]string{
 			"name":        "Player",
+			"controller":  "ai",
 			"provider":    "openai",
 			"model":       "gpt-4o",
 			"personality": "Calm",
