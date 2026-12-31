@@ -376,6 +376,11 @@ func Show(r *web.Request) *web.Response {
 	if publicSetting, ok := settings.Public(loaded.SettingID); ok {
 		props["setting"] = publicSetting
 	}
+	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID && loaded.DayState != nil {
+		if howl, err := actions.LoadHowlNightGame(r, loaded); err == nil {
+			props["howlState"] = howl.Snapshot()
+		}
+	}
 	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID {
 		if loaded.SetupRoles != nil {
 			props["keeperSetupRoles"] = append([]string(nil), loaded.SetupRoles.V...)

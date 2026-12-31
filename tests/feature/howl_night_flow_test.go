@@ -42,7 +42,7 @@ func TestHowlNightFlowPersistsThroughKeeperActions(t *testing.T) {
 		string(settings.RoleWerewolf),
 		string(settings.RoleSeer),
 		string(settings.RoleBodyguard),
-		string(settings.RoleVillager),
+		string(settings.RoleMedium),
 		string(settings.RoleAmnesiac),
 	})
 	gameModel.SetupRoles = &roles
@@ -64,7 +64,7 @@ func TestHowlNightFlowPersistsThroughKeeperActions(t *testing.T) {
 	wolf := playerByRole(t, state, settings.RoleWerewolf)
 	bodyguard := playerByRole(t, state, settings.RoleBodyguard)
 	seer := playerByRole(t, state, settings.RoleSeer)
-	villager := playerByRole(t, state, settings.RoleVillager)
+	villager := playerByRole(t, state, settings.RoleMedium)
 	amnesiac := playerByRole(t, state, settings.RoleAmnesiac)
 	if amnesiac.PerceivedRole == "" {
 		t.Fatal("amnesiac should have a perceived role")

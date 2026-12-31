@@ -122,6 +122,8 @@ func Action(r *web.Request) *web.Response {
 		err = actions.EndHowlNightDay(r, &gameModel)
 	case "speak":
 		err = actions.HowlNightSpeak(r, &gameModel, form.PlayerID, form.Text)
+	case "keeper_say":
+		err = actions.HowlNightKeeperSpeak(r, &gameModel, form.Text)
 	case "open_charge":
 		err = actions.OpenHowlNightCharge(r, &gameModel, form.AccuserID, form.AccusedID)
 	case "cast_vote":

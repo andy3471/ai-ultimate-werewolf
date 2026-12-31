@@ -274,3 +274,18 @@ func (g *Game) ResolveHunterShot(ctx context.Context, targetID string) error {
 	g.checkWin()
 	return nil
 }
+
+func (g *Game) KeeperSpeak(text string) error {
+	if g.Status == StatusFinished {
+		return fmt.Errorf("the game has ended")
+	}
+	message := strings.TrimSpace(text)
+	if message == "" {
+		return fmt.Errorf("message cannot be empty")
+	}
+	if len([]rune(message)) > 1000 {
+		return fmt.Errorf("message must be under 1000 characters")
+	}
+	g.addEvent("keeper_say", "", "", message, map[string]any{"from": "keeper"})
+	return nil
+}

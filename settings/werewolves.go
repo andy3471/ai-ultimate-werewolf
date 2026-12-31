@@ -8,7 +8,6 @@ const (
 	RoleTracker   RoleID = "tracker"
 	RoleMedium    RoleID = "medium"
 	RoleHunter    RoleID = "hunter"
-	RoleVillager  RoleID = "villager"
 	RoleAmnesiac  RoleID = "amnesiac"
 	RoleWerewolf  RoleID = "werewolf"
 	RoleAlphaWolf RoleID = "alpha_wolf"
@@ -22,7 +21,7 @@ func StarterWerewolves() Setting {
 		Summary:    "An isolated moorland village under a long moon — classic werewolf paranoia with unreliable information.",
 		Version:    "1",
 		MinPlayers: 5,
-		MaxPlayers: 10,
+		MaxPlayers: 8,
 		Roles: []Role{
 			{
 				ID:         RoleSeer,
@@ -70,21 +69,12 @@ func StarterWerewolves() Setting {
 				Provenance: "generic-open",
 			},
 			{
-				ID:         RoleVillager,
-				Name:       "Villager",
-				Team:       TeamVillage,
-				Category:   "villager",
-				Summary:    "No special ability. Your voice and your vote are your tools.",
-				Ability:    "No special ability.",
-				Provenance: "generic-open",
-			},
-			{
 				ID:         RoleAmnesiac,
 				Name:       "Amnesiac",
 				Team:       TeamVillage,
 				Category:   "misled",
-				Summary:    "You believe you are a different Villager role that is not in play, and receive plausible false results.",
-				Ability:    "You are Village-aligned. The Keeper tells you that you are a different Villager role not assigned to you. You receive plausible but arbitrary results for that role. Your real ability does nothing.",
+				Summary:    "You believe you are a different Village role that is not in play, and receive plausible false results.",
+				Ability:    "You are Village-aligned. The Keeper tells you that you are a different Village role not assigned to you. You receive plausible but arbitrary results for that role. Your real ability does nothing.",
 				Provenance: "generic-open",
 			},
 			{
@@ -134,12 +124,10 @@ func StarterWerewolves() Setting {
 			RoleMedium,
 		},
 		SetupTables: map[int][]RoleID{
-			5:  {RoleWerewolf, RoleSeer, RoleBodyguard, RoleVillager, RoleAmnesiac},
-			6:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleAmnesiac},
-			7:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleVillager, RoleAmnesiac},
-			8:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleMedium, RoleVillager, RoleAmnesiac},
-			9:  {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleMedium, RoleHunter, RoleVillager, RoleAmnesiac},
-			10: {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleMedium, RoleHunter, RoleVillager, RoleVillager, RoleAmnesiac},
+			5: {RoleWerewolf, RoleSeer, RoleBodyguard, RoleHunter, RoleAmnesiac},
+			6: {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleAmnesiac},
+			7: {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleHunter, RoleAmnesiac},
+			8: {RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleTracker, RoleMedium, RoleHunter, RoleAmnesiac},
 		},
 	}
 }

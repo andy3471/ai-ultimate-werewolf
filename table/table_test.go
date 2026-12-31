@@ -8,6 +8,17 @@ import (
 	"app/settings"
 )
 
+const testPassiveRole settings.RoleID = "test_passive"
+
+func testSetting() settings.Setting {
+	setting := settings.StarterWerewolves()
+	setting.Roles = append(setting.Roles, settings.Role{
+		ID: testPassiveRole, Name: "Tester", Team: settings.TeamVillage, Category: "villager",
+		Summary: "Test-only passive role.", Ability: "Test-only passive role.", Provenance: "test",
+	})
+	return setting
+}
+
 func newTestGame(t *testing.T, roles []settings.RoleID, keeper Keeper) (*Game, map[string]*Player) {
 	t.Helper()
 	if keeper == nil {
@@ -21,7 +32,7 @@ func newTestGame(t *testing.T, roles []settings.RoleID, keeper Keeper) (*Game, m
 			Controller: ControllerHuman,
 		}
 	}
-	game, err := NewGame(context.Background(), "game-1", settings.StarterWerewolves(), seats, roles, keeper)
+	game, err := NewGame(context.Background(), "game-1", testSetting(), seats, roles, keeper)
 	if err != nil {
 		t.Fatalf("NewGame: %v", err)
 	}
@@ -60,7 +71,7 @@ func TestStarterWerewolvesAmnesiacRoleDecision(t *testing.T) {
 		settings.RoleWerewolf,
 		settings.RoleAmnesiac,
 		settings.RoleBodyguard,
-		settings.RoleVillager,
+		testPassiveRole,
 		settings.RoleHunter,
 	}
 	keeper := KeeperFunc(func(_ context.Context, ruling Ruling) (string, error) {
@@ -100,7 +111,7 @@ func TestNightProtectionAndPrivateSeerResult(t *testing.T) {
 		settings.RoleWerewolf,
 		settings.RoleSeer,
 		settings.RoleBodyguard,
-		settings.RoleVillager,
+		testPassiveRole,
 		settings.RoleHunter,
 	}
 	game, _ := newTestGame(t, roles, nil)
@@ -145,7 +156,7 @@ func TestNightKillHunterShotAndVillageWin(t *testing.T) {
 		settings.RoleHunter,
 		settings.RoleSeer,
 		settings.RoleBodyguard,
-		settings.RoleVillager,
+		testPassiveRole,
 	}
 	game, players := newTestGame(t, roles, nil)
 	submitNightTargets(t, game, map[string]string{
@@ -188,7 +199,7 @@ func TestDeadPlayersSpeakAndFinalVoteIsSpentOnce(t *testing.T) {
 		settings.RoleSeer,
 		settings.RoleBodyguard,
 		settings.RoleTracker,
-		settings.RoleVillager,
+		testPassiveRole,
 	}
 	game, players := newTestGame(t, roles, nil)
 	submitNightTargets(t, game, map[string]string{
@@ -255,7 +266,7 @@ func TestSuccessfulChargeBanishesAndEndsDay(t *testing.T) {
 		settings.RoleAlphaWolf,
 		settings.RoleBodyguard,
 		settings.RoleSeer,
-		settings.RoleVillager,
+		testPassiveRole,
 	}
 	game, players := newTestGame(t, roles, nil)
 	submitNightTargets(t, game, map[string]string{
@@ -311,7 +322,7 @@ func TestTrackerAndMediumActions(t *testing.T) {
 		settings.RoleTracker,
 		settings.RoleMedium,
 		settings.RoleBodyguard,
-		settings.RoleVillager,
+		testPassiveRole,
 	}
 	game, players := newTestGame(t, roles, nil)
 	if len(game.nightPrompts) != 3 {
@@ -354,7 +365,7 @@ func TestTrackerAndMediumActions(t *testing.T) {
 	}
 	results := game.PrivateResultsFor("p3")
 	last := results[len(results)-1]
-	if last.Value != string(settings.RoleVillager) || last.Label != "Villager" {
+	if last.Value != string(testPassiveRole) || last.Label != "Tester" {
 		t.Fatalf("medium result = %+v", last)
 	}
 	trackerNight2 := game.PrivateResultsFor("p2")
@@ -381,7 +392,7 @@ func TestAlphaWolfCanBlockInfoAndProtection(t *testing.T) {
 			settings.RoleAlphaWolf,
 			settings.RoleSeer,
 			settings.RoleBodyguard,
-			settings.RoleVillager,
+			testPassiveRole,
 		}
 		keeperCalls := 0
 		keeper := KeeperFunc(func(_ context.Context, ruling Ruling) (string, error) {
@@ -426,7 +437,7 @@ func TestAlphaWolfCanBlockInfoAndProtection(t *testing.T) {
 			settings.RoleAlphaWolf,
 			settings.RoleSeer,
 			settings.RoleBodyguard,
-			settings.RoleVillager,
+			testPassiveRole,
 		}
 		game, players := newTestGame(t, roles, nil)
 		submitNightTargets(t, game, map[string]string{
@@ -458,7 +469,7 @@ func TestAmnesiacReceivesKeeperFalseInfo(t *testing.T) {
 		settings.RoleAmnesiac,
 		settings.RoleBodyguard,
 		settings.RoleHunter,
-		settings.RoleVillager,
+		testPassiveRole,
 	}
 	keeper := KeeperFunc(func(_ context.Context, ruling Ruling) (string, error) {
 		switch ruling.Kind {
@@ -499,8 +510,8 @@ func TestPackWinsWhenTwoPlayersRemain(t *testing.T) {
 		settings.RoleWerewolf,
 		settings.RoleBodyguard,
 		settings.RoleSeer,
-		settings.RoleVillager,
-		settings.RoleVillager,
+		testPassiveRole,
+		testPassiveRole,
 	}
 	game, _ := newTestGame(t, roles, nil)
 	submitNightTargets(t, game, map[string]string{

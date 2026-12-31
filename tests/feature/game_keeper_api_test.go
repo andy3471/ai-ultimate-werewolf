@@ -43,7 +43,7 @@ func TestKeeperConsoleSetupStartAndActions(t *testing.T) {
 		string(settings.RoleWerewolf),
 		string(settings.RoleSeer),
 		string(settings.RoleBodyguard),
-		string(settings.RoleVillager),
+		string(settings.RoleMedium),
 		string(settings.RoleAmnesiac),
 	}
 	// Non-keepers cannot use keeper endpoints.

@@ -7,7 +7,7 @@ func TestStarterWerewolvesHasCompleteDeterministicSetups(t *testing.T) {
 	if setting.ID != StarterWerewolvesID || setting.Name == "" || setting.Monster != "Werewolves" {
 		t.Fatalf("unexpected setting identity: %+v", setting)
 	}
-	if setting.MinPlayers != 5 || setting.MaxPlayers != 10 {
+	if setting.MinPlayers != 5 || setting.MaxPlayers != 8 {
 		t.Fatalf("player range = %d-%d", setting.MinPlayers, setting.MaxPlayers)
 	}
 
@@ -62,11 +62,11 @@ func TestValidateSetup(t *testing.T) {
 		name  string
 		roles []RoleID
 	}{
-		{"too few players", []RoleID{RoleWerewolf, RoleSeer, RoleBodyguard, RoleVillager}},
-		{"missing werewolf", []RoleID{RoleSeer, RoleBodyguard, RoleTracker, RoleVillager, RoleAmnesiac}},
-		{"wrong pack count", []RoleID{RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleVillager}},
-		{"duplicate unique role", []RoleID{RoleWerewolf, RoleSeer, RoleSeer, RoleBodyguard, RoleVillager}},
-		{"unknown role", []RoleID{RoleWerewolf, RoleID("witch"), RoleSeer, RoleBodyguard, RoleVillager}},
+		{"too few players", []RoleID{RoleWerewolf, RoleSeer, RoleBodyguard}},
+		{"missing werewolf", []RoleID{RoleSeer, RoleBodyguard, RoleTracker, RoleHunter, RoleAmnesiac}},
+		{"wrong pack count", []RoleID{RoleWerewolf, RoleAlphaWolf, RoleSeer, RoleBodyguard, RoleHunter}},
+		{"duplicate unique role", []RoleID{RoleWerewolf, RoleSeer, RoleSeer, RoleBodyguard, RoleHunter}},
+		{"unknown role", []RoleID{RoleWerewolf, RoleID("witch"), RoleSeer, RoleBodyguard, RoleHunter}},
 	}
 	for _, tc := range cases {
 		if err := setting.ValidateSetup(tc.roles); err == nil {
@@ -81,7 +81,7 @@ func TestSetupForReturnsCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first[0] = RoleVillager
+	first[0] = RoleHunter
 	second, err := setting.SetupFor(5)
 	if err != nil {
 		t.Fatal(err)

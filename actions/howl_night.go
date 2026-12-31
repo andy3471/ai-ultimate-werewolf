@@ -298,3 +298,14 @@ func mapTableWinner(winner settings.Team) *models.GameTeam {
 		return nil
 	}
 }
+
+func HowlNightKeeperSpeak(ctx context.Context, gameModel *models.Game, text string) error {
+	state, err := LoadHowlNightGame(ctx, gameModel)
+	if err != nil {
+		return err
+	}
+	if err := state.KeeperSpeak(text); err != nil {
+		return err
+	}
+	return saveHowlNightState(ctx, gameModel, state)
+}
