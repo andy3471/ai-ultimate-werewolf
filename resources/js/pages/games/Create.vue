@@ -223,10 +223,17 @@ function submit() {
                             :class="
                                 role.team === 'pack'
                                     ? 'border-red-300/25 bg-red-950/30 text-red-100'
-                                    : 'border-amber-100/10 bg-dark-tertiary text-stone-200'
+                                    : role.category === 'misled'
+                                      ? 'border-indigo-300/30 bg-indigo-950/35 text-indigo-100'
+                                      : 'border-amber-100/10 bg-dark-tertiary text-stone-200'
                             "
                         >
                             {{ role.name }}
+                            <span
+                                v-if="role.category === 'misled'"
+                                class="text-[9px] tracking-wide uppercase opacity-70"
+                                >misled</span
+                            >
                         </span>
                     </div>
                 </div>

@@ -1,525 +1,2068 @@
-# Product Direction Plan: Werewolves & Other Monsters
-
-Product name: **Werewolves & Other Monsters**.
-
-> No code changes until this plan is approved.
-> Reference PDFs were used only for private mechanical orientation. No wording,
-> character names, script names, layout, icons, or examples from the reference game
-> are imported.
-
-## Product Shape
-
-A social-deduction game platform built around **Settings** — think of each Setting as a
-different town/world with its own thematically consistent cast:
-
-- Each Setting is a self-contained town/world with its own cast of characters and monsters.
-  Roles stay thematically consistent with that Setting: a Werewolves town has village and
-  werewolf characters; a Witches town has witches/coven characters; save monster-specific
-  roles like `Witch` for **The Burning Season** rather than mixing them into Howl Night.
-- Different Settings can have different monsters, teams, win conditions, night orders,
-  and special rules, while sharing one engine and one play surface.
-- The first Setting is **Howl Night** — Werewolves, deliberately compact and
-  beginner-friendly. Every Setting gets a camp movie-poster title and tagline, e.g.
-  **The Salem Scream** — Witches, **Fangs Over Paris** — Vampires,
-  **The Vanishing at Roanoke** — Ghosts, **The Point Pleasant Panic** — Cryptids.
-- Human players are the default experience. AI players and AI moderation are optional
-  enhancements that fill seats or run the game when a human Keeper is not available.
-
-### Naming direction
-
-- Product name: **Werewolves & Other Monsters**.
-- Setting display names are camp movie-poster titles with a tagline and monster-theme
-  subtitle, not a fixed formula. Current working title: **Howl Night** — Werewolves.
-  Future examples: **The Salem Scream** — Witches, **Fangs Over Paris** — Vampires,
-  **The Vanishing at Roanoke** — Ghosts, **The Point Pleasant Panic** — Cryptids.
-- Internal Setting IDs stay stable and generic (`starter-werewolves` for Howl Night) so
-  display title/tagline/poster text can be renamed later without migrating data or code.
-- All Setting names remain provisional until a trademark/domain/class search is done before
-  public launch. Avoid names already used by tabletop/party games and avoid anything
-  visually or verbally close to the reference game.
-
-## Legal / Originality Guardrails
-
-1. Write every rule, ability, example, and help page from scratch.
-2. Use our own vocabulary:
-   - `Keeper` (human or AI moderator; never "Storyteller")
-   - `Setting` for a themed monster roster (never "Trouble Brewing", etc.)
-   - `Villagers`, `Misled`, `Pack` (not Townsfolk/Minion/Demon/Outsider)
-   - `charge`, `defense`, `vote`, `banish`, `resolve`
-   - `Amnesiac` for the misled/ambiguous role
-3. No character names, ability wording, script compositions, examples, art, or UI motifs
-   copied from the reference game. Mechanics can share genre DNA; expression must be ours.
-4. Keep an internal provenance/design log for ships: rules and characters authored in this
-   repo, not lifted from a source PDF.
-5. Before launch: legal review + trademark search for product name and Setting names.
-
-### Naming policy (open/generic vs protected)
-
-We may use only:
-
-- **Generic/open werewolf vocabulary** that predates and is shared across open/public
-  variants: `Werewolf`, `Wolf`, `Pack`, `Villager`, `Seer`, `Hunter`, `Guard`/`Bodyguard`,
-  `Witch` (only as a plain generic role if needed), plus ordinary words such as `night`,
-  `day`, `vote`, `village`.
-- **Original names** written for this product: `Keeper`, `Setting`.
-- **Generic-open names:** `Seer`, `Bodyguard`, `Tracker`, `Medium`, `Hunter`, `Villager`, `Werewolf`, `Witch`,
-  `Amnesiac`, `Pack` (written with our own ability text).
-
-We must **not** use:
-
-- Brand/product names or closely similar marks from Bezier Games or other publishers
-  (for example `Ultimate Werewolf`, `One Night Ultimate Werewolf`, `Werewords`, or names
-  closely styled after them).
-- Distinctive role names from Bezier Games titles (for example `Troublemaker`, `Robber`,
-  `Insomniac`, `Doppelgänger` as their branded role names), or from the reference game
-  (`Storyteller`, `Townsfolk`, `Outsider`, `Minion`, `Demon`, `Trouble Brewing`,
-  `Washerwoman`, `Librarian`, `Investigator`, `Chef`, `Empath`, `Fortune Teller`,
-  `Undertaker`, `Monk`, `Ravenkeeper`, `Virgin`, `Slayer`, `Soldier`, `Mayor`, `Butler`,
-  `Drunk`, `Recluse`, `Saint`, `Poisoner`, `Spy`, `Scarlet Woman`, `Baron`, `Imp`, etc.).
-- Any ability text, script layout, iconography, sample examples, or signature combination
-  of roles from those games.
-
-Prefer familiar character archetypes and generic-open werewolf role names wherever a
-clean mapping exists (`Seer`, `Bodyguard`, `Tracker`, `Medium`, `Hunter`, `Villager`,
-`Werewolf`, `Witch`, `Amnesiac`), while every ability description is our own wording.
-Names should read as character archetypes players already understand, not invented
-mood words. Each shipped role gets a provenance tag: `original` or `generic-open`.
-
-## Core Rules (Original Baseline)
-
-These are the shared baseline rules; individual Settings may override details.
-
-### Teams and victory
-
-- **Villagers** (including Misled roles) win when no Pack-aligned threats remain alive.
-- **Pack** wins when only two players remain alive, or all Villagers are gone.
-- Future Settings may define other monster factions or neutral win conditions.
-
-### Setup
-
-- One Keeper runs the game and is not a player seat. The Keeper may be human or AI.
-- Every player gets one secret role from the chosen Setting.
-- Dead roles are hidden until the game ends; public announcements say who died, not what
-  they were.
-- A misled player is given a false role identity and plausible false results, as defined
-  by their role.
-
-### Night
-
-1. The Keeper runs the Setting's ordered wake list.
-2. Monsters choose victims or targets; information roles receive private results.
-3. Protective/disruptive effects resolve in Setting order. Conflicts are resolved from
-   enumerated legal outcomes (see Keeper rulings).
-4. Dawn announces only public facts: who died or that nobody died. Roles stay hidden.
-5. First-night rules are Setting-defined (Werewolves allows a night-one Pack kill).
-
-### Day
-
-- **Discussion is always open and free-form.** Living and dead players can keep talking,
-  interrupt, accuse, defend, and strategize. There is no required speaker order.
-- **Charge:** each living player may make one formal charge per day against another living
-  player. A charge opens a short defense and then a vote.
-- **Vote:** all living players vote on each charge. Dead players keep their voice and each
-  has one **Final Vote** token for the whole game, usable on any single vote. A majority of
-  living players (more than half) is required to banish the charged player.
-- **One banishment per day:** after a successful charge, the day ends and night begins.
-  Failed charges leave the day open for other charges.
-- The table may end the day with no banishment by agreement, timeout, or Keeper call.
-- Dead players cannot charge or use role abilities, but can speak and spend their one
-  Final Vote token.
-
-### Keeper rulings and ambiguity
-
-- Printed ability text wins first; then Setting resolution order; then a bounded legal
-  choice.
-- The engine enumerates legal options for ambiguous cases.
-- A human Keeper picks an option in the console.
-- An AI Keeper returns a structured choice from the same legal list, considering game
-  state and balance, and logs the decision for audit/replay.
-- The Keeper can never invent an outcome outside the rule engine.
-
-## Settings
-
-A Setting defines:
-
-- place, era, tone, and cast list
-- teams and win conditions
-- setup tables by player count
-- night wake order and resolution order
-- role abilities and legal ambiguity points
-- public/private announcement templates and original narration text
-- optional variant hooks (e.g. alternate win condition, special day phase)
-
-### Setting 1: Howl Night — Werewolves (starter)
-
-Internal setting ID: `starter-werewolves` (stable; display name/tagline can be renamed).
-
-Theme: an isolated moorland village under a long moon — inspired by Dartmoor folklore,
-classic werewolf paranoia with unreliable information. Tuned initially for 5–10 players.
-
-**Villagers**
-
-| Role | Original ability |
-| --- | --- |
-| Seer | Each night choose a living player; learn whether they are Pack-aligned or Village-aligned. |
-| Bodyguard | Each night choose a living player other than yourself; they cannot die to the Pack tonight. Cannot repeat the same target on consecutive nights. |
-| Tracker | Each night choose a living player; learn whether that player woke during the night. |
-| Medium | Once per game at night choose a dead player; learn their true role. |
-| Hunter | When you die, choose a living player; they die too. |
-| Villager | No special ability. |
-
-**Misled**
-
-| Role | Original ability |
-| --- | --- |
-| Amnesiac | Village-aligned. The Keeper tells you that you are a different Villager role that is not actually assigned to you. You receive plausible but arbitrary results for that role. Your real ability does nothing. |
-
-**Pack**
-
-| Role | Original ability |
-| --- | --- |
-| Werewolf | Each night choose a living player; they die unless protected. Wins with Pack when only two players remain alive. |
-| Alpha Wolf | Knows the Werewolf. Once per game at night choose a living player; their ability fails tonight and the Keeper may supply a plausible false result if it would reveal information. Wins with Pack. |
-
-Setup bands will be deterministic and test-covered; example first pass:
-- 5: Werewolf, Seer, Bodyguard, Villager, Amnesiac
-- 6–7: add Alpha Wolf and Tracker plus Villager to fill
-- 8–10: add Medium and Hunter plus Villager to fill
-
-### Future Settings (shape, not locked names)
-
-Settings are camp movie-poster titles with the monster theme as subtitle. After Howl
-Night, future Settings should have a distinct monster identity and at least one mechanic
-that does not exist in this first Setting, for example:
-- **The Salem Scream** — Witches: curses, charms, and shifting loyalties
-- **Fangs Over Paris** — Vampires: bloodlines, invitations, and night visitors
-- **The Vanishing at Roanoke** — Ghosts: disappearances, possession, or lingering dead influence
-- **The Point Pleasant Panic** — Cryptids: local legends and strange sightings
-
-We should prove the engine supports one non-werewolf Setting before building a large roster
-of them.
-
-## Privacy and Visibility
-
-Human games are private by default. Two independent controls:
-
-### 1) Lobby access
-
-- **Public game:** listed on homepage/lobby list; anyone can see it exists and join open
-  human seats (if configured).
-- **Private game:** never listed. Creator receives a share link that allows invited people
-  to view the lobby and claim seats.
-- Share links are revocable, optionally expiring, and scoped (`join`, `watch`).
-
-### 2) Observation / spectating
-
-- Default for any game containing human players: **participants only**. No one can watch
-  or read the live game unless explicitly shared by the host/Keeper.
-- Explicit spectator options:
-  - **Participants only** (default for human games)
-  - **Watch link** — a shareable, revocable link for listen-only/read-only spectators
-  - **Public watch** — visible to anyone (opt-in; reasonable for show games/AI-only)
-- AI-only games can default to public/replay-friendly, matching current behavior.
-- Even on a public joinable game, players and their private roles are not automatically
-  observable until the host explicitly enables sharing/watching.
-- Sharing rules apply separately to live view and replays:
-  - private/human games keep replays private by default
-  - a watch link can be regenerated/revoked
-  - no hidden roles, private night actions, Keeper log, or Pack-only audio ever reach a
-    spectator token; states are server-filtered per viewer
-- If a watch link is active, participants should see a small indicator ("Watch link on").
-- Public discovery shows only public joinable games; private games never appear in lists,
-  stats, or public replays.
-
-## Iconography and Placeholder Art
-
-We want strong visual identity without shipping unlicensed or unfinished art:
-
-### Who chooses the roles?
-
-- The **Setting** is public knowledge: it defines the full role pool, role copy limits,
-  team balance constraints, and legal composition rules by player count.
-- Players know the Setting and its possible roles, but **not which roles are actually in
-  play** in this game — that is the core uncertainty.
-- There is **no auto-picked/recommended cast**. The **Keeper** always chooses the exact
-  cast from the Setting's legal options before roles are assigned.
-- A **human Keeper** picks the cast in the Keeper console; the host cannot choose it
-  unless they are also the Keeper.
-- An **AI Keeper** picks from the same legal options using player count/state/balance,
-  records the decision in the Keeper log, and never invents roles or composition rules
-  outside the Setting.
-- The engine validates the chosen cast against the Setting rules and rejects illegal
-  compositions. Role assignments to individual players are shuffled secretly. The exact
-  cast is revealed only at game end (or to the Keeper).
-
-### Setting key art (camp movie posters)
-
-- Every Setting has a 2:3 movie-poster key art image: bold title, tagline, monster subtitle,
-  and an original camp B-movie composition.
-- The poster is inspired by camp film **tropes** (drive-in creature feature, 80s teen
-  horror-comedy, folk horror, exploitation poster), never by copying an existing film
-  poster, title, actor likeness, logo, or character.
-- Setting title/tagline/subtitle live in Setting metadata and are rendered as UI text over
-  the artwork where possible; generated art should not bake in final typography unless
-  replaced by an original layout.
-
-### Role icons (SVG)
-
-- Every role gets a compact SVG icon for seat tokens, role cards, and logs.
-- Icons are original geometric/silhouette marks with a consistent visual system (limited
-  palette, heavy outline/poster print feel, readable at 24–64 px).
-- Avoid copying or closely echoing role iconography from any existing social-deduction
-  game.
-
-### Non-negotiable placeholder rule
-
-Anything generated (AI image, AI SVG, code-generated prototype icon, placeholder poster)
-is marked as temporary and must be visibly watermarked until replaced:
-
-- **Poster art:** embedded visible watermark `AI PLACEHOLDER — REPLACE BEFORE LAUNCH`
-  (diagonal or footer, cannot be cropped off trivially) plus `NOT FINAL ART` label.
-- **SVG role icons:** visible `PLACEHOLDER` watermark/band inside the SVG, plus
-  `<title>AI placeholder — replace before launch</title>` and
-  `data-asset-status="ai-placeholder"` on the root `<svg>`.
-- **Manifest:** every asset is recorded in an art manifest (e.g.
-  `resources/art/manifest.json`) with:
-  - `path`, `setting_id`, `kind` (`poster`, `role_icon`, `logo`, `background`)
-  - `status` (`ai-placeholder` | `final-original`)
-  - `ai_generated` (bool), `replacement_required` (bool)
-  - generation prompt/source note, created date, replacement notes
-- **Development visibility:** placeholder assets always show the watermark in dev/local
-  builds. No code path may hide the watermark while the asset is still marked
-  `ai-placeholder`.
-- **Launch gate:** a build/test check fails if any shipped asset in the manifest still has
-  `replacement_required: true` or `status: ai-placeholder`. Replace the asset, regenerate
-  as original/commissioned art with clean rights, update the manifest, then remove the
-  placeholder watermark only in the final original asset.
-- **No mixed provenance:** final assets must be original commissioned/self-authored work
-  with recorded rights; AI-generated placeholders are never treated as final shipped art.
-
-## Homepage and Navigation (Human-First)
-
-The current homepage is built around watching AI models play. That no longer matches the
-product and should be redesigned around getting a human table together:
-
-1. **Primary hero action**
-   - Main CTA: **Start a lobby** (authed) / **Sign in to play** (guest).
-   - Secondary: **Join with a link or code** for private games and invite links.
-   - One short line explains AI is available optionally: "Add AI players or an AI Keeper
-     if you need them." AI is not the headline.
-2. **Open tables** (primary list)
-   - Public games with open human seats, showing Setting, player count/open seats, host
-     name, ready state, and Join.
-   - Only genuinely joinable public lobbies appear here. Full or running games do not.
-3. **Watch / replays** (secondary, visually lower priority)
-   - Separate "Watch" area for public live games and public replays.
-   - Human games only appear if the host explicitly enabled public watch/share.
-   - AI-only public showcase games can still appear here, clearly labeled, but are not
-     the default homepage content.
-4. **Private games**
-   - Never listed. Join via share link or code on the homepage; private lobby page shows
-     only invited participants and Keeper.
-5. **When logged in**
-   - Show "Continue your lobby" / your open tables first, then Open tables, then Watch.
-6. **Copy and metadata**
-   - Rewrite `Welcome.vue`, `Rules.vue`, page titles/meta descriptions, and marketing
-     strings to lead with playing with friends and hidden monsters.
-   - Remove "watch AI models play", "language models in every seat", and similar
-     AI-first messaging from primary surfaces. Mention optional AI seats/AI Keeper in
-     lobby creation and an "AI showcase" secondary area.
-7. **Header/nav**
-   - Primary nav: Home, Play / Open tables, Rules.
-   - Watch and AI showcase are secondary; creation is never an AI-only default flow.
-
-## Human-First Flow
-
-### Concrete code changes required (default flips)
-
-Human-first is a code default change, not only labeling:
-
-1. **Create game defaults**
-   - Replace `buildDefaultPlayers` in `resources/js/pages/games/Create.vue`, which currently
-     generates 5–7 AI seats, with an all-human default setup (e.g. 7 open human seats) and
-     the host auto-seated.
-   - AI seats become an explicit per-seat toggle/add action; model/personality pickers only
-     appear for AI seats. Keep an explicit "AI-only game" secondary mode for the classic
-     spectator format.
-2. **Server validation and normalization**
-   - In `handlers/games`, `PlayerInput` controller normalization currently falls back to
-     `ai`; change new-flow default to `human`. Provider/model/personality remain required
-     only for AI seats and ignored/empty for humans.
-   - `game/setup.go` must also default an omitted controller to `human`; never infer AI
-     from missing provider/model data.
-   - Add `keeper_mode` defaulting to `human`; AI Keeper is explicit opt-in. Require a
-     Keeper assignment before start (host may be Keeper or a player; another joined user
-     can be Keeper).
-3. **Lobby behavior**
-   - Host auto-claims the first human seat when playing; otherwise host can choose the
-     Keeper console role. Open human seats stay unclaimed until another person joins.
-   - Start blocks on unclaimed human seats and unready players; empty seats are not
-     silently converted to AI.
-   - AI filling is an explicit host action at lobby time ("Fill empty seats with AI"),
-     never automatic.
-4. **Tests**
-   - Feature tests assert the default create flow creates human seats, zero AI seats,
-     host claimed, human Keeper, and no provider/model requirements.
-   - Existing classic AI-game path (explicit AI-only mode) still passes.
-   - Private/public + watch-link tests cover default non-observability for human games.
-
-### Revised Create → Lobby Flow
-
-The create screen is a short setup form, not a seat editor:
-
-1. **Create screen (first screen)**
-   - Choose **Setting** (e.g. Howl Night), **player count** (5–12), and table-level options
-     (visibility, who can watch).
-   - Nothing per-seat is configured here; no AI models/personalities here.
-   - Submitting creates a lobby with `N` open player seats and an open Keeper seat.
-2. **Lobby screen (second screen)**
-   - Any authenticated user can claim **any open player seat** or the **Keeper seat**.
-   - Claiming is by seat, not "first open seat": clicking an open seat claims that seat;
-     clicking an open Keeper seat claims Keeper.
-   - The host/admin can add or remove empty seats in the lobby (within Setting limits).
-   - A claim shows who holds the seat; leaving frees it back to open.
-   - Keeper seat shows Human (claimed user) or Open (will become AI if not claimed).
-3. **Start**
-   - The host/admin presses **Start**; every unclaimed player seat is automatically filled
-     with an AI player (generated name + default provider/model/personality from available
-     providers).
-   - If the Keeper seat is still unclaimed, Start fills it with an **AI Keeper**; if claimed
-     by a human, that human is the Keeper.
-   - Claimed human players keep their seats and ready state; unclaimed seats are not left
-     open or blocking start.
-   - Keeper always chooses the cast from legal Setting roles before/at start; no
-     auto-recommended cast.
-4. **Seat naming**
-   - Human player seats are always `Open seat` until claimed; then the user's account name.
-   - AI seats are the only seats with generated names (broad pool, rerollable before start).
-
-### Create / Lobby
-
-- Host chooses Setting and total seats; the Keeper chooses the exact cast from the Setting pool.
-- Human seats have no name field: they display as `Open seat` until claimed, then use the
-  player's account name. The server ignores client-supplied names for human seats. AI seats
-  are the only seats with generated names (from a broad name pool, editable/rerollable).
-- Seats default to human; host can convert individual empty seats to AI seats.
-- Keeper selection: **human Keeper** (default when available) or **AI Keeper** (opt-in).
-- On the setup page, the Keeper selector lives **inside the circle** as the centered
-  action hub (replacing the phase seal while configuring the table), with a visible
-  Human/AI indicator and description.
-- The setup sidebar is split into clearly separate cards: **Table settings** (privacy,
-  observation, table-wide info) and **Selected seat** (seat type/name/provider/model/
-  personality only), never mixing seat-level and table-level controls.
-- Host can host as Keeper, claim a player seat, or fill a seat and assign another Keeper.
-- Start requires all human seats claimed and ready + a Keeper assigned.
-- AI seats can be filled at start (model/provider/personality) or auto-filled when the host
-  explicitly chooses "fill empty seats with AI".
-
-### In-game
-
-- Living and dead human players stay in the same voice room and can keep talking.
-- Day has no strict turns; human speech and AI responses share the floor with human
-  priority and push-to-talk/barge-in.
-- Circle actions: charge a selected player, vote; dead players see one Final Vote token.
-- Keeper console (human) shows private wake queue, results entry, vote counts, legal
-  ruling prompts, timer, and day controls.
-- AI Keeper uses the same legal options and prompts, with audited choices and original
-  narration.
-- Spectators (only when shared) get a read-only/live-listen view of public state.
-
-## Engine / Architecture Plan (No Code Yet)
-
-### Document model changes
-
-- `games`: `setting_id`, `setting_version`, `ruleset_version`, `visibility`
-  (`public` | `private`), `observation_mode` (`participants` | `watch_link` | `public`),
-  `keeper_mode` (`human` | `ai`), `keeper_user_id`, `day_number`, `day_state` JSON
-  (persisted headless-engine snapshot), `setup_roles` JSON (Keeper-chosen cast),
-  `banishment_used_today`, `share_link_version`.
-- `players`: actual `role`, `perceived_role`, `is_alive`, `final_vote_used`,
-  `charges_used_today`, `controller` (`human` | `ai`).
-- New:
-  - `game_share_links` (token hash, scope, expires_at, revoked_at)
-  - `game_votes` (charge/vote target, voter, vote_kind, token_spent, day)
-  - `game_keeper_decisions` (prompt, legal options, chosen option, actor, rationale)
-  - Settings/casts live in Go code first (`settings/werewolves`), versioned in repo.
-- Unify old/new engine behind setting-aware interfaces; keep classic games replayable,
-  migrate active/new games to new flow.
-
-### Engine modules
-
-- `settings/`: Setting interface, Howl Night definition, role hooks, night order, setup
-  tables, win conditions, narration copy.
-- `keeper/`: legal-option enumerator, human console service, AI structured adjudicator.
-- `game/`:
-  - NightRunner (ordered wake, private results, simultaneous resolution)
-  - DawnService (public deaths only, no role reveal)
-  - DayService (free talk, charge limits, defenses, day open/close)
-  - VoteService (living votes, Final Vote tokens, majority of living, one banishment)
-  - WinResolver (Setting-driven win checks)
-  - ViewerState (participant/living/dead/Keeper/spectator/private-link filtered)
-- `services/`: voice/transcript remains open for dead players; AI player prompts receive
-  only their own role knowledge + public history; AI Keeper receives full state with
-  legal options.
-
-### Event/state rules
-
-- No public broadcast of private night info, role identities, Keeper private prompts, or
-  Pack-only audio.
-- New event vocabulary: `night_result_public`, `death_public`, `charge_opened`,
-  `defense`, `vote_cast`, `vote_result`, `banish`, `keeper_decision_public` (if needed),
-  `game_over_full_reveal`.
-- Post-game reveal includes all roles and Keeper decisions; replay visibility follows the
-  game's share policy.
-
-## Implementation Snapshot (progress log)
-
-- **Settings / engine:** `settings` package with Howl Night (`starter-werewolves`), legal
-  setup validation, and no auto-recommended cast; `table` package headless engine with
-  snapshot/restore; `actions/howl_night.go` persists state in `games.day_state` and
-  exposes Keeper actions (night, day, speech, charge, vote, hunter shot).
-- **Lobby / privacy:** human-first seat defaults, Open seat naming + AI-only generated
-  names, human/AI Keeper selector in the setup circle, private/public games with scoped
-  revocable share links, participants-only observation by default.
-- **Revised lobby flow (in progress):** open-lobby create, claim any seat/Keeper, admin add/remove seats, start auto-fills unclaimed seats with AI/AI Keeper.
-- **Keeper API:** `/api/games/{game}/keeper` (state), `/keeper/setup` (Keeper-chosen cast),
-  `/keeper/actions` (wake/day/charge/vote actions); Howl Night start branches to the new
-  state engine while classic AI-only path stays intact.
-- **UI:** Create/Show/Homepage/Index human-first updates, center Keeper HUD/indicator, share
-  link panel, placeholder cartoon/icon plan documented for future assets. Game page uses a
-  left **Setting** slideover (full Setting roster, never exact cast) and a right **Chat
-  log** slideover containing log/voice/sharing controls instead of a fixed right column.
-  Remaining UI work: replace legacy classic Rules/role-mix panels with the full Setting
-  roster and hide actual in-play cast during active games.
-
-## Delivery Milestones
-
-### Milestone 0 — Plan approval (current)
-
-- Agree brand/working title, core loop, Howl Night roster, privacy model, milestone order.
-- No code changes yet.
-
-### Milestone 1 — Headless engine
-
-- Setting registry + Howl Night; new schema; night/day/vote/day-end/win flow; dead Final
-  Vote; Keeper legal-option interface; no-role-reveal; tests for every role and edge case.
-
-### Milestone 2 — Lobby, privacy, Keeper console
-
-- Public/private games + scoped share links; spectator opt-in + filtered state;
-  human-first seat setup; human/AI Keeper selection; console for wake/results/rulings.
-
-### Milestone 3 — Playable UI + voice
-
-- New brand/rules pages; circle charge/vote/dead-vote interactions; hidden-death reveals;
-  open voice for living+dead; AI seat/adjudicator integration.
-
-### Milestone 4 — AI Keeper and second monster Setting
-
-- AI Keeper state-aware decisions and narration; AI seat tuning.
-- Prove generic Setting support with one non-werewolf Setting.
-
-### Milestone 5 — Hardening and launch approval
-
-- Replay privacy, quota/admin, reconnect/timeouts, legal copy audit, local full playtest,
-  then deployment only after explicit approval.
+<script setup lang="ts">
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import GameBackdrop from '@/components/game/GameBackdrop.vue';
+import GameLog from '@/components/game/GameLog.vue';
+import GameTable from '@/components/game/GameTable.vue';
+import HumanActionPanel from '@/components/game/HumanActionPanel.vue';
+import RoleTooltip from '@/components/game/RoleTooltip.vue';
+import VoiceRoomControls from '@/components/game/VoiceRoomControls.vue';
+import { useAudioQueue } from '@/composables/useAudioQueue';
+import { useGameChannel } from '@/composables/useGameChannel';
+import { usePresence } from '@/composables/usePresence';
+import GameLayout from '@/layouts/GameLayout.vue';
+import {
+    formatDateTime,
+    gameStatusMeta,
+    modelLabel,
+    phaseDescription as defaultPhaseDescription,
+    providerColor,
+    isVisibleLogEvent,
+    roleEntries as buildRoleEntries,
+    roleMeta,
+    winnerDisplay,
+} from '@/lib/game';
+import { routes } from '@/routes';
+import type {
+    GameData,
+    GameEventData,
+    GameRole,
+    GameTeam,
+    PlayerData,
+    SettingData,
+} from '@/types';
+
+type ShareLink = {
+    id: string;
+    scope: 'join' | 'watch';
+    created_at: string;
+};
+
+const props = withDefaults(
+    defineProps<{
+        game: GameData;
+        canStart: boolean;
+        canEnd: boolean;
+        canManage?: boolean;
+        canJoin?: boolean;
+        shareLinks?: ShareLink[];
+        setting?: SettingData | null;
+        keeperName?: string;
+        voiceEnabled?: boolean;
+    }>(),
+    {
+        canManage: false,
+        canJoin: true,
+        shareLinks: () => [],
+        setting: null,
+        keeperName: '',
+    },
+);
+
+const page = usePage();
+const authed = computed(() => Boolean(page.props.auth?.user));
+const currentUserId = computed(() => {
+    const user = page.props.auth?.user as { id?: string } | undefined;
+    return user?.id ? String(user.id) : '';
+});
+
+const starting = ref(false);
+const ending = ref(false);
+const settingOpen = ref(false);
+const chatOpen = ref(false);
+const selectedRoles = ref<string[]>([...(props.game.setup_roles ?? [])]);
+const castError = ref('');
+const shareBusy = ref(false);
+const shareError = ref('');
+const generatedShareUrl = ref('');
+const activeShareLinks = ref<ShareLink[]>([...(props.shareLinks ?? [])]);
+const showAllRoles = ref(false);
+const selectedPlayerId = ref<string | null>(null);
+const actionTargetIds = ref<string[]>([]);
+const actionTargetId = ref<string | null>(null);
+const replayActive = ref(false);
+const replayIndex = ref(0);
+const replayPlaying = ref(false);
+
+const polledGame = ref<GameData | null>(null);
+const currentGame = computed<GameData>(() =>
+    polledGame.value ? { ...props.game, ...polledGame.value } : props.game,
+);
+let statePollTimer: number | undefined;
+
+async function pollGameState() {
+    try {
+        const response = await fetch(routes.games.state(props.game.id), {
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) {
+            return;
+        }
+        const data = (await response.json()) as GameData;
+        polledGame.value = data;
+        for (const event of data.events ?? []) {
+            enqueueEventAudio(event);
+        }
+        if (currentPhase.value !== data.phase) {
+            currentPhase.value = data.phase;
+            phaseDescription.value = '';
+        }
+        currentRound.value = data.round;
+    } catch {
+        // Polling is the fallback when Reverb is unavailable.
+    }
+}
+
+const {
+    enqueue: enqueueAudio,
+    toggleMute,
+    unlock: unlockAudio,
+    clearQueue: clearAudioQueue,
+    interrupt: interruptAudio,
+    muted,
+    isPlaying: audioPlaying,
+    playingUrl,
+} = useAudioQueue();
+
+const seenAudioUrls = new Set<string>();
+for (const event of props.game.events ?? []) {
+    if (event.audio_url) {
+        seenAudioUrls.add(event.audio_url);
+    }
+}
+
+function enqueueAudioOnce(url: string | null | undefined) {
+    if (!url || seenAudioUrls.has(url)) {
+        return;
+    }
+    seenAudioUrls.add(url);
+    enqueueAudio(url);
+}
+
+function enqueueEventAudio(event: GameEventData) {
+    if (event.audio_url) {
+        enqueueAudioOnce(event.audio_url);
+    }
+}
+
+onMounted(() => {
+    function handleFirstClick() {
+        unlockAudio();
+        document.removeEventListener('click', handleFirstClick);
+    }
+    document.addEventListener('click', handleFirstClick);
+
+    function handleBargeIn() {
+        interruptAudio();
+    }
+    window.addEventListener('werewolf:barge-in', handleBargeIn);
+    onUnmounted(() =>
+        window.removeEventListener('werewolf:barge-in', handleBargeIn),
+    );
+
+    if (
+        window.location.search.includes('starting=1') &&
+        props.game.status === 'pending'
+    ) {
+        starting.value = true;
+        pollUntilStarted();
+    }
+});
+
+const { markPresence } = usePresence(props.game.id);
+
+const {
+    currentPhase,
+    currentRound,
+    phaseDescription,
+    narration: liveNarration,
+    events: liveEvents,
+    eliminatedPlayerIds,
+    revealedRoles,
+    winner: liveWinner,
+    winnerMessage,
+    ended: liveEnded,
+    narrating: liveNarrating,
+} = useGameChannel(props.game.id, {
+    onEvent(event) {
+        enqueueEventAudio(event);
+    },
+    onPhaseChanged(data) {
+        enqueueAudioOnce(data.narration_audio_url);
+    },
+});
+
+onMounted(() => {
+    pollGameState();
+    statePollTimer = window.setInterval(pollGameState, 2500);
+});
+
+onUnmounted(() => {
+    if (statePollTimer) {
+        window.clearInterval(statePollTimer);
+    }
+    stopReplayPlayback();
+});
+
+const allEvents = computed(() => {
+    const initial = currentGame.value.events || [];
+    const live = liveEvents.value || [];
+
+    const seen = new Set(initial.map((e) => e.id));
+    const merged = [...initial];
+    for (const event of live) {
+        if (!seen.has(event.id)) {
+            merged.push(event);
+            seen.add(event.id);
+        }
+    }
+
+    return merged;
+});
+
+const visibleEvents = computed(() =>
+    allEvents.value.filter((event) => isVisibleLogEvent(event)),
+);
+const replayEvents = computed(() => visibleEvents.value);
+const replayPrefixEvents = computed(() =>
+    replayActive.value
+        ? replayEvents.value.slice(0, replayIndex.value + 1)
+        : null,
+);
+const replayCurrentEvent = computed(() =>
+    replayActive.value ? (replayEvents.value[replayIndex.value] ?? null) : null,
+);
+
+const displayedLiveEvent = computed<GameEventData | null>(() => {
+    const events = visibleEvents.value;
+    const latest = events[events.length - 1] ?? null;
+    if (!latest) {
+        return null;
+    }
+    if (!muted.value && audioPlaying.value && playingUrl.value) {
+        for (let i = events.length - 1; i >= 0; i--) {
+            const event = events[i];
+            if (event?.audio_url === playingUrl.value) {
+                return event;
+            }
+        }
+    }
+    return latest;
+});
+
+const displayedEvent = computed<GameEventData | null>(() =>
+    replayActive.value ? replayCurrentEvent.value : displayedLiveEvent.value,
+);
+
+const phase = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.phase || currentGame.value.phase;
+    }
+    return currentPhase.value || currentGame.value.phase;
+});
+const round = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.round || currentGame.value.round;
+    }
+    return currentRound.value || currentGame.value.round;
+});
+const description = computed(() =>
+    replayActive.value
+        ? defaultPhaseDescription(phase.value)
+        : phaseDescription.value || defaultPhaseDescription(phase.value),
+);
+const winner = computed(() => {
+    if (replayActive.value) {
+        for (const event of replayPrefixEvents.value ?? []) {
+            if (
+                event.type === 'game_end' &&
+                typeof event.data?.winner === 'string'
+            ) {
+                return event.data.winner as GameTeam;
+            }
+        }
+        return null;
+    }
+    return liveWinner.value || currentGame.value.winner;
+});
+const winnerBanner = computed(() =>
+    winner.value ? winnerDisplay(winner.value) : null,
+);
+const tableNarration = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.type === 'narration'
+            ? (replayCurrentEvent.value.message ?? null)
+            : null;
+    }
+    if (displayedLiveEvent.value?.type === 'narration') {
+        return displayedLiveEvent.value.message ?? liveNarration.value;
+    }
+    return liveNarration.value;
+});
+const logEvents = computed(
+    () => replayPrefixEvents.value ?? allEvents.value,
+);
+
+const playerMap = computed(() => {
+    const map: Record<
+        string,
+        { name: string; provider: string; model: string }
+    > = {};
+    for (const player of currentGame.value.players) {
+        map[player.id] = {
+            name: player.name,
+            provider: player.provider,
+            model: player.model,
+        };
+    }
+    return map;
+});
+
+const isPending = computed(() => currentGame.value.status === 'pending');
+const showStartButton = computed(
+    () => isPending.value && props.canStart && humansReadyToStart.value,
+);
+const isEnded = computed(
+    () => liveEnded.value || currentGame.value.status === 'ended',
+);
+const isLive = computed(
+    () =>
+        currentGame.value.status === 'running' ||
+        (!!currentPhase.value &&
+            currentPhase.value !== 'lobby' &&
+            currentPhase.value !== 'game_over'),
+);
+const showHumanActions = computed(
+    () =>
+        isLive.value &&
+        !!currentGame.value.viewer_player_id &&
+        !replayActive.value,
+);
+const isFinished = computed(
+    () =>
+        currentGame.value.status === 'finished' ||
+        currentGame.value.status === 'ended' ||
+        phase.value === 'game_over' ||
+        !!winner.value ||
+        liveEnded.value,
+);
+const isAbandoned = computed(
+    () => currentGame.value.status === 'failed' && !isFinished.value,
+);
+const showEndButton = computed(
+    () =>
+        props.canEnd &&
+        !isPending.value &&
+        !isFinished.value &&
+        !isAbandoned.value,
+);
+
+const hasHumanSeats = computed(() =>
+    seatPlayers.value.some((player) => player.controller === 'human'),
+);
+const mySeat = computed(() => {
+    if (!currentUserId.value) {
+        return null;
+    }
+    return (
+        seatPlayers.value.find(
+            (player) =>
+                player.controller === 'human' &&
+                player.user_id === currentUserId.value,
+        ) ?? null
+    );
+});
+const openHumanSeats = computed(
+    () =>
+        seatPlayers.value.filter(
+            (player) => player.controller === 'human' && !player.user_id,
+        ).length,
+);
+const humanSeats = computed(() =>
+    seatPlayers.value.filter((player) => player.controller === 'human'),
+);
+const allHumansClaimed = computed(
+    () => !hasHumanSeats.value || humanSeats.value.every((player) => !!player.user_id),
+);
+const allHumansReady = computed(
+    () => !hasHumanSeats.value || humanSeats.value.every((player) => !!player.ready_at),
+);
+const claimedHumansReady = computed(() =>
+    humanSeats.value.filter((player) => !!player.user_id).every((player) => !!player.ready_at),
+);
+const humansReadyToStart = computed(() => {
+    if (currentGame.value.auto_fill_ai) {
+        return claimedHumansReady.value;
+    }
+    return !hasHumanSeats.value || (allHumansClaimed.value && allHumansReady.value);
+});
+const keeperClaimedByMe = computed(
+    () =>
+        !!currentUserId.value &&
+        currentGame.value.keeper_user_id === currentUserId.value,
+);
+const keeperClaimed = computed(() => !!currentGame.value.keeper_user_id);
+const canClaimKeeper = computed(
+    () =>
+        authed.value &&
+        isPending.value &&
+        !keeperClaimed.value &&
+        !mySeat.value,
+);
+const lastOpenSeat = computed(() =>
+    [...seatPlayers.value]
+        .reverse()
+        .find((player) => player.controller === 'human' && !player.user_id) ?? null,
+);
+const selectedRoleCounts = computed(() => {
+    const counts: Record<string, number> = {};
+    for (const id of selectedRoles.value) {
+        counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return counts;
+});
+const canClaimSeat = computed(
+    () =>
+        authed.value &&
+        props.canJoin &&
+        isPending.value &&
+        !mySeat.value &&
+        openHumanSeats.value > 0,
+);
+const watchOnly = computed(
+    () =>
+        authed.value &&
+        !props.canJoin &&
+        !mySeat.value &&
+        openHumanSeats.value > 0,
+);
+const seatError = computed(() => {
+    const errors = page.props.errors as Record<string, string> | undefined;
+    return errors?.seat ?? errors?.players ?? null;
+});
+const seatBusy = ref(false);
+
+function joinSeat(seatId?: string) {
+    if (seatBusy.value) {
+        return;
+    }
+    seatBusy.value = true;
+    router.post(
+        routes.games.join(props.game.id),
+        seatId ? { seat_id: seatId } : {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                seatBusy.value = false;
+            },
+        },
+    );
+}
+
+function claimKeeper() {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.post(`/games/${currentGame.value.id}/keeper/claim`, {}, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function leaveKeeper() {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.delete(`/games/${currentGame.value.id}/keeper/claim`, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function addSeat() {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.post(`/games/${currentGame.value.id}/seats`, {}, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function removeSeat(seatId: string) {
+    if (seatBusy.value) return;
+    seatBusy.value = true;
+    router.delete(`/games/${currentGame.value.id}/seats/${seatId}`, {
+        preserveScroll: true,
+        onFinish: () => { seatBusy.value = false; },
+    });
+}
+
+function toggleCastRole(roleId: string) {
+    if (!isPending.value) return;
+    const count = selectedRoles.value.filter((id) => id === roleId).length;
+    if (count > 0 && (roleId !== 'villager' || selectedRoles.value.length >= currentGame.value.players.length || count >= 2)) {
+        selectedRoles.value = selectedRoles.value.filter((id, index) => {
+            if (id !== roleId) return true;
+            const firstIndex = selectedRoles.value.indexOf(roleId);
+            return index !== (count > 1 ? selectedRoles.value.lastIndexOf(roleId) : firstIndex);
+        });
+        return;
+    }
+    if (selectedRoles.value.length >= currentGame.value.players.length) return;
+    selectedRoles.value.push(roleId);
+}
+
+function toggleReady() {
+    if (!mySeat.value || seatBusy.value) {
+        return;
+    }
+    seatBusy.value = true;
+    router.post(
+        routes.games.ready(props.game.id),
+        { ready: !mySeat.value.ready_at },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                seatBusy.value = false;
+            },
+        },
+    );
+}
+
+function leaveSeat() {
+    if (!mySeat.value || seatBusy.value) {
+        return;
+    }
+    seatBusy.value = true;
+    router.delete(routes.games.leave(props.game.id), {
+        preserveScroll: true,
+        onFinish: () => {
+            seatBusy.value = false;
+        },
+    });
+}
+
+const statusMeta = computed(() => {
+    if (replayActive.value) {
+        return {
+            label: 'Replay',
+            pill: 'border-amber-300/30 bg-amber-300/10 text-amber-100',
+            dot: 'bg-amber-300',
+        };
+    }
+    return gameStatusMeta({
+        isPending: isPending.value,
+        isEnded: isEnded.value,
+        hasWinner: !!winner.value,
+        isFinished: isFinished.value,
+        isAbandoned: isAbandoned.value,
+    });
+});
+
+const statusNotice = computed(() => {
+    if (replayActive.value) {
+        return null;
+    }
+    if (isEnded.value && !winnerBanner.value) {
+        return {
+            title: 'This game was ended by the host',
+            surface: 'border-amber-400/20 bg-amber-400/10',
+            titleClass: 'text-amber-200',
+            textClass: 'text-amber-200/70',
+        };
+    }
+    if (isAbandoned.value) {
+        return {
+            title: 'This game was abandoned',
+            surface: 'border-red-400/20 bg-red-950/15',
+            titleClass: 'text-red-200',
+            textClass: 'text-red-200/70',
+        };
+    }
+    return null;
+});
+
+const seatPlayers = computed<PlayerData[]>(() => {
+    if (replayActive.value) {
+        const eliminated = new Set<string>();
+        for (const event of replayPrefixEvents.value ?? []) {
+            if (['death', 'elimination', 'hunter_shot'].includes(event.type)) {
+                if (event.target_player_id) {
+                    eliminated.add(event.target_player_id);
+                }
+            }
+        }
+        return currentGame.value.players.map((player) => {
+            const isDead = eliminated.has(player.id);
+            return {
+                ...player,
+                is_alive: !isDead,
+                role: showAllRoles.value || isDead ? player.role : null,
+            };
+        });
+    }
+    return currentGame.value.players.map((player) => {
+        const eliminated =
+            !player.is_alive || eliminatedPlayerIds.value.has(player.id);
+        const revealed = revealedRoles.value.get(player.id) ?? null;
+        const isOwn = player.id === currentGame.value.viewer_player_id;
+        const visibleRole =
+            isOwn || showAllRoles.value || eliminated || revealed
+                ? (revealed ?? player.role)
+                : null;
+
+        return {
+            ...player,
+            is_alive: !eliminated,
+            role: visibleRole as GameRole | null,
+        };
+    });
+});
+
+const aliveCount = computed(
+    () => seatPlayers.value.filter((player) => player.is_alive).length,
+);
+
+type TableVote = 'yes' | 'no';
+
+type TrialState = {
+    nomineeId: string;
+    nomineeName: string | null;
+    nomineeLabel: string;
+    nominatorName: string | null;
+    votes: Record<string, TableVote>;
+    tally: {
+        yes: number;
+        no: number;
+        required: number;
+        waiting: number;
+    };
+};
+
+const trialState = computed<TrialState | null>(() => {
+    if (phase.value !== 'day_voting') {
+        return null;
+    }
+
+    const source = replayActive.value
+        ? (replayPrefixEvents.value ?? [])
+        : allEvents.value;
+    const roundEvents = source.filter(
+        (event) =>
+            event.round === round.value && event.phase === 'day_voting',
+    );
+
+    let sessionStart = 0;
+    for (let i = roundEvents.length - 1; i >= 0; i--) {
+        if (roundEvents[i]?.type === 'nomination_block') {
+            sessionStart = i + 1;
+            break;
+        }
+    }
+    const session = roundEvents.slice(sessionStart);
+
+    const nominationResult = [...session]
+        .reverse()
+        .find(
+            (event) =>
+                event.type === 'nomination_result' &&
+                Boolean(event.target_player_id),
+        );
+    const latestNomination = [...session]
+        .reverse()
+        .find(
+            (event) =>
+                event.type === 'nomination' &&
+                Boolean(event.target_player_id),
+        );
+    const nomineeEvent = nominationResult ?? latestNomination;
+    if (!nomineeEvent?.target_player_id) {
+        return null;
+    }
+
+    const nomineeId = nomineeEvent.target_player_id;
+    const hasSecond = session.some(
+        (event) =>
+            event.type === 'nomination_second' &&
+            event.target_player_id === nomineeId,
+    );
+
+    const votes: Record<string, TableVote> = {};
+    for (const event of session) {
+        if (event.type !== 'vote' || !event.actor_player_id) {
+            continue;
+        }
+        const rawVote = event.data?.vote;
+        const vote: TableVote =
+            rawVote === 'yes' || rawVote === 'no'
+                ? rawVote
+                : event.target_player_id === nomineeId
+                  ? 'yes'
+                  : 'no';
+        votes[event.actor_player_id] = vote;
+    }
+
+    let yes = 0;
+    let no = 0;
+    for (const vote of Object.values(votes)) {
+        if (vote === 'yes') {
+            yes++;
+        } else {
+            no++;
+        }
+    }
+
+    const nominatorId =
+        nominationResult &&
+        typeof nominationResult.data?.nominator_id === 'string'
+            ? nominationResult.data.nominator_id
+            : latestNomination?.actor_player_id;
+
+    return {
+        nomineeId,
+        nomineeName: playerMap.value[nomineeId]?.name ?? null,
+        nomineeLabel: nominationResult
+            ? hasSecond
+                ? 'On trial'
+                : 'Awaiting second'
+            : 'Nominated',
+        nominatorName:
+            nominatorId && playerMap.value[nominatorId]
+                ? playerMap.value[nominatorId].name
+                : null,
+        votes,
+        tally: {
+            yes,
+            no,
+            required: Math.floor(aliveCount.value / 2) + 1,
+            waiting: Math.max(0, aliveCount.value - Object.keys(votes).length),
+        },
+    };
+});
+
+const activePlayerId = computed(() => {
+    const event = displayedEvent.value;
+    if (!event || event.type === 'narration') {
+        return null;
+    }
+    return event.actor_player_id;
+});
+
+const narratorActive = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.type === 'narration';
+    }
+    if (!isLive.value || isFinished.value) {
+        return false;
+    }
+    if (displayedEvent.value) {
+        return displayedEvent.value.type === 'narration';
+    }
+    return liveNarrating.value;
+});
+
+const addressedPlayerId = computed(() => {
+    const event = displayedEvent.value;
+    if (!event || event.type !== 'discussion') {
+        return null;
+    }
+    const addressed = event.data?.addressed_player_id;
+    if (typeof addressed === 'string' && addressed) {
+        return addressed;
+    }
+    return event.target_player_id ?? null;
+});
+
+const roleEntries = computed(() =>
+    buildRoleEntries(currentGame.value.role_distribution),
+);
+
+const NIGHT_ACTION_LABELS: Record<string, string> = {
+    werewolf_kill: 'attacks',
+    seer_investigate: 'investigates',
+    bodyguard_protect: 'protects',
+};
+
+const tableActions = computed(() => {
+    if (phase.value !== 'night' && phase.value !== 'dawn') {
+        return [];
+    }
+    const source = replayActive.value
+        ? (replayPrefixEvents.value ?? [])
+        : allEvents.value;
+    return source
+        .filter(
+            (event) =>
+                event.round === round.value &&
+                event.phase === 'night' &&
+                event.type in NIGHT_ACTION_LABELS &&
+                event.actor_player_id &&
+                event.target_player_id,
+        )
+        .map((event) => ({
+            id: event.id,
+            actorId: event.actor_player_id as string,
+            targetId: event.target_player_id as string,
+            kind: event.type,
+            label: NIGHT_ACTION_LABELS[event.type] ?? event.type,
+        }));
+});
+
+function speechFromEvent(event: GameEventData | null) {
+    if (
+        !event ||
+        !['discussion', 'defense_speech', 'dying_speech'].includes(event.type) ||
+        !event.actor_player_id ||
+        !event.message
+    ) {
+        return null;
+    }
+    const addressedRaw = event.data?.addressed_player_id;
+    const addressedId =
+        typeof addressedRaw === 'string'
+            ? addressedRaw
+            : event.type === 'discussion'
+              ? event.target_player_id
+              : null;
+    const addressedName =
+        addressedId && playerMap.value[addressedId]
+            ? playerMap.value[addressedId].name
+            : null;
+    return {
+        actorId: event.actor_player_id,
+        message: event.message,
+        addressedName,
+        label:
+            event.type === 'defense_speech'
+                ? 'Defense'
+                : event.type === 'dying_speech'
+                  ? 'Last words'
+                  : null,
+    };
+}
+
+const latestSpeech = computed(() => {
+    if (replayActive.value) {
+        return speechFromEvent(replayCurrentEvent.value);
+    }
+    if (!isLive.value || isFinished.value) {
+        return null;
+    }
+    return speechFromEvent(displayedEvent.value);
+});
+
+const selectedPlayer = computed(
+    () =>
+        seatPlayers.value.find(
+            (player) => player.id === selectedPlayerId.value,
+        ) ?? null,
+);
+
+const selectedPlayerRole = computed(() => {
+    if (!selectedPlayer.value?.role) {
+        return null;
+    }
+    return roleMeta(selectedPlayer.value.role);
+});
+
+function toggleSelectedPlayer(playerId: string) {
+    selectedPlayerId.value =
+        selectedPlayerId.value === playerId ? null : playerId;
+}
+
+function setActionTargets(playerIds: string[]) {
+    actionTargetIds.value = playerIds;
+    if (actionTargetId.value && !playerIds.includes(actionTargetId.value)) {
+        actionTargetId.value = null;
+    }
+}
+
+function handleSeatSelect(playerId: string) {
+    if (isPending.value) {
+        const player = seatPlayers.value.find((p) => p.id === playerId);
+        if (
+            player &&
+            player.controller === 'human' &&
+            !player.user_id &&
+            authed.value &&
+            props.canJoin &&
+            !mySeat.value &&
+            !keeperClaimedByMe.value
+        ) {
+            joinSeat(playerId);
+            return;
+        }
+        toggleSelectedPlayer(playerId);
+        return;
+    }
+    if (replayActive.value || !isLive.value) {
+        toggleSelectedPlayer(playerId);
+        return;
+    }
+    if (actionTargetIds.value.includes(playerId)) {
+        actionTargetId.value = playerId;
+        selectedPlayerId.value = null;
+        return;
+    }
+    toggleSelectedPlayer(playerId);
+}
+
+let replayTimer: number | undefined;
+let replayAudio: HTMLAudioElement | null = null;
+let replayRun = 0;
+
+function readingMs(event: GameEventData | null): number {
+    const words = (event?.message ?? '')
+        .split(/\s+/)
+        .filter(Boolean).length;
+    return Math.max(1500, Math.min(7000, 700 + words * 220));
+}
+
+function stopReplayPlayback() {
+    replayRun++;
+    if (replayTimer) {
+        window.clearTimeout(replayTimer);
+        replayTimer = undefined;
+    }
+    if (replayAudio) {
+        replayAudio.onended = null;
+        replayAudio.onerror = null;
+        replayAudio.pause();
+        replayAudio = null;
+    }
+}
+
+function advanceReplay() {
+    if (!replayPlaying.value) {
+        return;
+    }
+    if (replayIndex.value >= replayEvents.value.length - 1) {
+        replayPlaying.value = false;
+        return;
+    }
+    replayIndex.value++;
+    scheduleReplayStep();
+}
+
+function scheduleReplayStep() {
+    stopReplayPlayback();
+    if (!replayPlaying.value) {
+        return;
+    }
+    const runId = replayRun;
+    const event = replayEvents.value[replayIndex.value] ?? null;
+    const schedule = (ms: number) => {
+        replayTimer = window.setTimeout(() => {
+            if (runId === replayRun) {
+                advanceReplay();
+            }
+        }, ms);
+    };
+    if (event?.audio_url && !muted.value) {
+        const audio = new Audio(event.audio_url);
+        replayAudio = audio;
+        audio.onloadedmetadata = () => {
+            if (
+                runId === replayRun &&
+                Number.isFinite(audio.duration) &&
+                audio.duration > 0
+            ) {
+                schedule(audio.duration * 1000 + 2000);
+            }
+        };
+        audio.onended = () => {
+            if (runId === replayRun) {
+                schedule(250);
+            }
+        };
+        audio.onerror = () => {
+            if (runId === replayRun) {
+                schedule(readingMs(event));
+            }
+        };
+        audio.play().catch(() => {
+            if (runId === replayRun) {
+                schedule(readingMs(event));
+            }
+        });
+    } else {
+        schedule(readingMs(event));
+    }
+}
+
+function startReplay() {
+    clearAudioQueue();
+    replayActive.value = true;
+    replayIndex.value = 0;
+    replayPlaying.value = true;
+    scheduleReplayStep();
+}
+
+function toggleReplayPlay() {
+    replayPlaying.value = !replayPlaying.value;
+    if (replayPlaying.value) {
+        scheduleReplayStep();
+    } else {
+        stopReplayPlayback();
+    }
+}
+
+function restartReplay() {
+    replayIndex.value = 0;
+    replayPlaying.value = true;
+    scheduleReplayStep();
+}
+
+function seekReplay(index: number) {
+    replayIndex.value = Math.max(
+        0,
+        Math.min(index, replayEvents.value.length - 1),
+    );
+    if (replayPlaying.value) {
+        scheduleReplayStep();
+    } else {
+        stopReplayPlayback();
+    }
+}
+
+function onReplaySeek(event: Event) {
+    seekReplay(Number((event.target as HTMLInputElement).value));
+}
+
+function exitReplay() {
+    replayActive.value = false;
+    replayPlaying.value = false;
+    stopReplayPlayback();
+    clearAudioQueue();
+}
+
+const logEmptyTitle = computed(() => {
+    if (isPending.value) {
+        return 'Waiting for the game to begin';
+    }
+    if (isFinished.value || isEnded.value || isAbandoned.value) {
+        return 'No events were recorded';
+    }
+    return 'The village is quiet';
+});
+
+const logEmptyDescription = computed(() => {
+    if (isPending.value) {
+        return 'Talk, votes, thoughts and night actions will appear here.';
+    }
+    if (isFinished.value || isEnded.value || isAbandoned.value) {
+        return 'This game has no log entries to replay.';
+    }
+    return 'The next speech, vote or night action will appear here.';
+});
+
+async function startGame() {
+    if (starting.value) return;
+    starting.value = true;
+    markPresence();
+    castError.value = '';
+    if (currentGame.value.setting_id === 'starter-werewolves') {
+        castError.value = '';
+        try {
+            const response = await fetch(`/api/games/${currentGame.value.id}/keeper/setup`, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({ roles: selectedRoles.value }),
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => null);
+                castError.value = data?.errors?.roles?.[0] ?? 'Choose a legal cast before starting.';
+                starting.value = false;
+                return;
+            }
+        } catch {
+            castError.value = 'Could not save the cast before starting.';
+            starting.value = false;
+            return;
+        }
+    }
+    router.post(
+        routes.games.start(props.game.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                pollUntilStarted();
+            },
+        },
+    );
+}
+
+function endGame() {
+    if (
+        !window.confirm(
+            'End this game now? It cannot be resumed and any running phase will stop.',
+        )
+    ) {
+        return;
+    }
+    ending.value = true;
+    router.post(
+        routes.games.end(props.game.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                ending.value = false;
+            },
+        },
+    );
+}
+
+function csrfToken(): string {
+    return (
+        document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+            ?.content ?? ''
+    );
+}
+
+async function createShareLink(scope: 'join' | 'watch') {
+    if (shareBusy.value) {
+        return;
+    }
+    shareBusy.value = true;
+    shareError.value = '';
+    try {
+        const response = await fetch(routes.games.shareLinks(currentGame.value.id), {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+            body: JSON.stringify({ scope }),
+        });
+        if (!response.ok) {
+            throw new Error('share link failed');
+        }
+        const data = (await response.json()) as {
+            id: string;
+            scope: 'join' | 'watch';
+            url: string;
+        };
+        generatedShareUrl.value = data.url;
+        activeShareLinks.value.unshift({
+            id: data.id,
+            scope: data.scope,
+            created_at: new Date().toISOString(),
+        });
+        await navigator.clipboard?.writeText(data.url).catch(() => {});
+    } catch {
+        shareError.value = 'Could not create a share link. Try again.';
+    } finally {
+        shareBusy.value = false;
+    }
+}
+
+async function revokeShareLink(linkId: string) {
+    if (shareBusy.value) {
+        return;
+    }
+    shareBusy.value = true;
+    shareError.value = '';
+    try {
+        const response = await fetch(
+            routes.games.shareLink(currentGame.value.id, linkId),
+            {
+                method: 'DELETE',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+            },
+        );
+        if (!response.ok) {
+            throw new Error('revoke failed');
+        }
+        activeShareLinks.value = activeShareLinks.value.filter(
+            (link) => link.id !== linkId,
+        );
+    } catch {
+        shareError.value = 'Could not revoke that link. Try again.';
+    } finally {
+        shareBusy.value = false;
+    }
+}
+
+function pollUntilStarted(attempts = 0) {
+    if (attempts > 15 || currentPhase.value) {
+        if (!currentPhase.value && attempts > 15) {
+            starting.value = false;
+        }
+        return;
+    }
+
+    setTimeout(async () => {
+        try {
+            const res = await fetch(routes.games.state(props.game.id));
+            const data = (await res.json()) as GameData;
+            if (data.status !== 'pending') {
+                router.reload();
+                return;
+            }
+        } catch {
+            // ignore fetch errors
+        }
+        pollUntilStarted(attempts + 1);
+    }, 1000);
+}
+</script>
+
+<template>
+    <GameLayout>
+        <Head :title="currentGame.name" />
+
+        <div
+            class="game-canvas relative isolate min-h-[calc(100vh-4rem)] overflow-hidden text-stone-100"
+        >
+            <GameBackdrop :phase="phase" />
+            <div class="relative z-10 min-h-[calc(100vh-4rem)]">
+                <div class="relative min-h-[calc(100vh-4rem)] xl:mr-[27rem]">
+                    <header class="absolute inset-x-0 top-0 z-30 p-4 sm:p-6">
+                        <div
+                            class="flex flex-wrap items-start justify-between gap-4"
+                        >
+                            <div class="min-w-0">
+                                <Link
+                                    :href="routes.games.index"
+                                    class="text-xs text-stone-300/60 transition hover:text-stone-100"
+                                >
+                                    ← All games
+                                </Link>
+                                <div
+                                    class="mt-1.5 flex flex-wrap items-center gap-2.5"
+                                >
+                                    <h1
+                                        class="text-2xl font-semibold tracking-tight text-stone-50 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] sm:text-3xl"
+                                    >
+                                        {{ currentGame.name }}
+                                    </h1>
+                                    <span
+                                        :class="[
+                                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                                            statusMeta.pill,
+                                        ]"
+                                    >
+                                        <span
+                                            :class="[
+                                                'h-1.5 w-1.5 rounded-full',
+                                                statusMeta.dot,
+                                                isLive && !isFinished
+                                                    ? 'animate-pulse'
+                                                    : '',
+                                            ]"
+                                        />
+                                        {{ statusMeta.label }}
+                                    </span>
+                                </div>
+                                <div
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-300/65"
+                                >
+                                    <span
+                                        >{{ currentGame.players.length }} players</span
+                                    >
+                                    <span
+                                        v-if="!isPending"
+                                        class="text-stone-500"
+                                        >·</span
+                                    >
+                                    <span v-if="!isPending"
+                                        >{{ aliveCount }} alive</span
+                                    >
+                                    <span v-if="round > 0" class="text-stone-500"
+                                        >·</span
+                                    >
+                                    <span v-if="round > 0"
+                                        >Round {{ round }}</span
+                                    >
+                                    <span class="text-stone-500">·</span>
+                                    <span
+                                        class="text-stone-400/70"
+                                        title="Anyone can watch live or view the replay without logging in"
+                                        >Public table</span
+                                    >
+                                    <span class="hidden text-stone-500 sm:inline"
+                                        >·</span
+                                    >
+                                    <span class="hidden text-stone-400/60 sm:inline">{{
+                                        formatDateTime(currentGame.created_at)
+                                    }}</span>
+                                </div>
+                            </div>
+
+                            <div class="flex shrink-0 items-center gap-2">
+                                <button
+                                    v-if="setting"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                    @click="settingOpen = !settingOpen"
+                                >
+                                    ☰ Setting
+                                </button>
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                    @click="chatOpen = !chatOpen"
+                                >
+                                    Chat log
+                                </button>
+                                <button
+                                    v-if="!replayActive && !isLive && visibleEvents.length > 0"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-200/40 bg-amber-100/10 px-3 py-2 text-sm font-medium text-amber-50 transition hover:bg-amber-100/15"
+                                    @click="startReplay"
+                                >
+                                    ▶ Watch replay
+                                </button>
+                                <Link
+                                    v-if="authed && !isPending && !replayActive"
+                                    :href="`${routes.games.create}?from=${currentGame.id}`"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                >
+                                    Rematch
+                                </Link>
+                                <button
+                                    v-if="showEndButton"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-red-300/25 bg-black/35 px-3 py-2 text-sm font-medium text-red-100/90 transition hover:border-red-300/40 hover:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-60"
+                                    :disabled="ending"
+                                    @click="endGame"
+                                >
+                                    {{ ending ? 'Ending…' : 'End game' }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
+                                    :class="
+                                        muted
+                                            ? 'border-amber-100/10 bg-black/35 text-stone-500 hover:text-stone-300'
+                                            : 'border-amber-100/20 bg-black/35 text-stone-100 hover:bg-black/55'
+                                    "
+                                    :title="
+                                        muted ? 'Unmute voices' : 'Mute voices'
+                                    "
+                                    @click="toggleMute"
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        class="h-4 w-4"
+                                        viewBox="0 0 20 20"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            v-if="!muted"
+                                            fill-rule="evenodd"
+                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
+                                            clip-rule="evenodd"
+                                        />
+                                        <path
+                                            v-else
+                                            fill-rule="evenodd"
+                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
+                                            clip-rule="evenodd"
+                                        />
+                                    </svg>
+                                    {{ muted ? 'Muted' : 'Voices on' }}
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div
+                        class="pointer-events-none absolute inset-x-0 top-24 z-30 flex flex-col items-center gap-3 px-4 sm:top-28"
+                    >
+                        <div
+                            v-if="isFinished && winnerBanner"
+                            :class="[
+                                'pointer-events-auto flex max-w-lg items-center gap-4 rounded-xl border border-amber-100/20 bg-[#14120f] px-5 py-4',
+                            ]"
+                        >
+                            <span
+                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-100/20 bg-black/40 text-lg font-semibold text-amber-100"
+                                aria-hidden="true"
+                            >
+                                {{ winnerBanner.icon }}
+                            </span>
+                            <div class="min-w-0">
+                                <p
+                                    class="text-[10px] font-medium tracking-[0.18em] text-stone-400 uppercase"
+                                >
+                                    Result
+                                </p>
+                                <h2
+                                    class="mt-0.5 text-xl font-semibold tracking-tight text-stone-50"
+                                >
+                                    {{ winnerBanner.label }}
+                                </h2>
+                                <p
+                                    v-if="winnerMessage"
+                                    class="mt-1 text-sm text-stone-300/80"
+                                >
+                                    {{ winnerMessage }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <section
+                            v-if="statusNotice"
+                            :class="[
+                                'pointer-events-auto max-w-lg rounded-xl border bg-[#14120f] px-5 py-4',
+                                statusNotice.surface,
+                            ]"
+                        >
+                            <h2
+                                :class="[
+                                    'text-base font-semibold',
+                                    statusNotice.titleClass,
+                                ]"
+                            >
+                                {{ statusNotice.title }}
+                            </h2>
+                            <p
+                                :class="[
+                                    'mt-1 text-sm',
+                                    statusNotice.textClass,
+                                ]"
+                            >
+                                It stopped before a winner was decided. The
+                                log is preserved.
+                            </p>
+                        </section>
+                    </div>
+
+                    <GameTable
+                        :players="seatPlayers"
+                        :phase="phase"
+                        :round="round"
+                        :description="description"
+                        :narration="tableNarration"
+                        :active-player-id="activePlayerId"
+                        :narrator-active="narratorActive"
+                        :addressed-player-id="addressedPlayerId"
+                        :selected-player-id="selectedPlayerId"
+                        :nominee-id="trialState?.nomineeId ?? null"
+                        :nominee-label="trialState?.nomineeLabel ?? null"
+                        :nominee-name="trialState?.nomineeName ?? null"
+                        :nominator-name="trialState?.nominatorName ?? null"
+                        :votes="trialState?.votes ?? {}"
+                        :vote-tally="trialState?.tally ?? null"
+                        :actions="tableActions"
+                        :speech="latestSpeech"
+                        :targetable-ids="actionTargetIds"
+                        :selected-target-id="actionTargetId"
+                        :center-action-active="showHumanActions"
+                        @select="handleSeatSelect"
+                    >
+                        <template #center-action>
+                            <div
+                                v-if="isPending && hasHumanSeats"
+                                class="flex flex-col items-center gap-2"
+                            >
+                                <p
+                                    v-if="seatError"
+                                    class="max-w-[17rem] text-xs text-red-200/90"
+                                    role="alert"
+                                >
+                                    {{ seatError }}
+                                </p>
+                                <div
+                                    class="w-full max-w-[18rem] rounded-lg border border-amber-100/15 bg-black/30 px-3 py-2 text-center"
+                                >
+                                    <p class="text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                        Keeper
+                                    </p>
+                                    <p class="mt-0.5 text-xs font-medium text-stone-200">
+                                        {{ keeperClaimedByMe ? 'You are Keeper' : keeperClaimed ? `${keeperName || 'Human'} is Keeper` : 'Open seat · becomes AI if unclaimed at start' }}
+                                    </p>
+                                    <div class="mt-1 flex justify-center gap-1.5">
+                                        <button
+                                            v-if="canClaimKeeper"
+                                            type="button"
+                                            class="rounded-md border border-amber-100/20 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                            :disabled="seatBusy"
+                                            @click="claimKeeper"
+                                        >
+                                            Claim Keeper
+                                        </button>
+                                        <button
+                                            v-if="keeperClaimedByMe"
+                                            type="button"
+                                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                            :disabled="seatBusy"
+                                            @click="leaveKeeper"
+                                        >
+                                            Leave Keeper
+                                        </button>
+                                    </div>
+                                </div>
+                                <div
+                                    v-if="setting && currentGame.setting_id === setting.id && canManage"
+                                    class="w-full max-w-[19rem] rounded-lg border border-amber-100/15 bg-black/30 px-2.5 py-2 text-center"
+                                >
+                                    <p class="text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                        Keeper cast · {{ selectedRoles.length }} / {{ currentGame.players.length }}
+                                    </p>
+                                    <div class="mt-1.5 flex max-h-28 flex-wrap justify-center gap-1 overflow-y-auto">
+                                        <button
+                                            v-for="role in setting.roles"
+                                            :key="role.id"
+                                            type="button"
+                                            class="rounded border px-1.5 py-0.5 text-[10px] font-medium transition"
+                                            :class="
+                                                (selectedRoleCounts[role.id] ?? 0) > 0
+                                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                                    : 'border-amber-100/15 bg-black/20 text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="toggleCastRole(role.id)"
+                                        >
+                                            {{ role.name }}
+                                            <span v-if="(selectedRoleCounts[role.id] ?? 0) > 0">×{{ selectedRoleCounts[role.id] }}</span>
+                                        </button>
+                                    </div>
+                                    <p v-if="castError" class="mt-1 text-[10px] text-red-200">{{ castError }}</p>
+                                </div>
+                                <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                        :disabled="seatBusy || currentGame.players.length >= (setting?.max_players ?? 12)"
+                                        @click="addSeat"
+                                    >
+                                        + Open seat
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                        :disabled="seatBusy || !lastOpenSeat || currentGame.players.length <= (setting?.min_players ?? 5)"
+                                        @click="lastOpenSeat && removeSeat(lastOpenSeat.id)"
+                                    >
+                                        − Remove open seat
+                                    </button>
+                                </div>
+                                <button
+                                    v-if="showStartButton"
+                                    type="button"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                    :disabled="starting"
+                                    @click="startGame"
+                                >
+                                    {{ starting ? 'Starting…' : 'Start game' }}
+                                </button>
+                                <template v-if="mySeat">
+                                    <button
+                                        type="button"
+                                        class="rounded-md border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60"
+                                        :class="
+                                            mySeat.ready_at
+                                                ? 'border-amber-100/25 bg-black/35 text-stone-300 hover:bg-black/55'
+                                                : 'btn-brand-solid'
+                                        "
+                                        :disabled="seatBusy"
+                                        @click="toggleReady"
+                                    >
+                                        {{
+                                            mySeat.ready_at
+                                                ? 'Not ready'
+                                                : 'Ready up'
+                                        }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-amber-100/15 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/55 disabled:opacity-50"
+                                        :disabled="seatBusy"
+                                        @click="leaveSeat"
+                                    >
+                                        Leave seat
+                                    </button>
+                                </template>
+                                <button
+                                    v-else-if="canClaimSeat"
+                                    type="button"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:opacity-60"
+                                    :disabled="seatBusy"
+                                    @click="joinSeat()"
+                                >
+                                    Claim human seat
+                                </button>
+                                <Link
+                                    v-else-if="!authed"
+                                    :href="routes.login"
+                                    class="text-xs font-medium text-sky-200 underline decoration-sky-200/40 underline-offset-2 hover:text-sky-100"
+                                >
+                                    Log in to claim a human seat
+                                </Link>
+                                <p
+                                    v-else-if="watchOnly"
+                                    class="max-w-[17rem] text-[10px] leading-relaxed text-stone-400"
+                                >
+                                    This is a watch-only link. Ask the host for a join link to claim a seat.
+                                </p>
+                                <p
+                                    v-else-if="openHumanSeats === 0 && !mySeat"
+                                    class="text-xs text-stone-400"
+                                >
+                                    All human seats are claimed.
+                                </p>
+                                <p
+                                    v-if="props.canStart && !humansReadyToStart"
+                                    class="max-w-[17rem] text-[10px] leading-relaxed text-stone-500"
+                                >
+                                    {{
+                                        currentGame.auto_fill_ai
+                                            ? 'Ready up when you have claimed a seat. Open seats become AI when you press Start.'
+                                            : allHumansClaimed
+                                              ? 'Waiting for all human players to ready up.'
+                                              : 'Waiting for all human seats to be claimed.'
+                                    }}
+                                </p>
+                            </div>
+                            <template v-else>
+                                <button
+                                    v-if="showStartButton"
+                                    type="button"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                    :disabled="starting"
+                                    @click="startGame"
+                                >
+                                    <span
+                                        v-if="starting"
+                                        class="inline-flex items-center gap-2"
+                                    >
+                                        <svg
+                                            class="h-4 w-4 animate-spin"
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                            aria-hidden="true"
+                                        >
+                                            <circle
+                                                class="opacity-25"
+                                                cx="12"
+                                                cy="12"
+                                                r="10"
+                                                stroke="currentColor"
+                                                stroke-width="4"
+                                            />
+                                            <path
+                                                class="opacity-75"
+                                                fill="currentColor"
+                                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                            />
+                                        </svg>
+                                        Starting…
+                                    </span>
+                                    <span v-else>Start game</span>
+                                </button>
+                                <p
+                                    v-else-if="isPending"
+                                    class="text-xs text-stone-400"
+                                >
+                                    Waiting for the host to start…
+                                </p>
+                            </template>
+                            <HumanActionPanel
+                                v-if="showHumanActions"
+                                :game="currentGame"
+                                :voice-enabled="voiceEnabled ?? false"
+                                :selected-target-id="actionTargetId"
+                                @targets="setActionTargets"
+                            />
+                        </template>
+                    </GameTable>
+
+                    <div
+                        class="absolute inset-x-0 bottom-0 z-30 hidden flex-wrap items-end justify-between gap-3 p-4 sm:p-6 md:flex"
+                    >
+                        <div
+                            v-if="roleEntries.length > 0 && !isPending"
+                            class="flex max-w-[calc(100%-11rem)] flex-wrap items-center gap-1.5 rounded-xl border border-amber-100/15 bg-[#11100e] px-3 py-2"
+                        >
+                            <span
+                                class="mr-1 text-[10px] font-medium tracking-[0.16em] text-stone-400 uppercase"
+                                >Roles in play</span
+                            >
+                            <RoleTooltip
+                                v-for="entry in roleEntries"
+                                :key="entry.role"
+                                :role="entry.role"
+                            >
+                                <span
+                                    :class="[
+                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10',
+                                        entry.bg,
+                                    ]"
+                                >
+                                    <span
+                                        class="text-[10px] font-semibold text-stone-300/70"
+                                        aria-hidden="true"
+                                        >{{ entry.mark }}</span
+                                    >
+                                    <span
+                                        >{{ entry.count }}×
+                                        {{ entry.label }}</span
+                                    >
+                                </span>
+                            </RoleTooltip>
+                        </div>
+                        <button
+                            v-if="!isPending && !isLive"
+                            type="button"
+                            class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
+                            :class="
+                                showAllRoles
+                                    ? 'border-amber-100/30 bg-amber-100/10 text-stone-50'
+                                    : 'border-amber-100/10 bg-black/35 text-stone-300/70 hover:text-stone-100'
+                            "
+                            @click="showAllRoles = !showAllRoles"
+                        >
+                            {{ showAllRoles ? 'Hide roles' : 'Reveal roles' }}
+                        </button>
+                    </div>
+
+                    <div
+                        class="relative z-30 flex flex-wrap items-center justify-between gap-3 px-4 pb-6 md:hidden"
+                    >
+                        <div
+                            v-if="roleEntries.length > 0 && !isPending"
+                            class="flex flex-wrap items-center gap-1.5"
+                        >
+                            <RoleTooltip
+                                v-for="entry in roleEntries"
+                                :key="entry.role"
+                                :role="entry.role"
+                            >
+                                <span
+                                    :class="[
+                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10',
+                                        entry.bg,
+                                    ]"
+                                >
+                                    <span
+                                        class="text-[10px] font-semibold text-stone-300/70"
+                                        aria-hidden="true"
+                                        >{{ entry.mark }}</span
+                                    >
+                                    <span
+                                        >{{ entry.count }}×
+                                        {{ entry.label }}</span
+                                    >
+                                </span>
+                            </RoleTooltip>
+                        </div>
+                        <button
+                            v-if="!isPending && !isLive"
+                            type="button"
+                            class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
+                            :class="
+                                showAllRoles
+                                    ? 'border-amber-100/30 bg-amber-100/10 text-stone-50'
+                                    : 'border-amber-100/10 bg-black/35 text-stone-300/70 hover:text-stone-100'
+                            "
+                            @click="showAllRoles = !showAllRoles"
+                        >
+                            {{ showAllRoles ? 'Hide roles' : 'Reveal roles' }}
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="selectedPlayer"
+                        class="absolute bottom-20 left-1/2 z-40 w-[min(90%,22rem)] -translate-x-1/2 rounded-xl border border-amber-100/20 bg-[#14120f] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:bottom-24"
+                        role="dialog"
+                        aria-label="Player details"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <span
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-100/25 bg-[#1d1a15] text-sm font-semibold text-stone-100"
+                                >
+                                    {{
+                                        selectedPlayer.name
+                                            .charAt(0)
+                                            .toUpperCase()
+                                    }}
+                                </span>
+                                <div>
+                                    <p class="text-sm font-semibold text-stone-50">
+                                        {{ selectedPlayer.name }}
+                                    </p>
+                                    <p
+                                        :class="[
+                                            'text-[10px] font-medium opacity-80',
+                                            providerColor(
+                                                selectedPlayer.provider,
+                                            ),
+                                        ]"
+                                    >
+                                        {{
+                                            modelLabel(
+                                                selectedPlayer.provider,
+                                                selectedPlayer.model,
+                                            )
+                                        }}
+                                        ·
+                                        {{
+                                            selectedPlayer.is_alive
+                                                ? 'Alive'
+                                                : 'Eliminated'
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200"
+                                aria-label="Close player details"
+                                @click="selectedPlayerId = null"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div
+                            v-if="selectedPlayerRole"
+                            class="mt-3 flex items-center gap-2 text-xs"
+                        >
+                            <span
+                                :class="[
+                                    'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-medium ring-1 ring-amber-100/10',
+                                    selectedPlayerRole.bg,
+                                    selectedPlayerRole.teamColor,
+                                ]"
+                            >
+                                {{ selectedPlayerRole.mark }} ·
+                                {{ selectedPlayerRole.label }}
+                            </span>
+                            <span class="text-stone-500">{{
+                                selectedPlayerRole.team
+                            }}</span>
+                        </div>
+                        <p
+                            v-else-if="!isPending"
+                            class="mt-3 text-xs text-stone-500"
+                        >
+                            {{
+                                isLive
+                                    ? 'Role hidden.'
+                                    : 'Role hidden — reveal roles to inspect.'
+                            }}
+                        </p>
+                        <div class="mt-3 border-t border-amber-100/10 pt-3">
+                            <p
+                                class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                            >
+                                Personality
+                            </p>
+                            <p class="mt-1 text-xs leading-relaxed text-stone-300">
+                                {{ selectedPlayer.personality }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <div
+                v-if="settingOpen"
+                class="fixed inset-0 z-40 bg-black/40"
+                aria-hidden="true"
+                @click="settingOpen = false"
+            />
+            <aside
+                class="fixed inset-y-0 left-0 z-50 flex w-[min(92vw,24rem)] flex-col border-r border-amber-100/15 bg-[#11100e] shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
+                :class="settingOpen ? 'translate-x-0' : '-translate-x-full'"
+                aria-label="Setting"
+                :aria-hidden="!settingOpen"
+            >
+                <div class="flex items-center justify-between gap-3 border-b border-amber-100/10 px-4 py-3">
+                    <div>
+                        <p class="text-[10px] font-medium tracking-[0.16em] text-amber-200/75 uppercase">Setting</p>
+                        <h2 class="mt-0.5 text-base font-semibold text-stone-100">
+                            {{ setting?.name ?? 'Setting' }}
+                            <span class="text-sm font-normal text-stone-400">— {{ setting?.monster }}</span>
+                        </h2>
+                    </div>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close setting" @click="settingOpen = false">✕</button>
+                </div>
+                <div v-if="setting" class="min-h-0 flex-1 overflow-y-auto p-4">
+                    <p class="text-xs leading-relaxed text-stone-400">{{ setting.summary }}</p>
+                    <p class="mt-2 text-[11px] text-stone-500">
+                        {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which are in play.
+                    </p>
+                    <div class="mt-4 space-y-2">
+                        <article v-for="role in setting.roles" :key="role.id" class="rounded-lg px-3 py-2.5" :class="role.category === 'misled' ? 'border border-indigo-300/25 bg-indigo-950/25' : 'border border-amber-100/10 bg-black/20'">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
+                                <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : role.category === 'misled' ? 'border-indigo-300/35 text-indigo-200' : 'border-sky-300/30 text-sky-200'">
+                                    {{ role.category === 'misled' ? 'Misled · Village' : role.team === 'pack' ? 'Pack' : 'Village' }}
+                                </span>
+                            </div>
+                            <p class="mt-1.5 text-xs leading-relaxed text-stone-400">{{ role.summary }}</p>
+                        </article>
+                    </div>
+                </div>
+            </aside>
+
+            <div
+                v-if="chatOpen"
+                class="fixed inset-0 z-40 bg-black/40"
+                aria-hidden="true"
+                @click="chatOpen = false"
+            />
+            <aside
+                class="fixed inset-y-0 right-0 z-50 flex w-[min(94vw,26rem)] flex-col gap-3 border-l border-amber-100/15 bg-[#11100e] p-3 shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
+                :class="chatOpen ? 'translate-x-0' : 'translate-x-full'"
+                aria-label="Chat log"
+                :aria-hidden="!chatOpen"
+            >
+                <div class="flex items-center justify-between gap-3 px-1 pt-1">
+                    <h2 class="text-sm font-semibold text-stone-100">Chat log</h2>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close chat log" @click="chatOpen = false">✕</button>
+                </div>
+
+                    <VoiceRoomControls
+                        v-if="(voiceEnabled ?? false) && isLive && authed"
+                        :game-id="currentGame.id"
+                    />
+                    <section
+                        v-if="canManage"
+                        class="rounded-xl border border-amber-100/15 bg-[#11100e] px-4 py-3"
+                        aria-label="Sharing"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="text-xs font-semibold text-stone-100">
+                                    Sharing
+                                </h2>
+                                <p class="mt-0.5 text-[10px] text-stone-500">
+                                    {{ game.visibility === 'private' ? 'Private' : 'Public' }} lobby ·
+                                    {{ game.observation_mode === 'public' ? 'Public watch' : game.observation_mode === 'watch_link' ? 'Watch link only' : 'Players only' }}
+                                </p>
+                            </div>
+                            <div class="flex gap-1.5">
+                                <button
+                                    type="button"
+                                    class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                    :disabled="shareBusy"
+                                    @click="createShareLink('join')"
+                                >
+                                    Join link
+                                </button>
+                                <button
+                                    type="button"
+                                    class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                    :disabled="shareBusy"
+                                    @click="createShareLink('watch')"
+                                >
+                                    Watch link
+                                </button>
+                            </div>
+                        </div>
+                        <p
+                            v-if="shareError"
+                            class="mt-2 text-[11px] text-red-200"
+                            role="alert"
+                        >
+                            {{ shareError }}
+                        </p>
+                        <div v-if="generatedShareUrl" class="mt-2">
+                            <input
+                                :value="generatedShareUrl"
+                                readonly
+                                class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-[10px] text-stone-300"
+                                aria-label="New share link"
+                                @focus="($event.target as HTMLInputElement).select()"
+                            />
+                            <p class="mt-1 text-[10px] text-stone-500">
+                                Copied to clipboard. Share links only work while active.
+                            </p>
+                        </div>
+                        <ul
+                            v-if="activeShareLinks.length > 0"
+                            class="mt-2 space-y-1"
+                            role="list"
+                        >
+                            <li
+                                v-for="link in activeShareLinks"
+                                :key="link.id"
+                                class="flex items-center justify-between gap-2 text-[10px] text-stone-400"
+                            >
+                                <span class="capitalize">{{ link.scope }} link</span>
+                                <button
+                                    type="button"
+                                    class="rounded border border-red-300/20 px-1.5 py-0.5 text-[10px] text-red-200/80 transition hover:bg-red-950/30 disabled:opacity-50"
+                                    :disabled="shareBusy"
+                                    @click="revokeShareLink(link.id)"
+                                >
+                                    Revoke
+                                </button>
+                            </li>
+                        </ul>
+                    </section>
+                    <div class="min-h-0 flex-1 overflow-hidden">
+                        <GameLog
+                            class="h-full"
+                            :events="logEvents"
+                            :players="playerMap"
+                            :empty-title="logEmptyTitle"
+                            :empty-description="logEmptyDescription"
+                            :show-thoughts-toggle="!isLive || isFinished"
+                        />
+                    </div>
+                            </aside>
+
+            <div
+                v-if="replayActive"
+                class="fixed bottom-4 left-1/2 z-50 flex w-[min(94vw,44rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-amber-100/20 bg-[#11100e] px-3 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:gap-3 sm:px-4"
+            >
+                <button
+                    type="button"
+                    class="rounded-md border border-amber-100/25 bg-black/30 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/50"
+                    @click="toggleReplayPlay"
+                >
+                    {{ replayPlaying ? 'Pause' : 'Play' }}
+                </button>
+                <button
+                    type="button"
+                    class="rounded-md border border-amber-100/15 px-2.5 py-1.5 text-xs font-medium text-stone-300 transition hover:text-stone-100"
+                    @click="restartReplay"
+                >
+                    Restart
+                </button>
+                <input
+                    type="range"
+                    min="0"
+                    :max="Math.max(0, replayEvents.length - 1)"
+                    :value="replayIndex"
+                    class="min-w-0 flex-1 accent-amber-300"
+                    aria-label="Replay position"
+                    @input="onReplaySeek"
+                />
+                <span
+                    class="shrink-0 text-[11px] text-stone-400 tabular-nums"
+                >
+                    {{ replayIndex + 1 }} / {{ replayEvents.length }}
+                </span>
+                <button
+                    type="button"
+                    class="rounded-md border border-amber-100/15 px-2.5 py-1.5 text-xs font-medium text-stone-300 transition hover:text-stone-100"
+                    @click="exitReplay"
+                >
+                    Exit
+                </button>
+            </div>
+        </div>
+    </GameLayout>
+</template>
+
+<style scoped>
+.game-canvas {
+    background-color: #181612;
+}
+</style>

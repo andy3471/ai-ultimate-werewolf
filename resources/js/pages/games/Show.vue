@@ -1896,11 +1896,11 @@ function pollUntilStarted(attempts = 0) {
                         {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which are in play.
                     </p>
                     <div class="mt-4 space-y-2">
-                        <article v-for="role in setting.roles" :key="role.id" class="rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2.5">
+                        <article v-for="role in setting.roles" :key="role.id" class="rounded-lg px-3 py-2.5" :class="role.category === 'misled' ? 'border border-indigo-300/25 bg-indigo-950/25' : 'border border-amber-100/10 bg-black/20'">
                             <div class="flex items-center justify-between gap-2">
                                 <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
-                                <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : 'border-sky-300/30 text-sky-200'">
-                                    {{ role.team === 'pack' ? 'Pack' : 'Village' }}
+                                <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : role.category === 'misled' ? 'border-indigo-300/35 text-indigo-200' : 'border-sky-300/30 text-sky-200'">
+                                    {{ role.category === 'misled' ? 'Misled · Village' : role.team === 'pack' ? 'Pack' : 'Village' }}
                                 </span>
                             </div>
                             <p class="mt-1.5 text-xs leading-relaxed text-stone-400">{{ role.summary }}</p>

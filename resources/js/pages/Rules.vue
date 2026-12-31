@@ -95,15 +95,32 @@ const rules = [
                     <article
                         v-for="role in setting.roles"
                         :key="role.id"
-                        class="border border-white/10 bg-dark-secondary/25 p-4"
+                        class="p-4"
+                        :class="
+                            role.category === 'misled'
+                                ? 'border border-indigo-300/25 bg-indigo-950/25'
+                                : 'border border-white/10 bg-dark-secondary/25'
+                        "
                     >
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="text-sm font-semibold text-white">{{ role.name }}</h3>
                             <span
                                 class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase"
-                                :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : 'border-sky-300/30 text-sky-200'"
+                                :class="
+                                    role.team === 'pack'
+                                        ? 'border-red-300/30 text-red-200'
+                                        : role.category === 'misled'
+                                          ? 'border-indigo-300/35 text-indigo-200'
+                                          : 'border-sky-300/30 text-sky-200'
+                                "
                             >
-                                {{ role.team === 'pack' ? 'Pack' : 'Village' }}
+                                {{
+                                    role.category === 'misled'
+                                        ? 'Misled · Village'
+                                        : role.team === 'pack'
+                                          ? 'Pack'
+                                          : 'Village'
+                                }}
                             </span>
                         </div>
                         <p class="mt-2 text-sm leading-relaxed text-slate-300">{{ role.summary }}</p>
