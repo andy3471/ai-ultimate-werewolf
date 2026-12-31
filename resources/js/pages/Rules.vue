@@ -162,9 +162,11 @@ const phases = [
                     >
                         Start a game
                     </Link>
-                    <Link v-else :href="routes.login" class="btn-brand-solid">
-                        Log in
-                    </Link>
+                    <template v-else>
+                        <Link :href="routes.games.index" class="btn-brand-solid">
+                            Watch a game
+                        </Link>
+                    </template>
                 </div>
             </header>
 

@@ -62,6 +62,8 @@ func TestPusherEnvironmentIsExposedToBrowserAsReverbConfig(t *testing.T) {
 		"WORKFLOW_STORE":       "memory",
 	}))
 
+	client.Command("migrate --force").AssertSuccessful()
+
 	client.Get("/").
 		AssertOK().
 		AssertSee(`<meta name="reverb-key" content="legacy-key">`).

@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useAudioQueue } from '@/composables/useAudioQueue';
 import { modelLabel, providerColor } from '@/lib/game';
 import type { GameEventData } from '@/types';
+import AudioPlayButton from './AudioPlayButton.vue';
 import ThoughtBubble from './ThoughtBubble.vue';
-
-const { playOne } = useAudioQueue();
 
 interface PlayerMap {
     [id: string]: { name: string; provider: string; model: string };
@@ -38,6 +36,10 @@ const actorModel = computed(() => {
     return modelLabel(actor.value.provider, actor.value.model);
 });
 
+const actorInitial = computed(
+    () => actorName.value?.charAt(0).toUpperCase() ?? '?',
+);
+
 const targetName = computed(() => {
     if (!props.event.target_player_id) {
         return null;
@@ -57,141 +59,150 @@ const addressedName = computed(() => {
     return props.players[key]?.name ?? null;
 });
 
-const typeMeta = computed(() => {
-    const configs: Record<
-        string,
-        { label: string; chip: string; bar: string; surface: string }
-    > = {
-        werewolf_kill: {
-            label: 'Kill',
-            chip: 'border-red-400/20 bg-red-400/10 text-red-300',
-            bar: 'border-red-400/50',
-            surface: 'bg-red-950/10',
-        },
-        seer_investigate: {
-            label: 'Seer',
-            chip: 'border-sky-400/20 bg-sky-400/10 text-sky-300',
-            bar: 'border-sky-400/50',
-            surface: 'bg-sky-950/10',
-        },
-        bodyguard_protect: {
-            label: 'Guard',
-            chip: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300',
-            bar: 'border-emerald-400/50',
-            surface: 'bg-emerald-950/10',
-        },
-        discussion: {
-            label: 'Talk',
-            chip: 'border-white/10 bg-white/[0.04] text-slate-300',
-            bar: 'border-white/15',
-            surface: 'bg-dark-secondary/35',
-        },
-        dying_speech: {
-            label: 'Last words',
-            chip: 'border-red-400/20 bg-red-400/10 text-red-200',
-            bar: 'border-red-400/40',
-            surface: 'bg-red-950/15',
-        },
-        nomination: {
-            label: 'Nominate',
-            chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-            bar: 'border-amber-400/40',
-            surface: 'bg-dark-secondary/35',
-        },
-        nomination_result: {
-            label: 'Trial',
-            chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-            bar: 'border-amber-400/40',
-            surface: 'bg-dark-secondary/35',
-        },
-        nomination_second: {
-            label: 'Second',
-            chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-            bar: 'border-amber-400/40',
-            surface: 'bg-dark-secondary/35',
-        },
-        defense_speech: {
-            label: 'Defense',
-            chip: 'border-yellow-400/20 bg-yellow-400/10 text-yellow-200',
-            bar: 'border-yellow-400/40',
-            surface: 'bg-dark-secondary/35',
-        },
-        vote: {
-            label: 'Vote',
-            chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-            bar: 'border-amber-400/40',
-            surface: 'bg-dark-secondary/35',
-        },
-        death: {
-            label: 'Death',
-            chip: 'border-red-400/20 bg-red-400/10 text-red-300',
-            bar: 'border-red-400/50',
-            surface: 'bg-red-950/15',
-        },
-        elimination: {
-            label: 'Eliminated',
-            chip: 'border-red-400/20 bg-red-400/10 text-red-300',
-            bar: 'border-red-400/50',
-            surface: 'bg-red-950/15',
-        },
-        bodyguard_save: {
-            label: 'Saved',
-            chip: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300',
-            bar: 'border-emerald-400/50',
-            surface: 'bg-emerald-950/10',
-        },
-        hunter_shot: {
-            label: 'Hunter',
-            chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-            bar: 'border-amber-400/50',
-            surface: 'bg-amber-950/10',
-        },
-        no_death: {
-            label: 'Safe night',
-            chip: 'border-white/10 bg-white/[0.04] text-slate-300',
-            bar: 'border-white/15',
-            surface: 'bg-dark-secondary/35',
-        },
-        vote_tally: {
-            label: 'Tally',
-            chip: 'border-white/10 bg-white/[0.04] text-slate-300',
-            bar: 'border-white/15',
-            surface: 'bg-dark-secondary/35',
-        },
-        vote_tie: {
-            label: 'Tie',
-            chip: 'border-white/10 bg-white/[0.04] text-slate-300',
-            bar: 'border-white/15',
-            surface: 'bg-dark-secondary/35',
-        },
-        no_elimination: {
-            label: 'Spared',
-            chip: 'border-white/10 bg-white/[0.04] text-slate-300',
-            bar: 'border-white/15',
-            surface: 'bg-dark-secondary/35',
-        },
-        game_end: {
-            label: 'End',
-            chip: 'border-white/15 bg-white/[0.06] text-gray-100',
-            bar: 'border-white/25',
-            surface: 'bg-white/[0.03]',
-        },
-        error: {
-            label: 'Error',
-            chip: 'border-red-400/25 bg-red-400/10 text-red-300',
-            bar: 'border-red-400/60',
-            surface: 'bg-red-950/20',
-        },
-    };
-    return (
-        configs[props.event.type] ?? {
+type EventTypeMeta = {
+    label: string;
+    chip: string;
+    bar: string;
+    surface: string;
+};
+
+const DEFAULT_EVENT_META: EventTypeMeta = {
+    label: '',
+    chip: 'border-amber-100/10 bg-[#1b1914] text-stone-400',
+    bar: 'border-amber-100/15',
+    surface: 'bg-[#15130f]',
+};
+
+const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
+    werewolf_kill: {
+        label: 'Kill',
+        chip: 'border-red-400/20 bg-red-400/10 text-red-300',
+        bar: 'border-red-400/50',
+        surface: 'bg-red-950/10',
+    },
+    seer_investigate: {
+        label: 'Seer',
+        chip: 'border-blue-400/20 bg-blue-400/10 text-blue-300',
+        bar: 'border-blue-400/50',
+        surface: 'bg-blue-950/10',
+    },
+    bodyguard_protect: {
+        label: 'Guard',
+        chip: 'border-blue-400/20 bg-blue-400/10 text-blue-300',
+        bar: 'border-blue-400/50',
+        surface: 'bg-blue-950/10',
+    },
+    discussion: {
+        label: 'Talk',
+        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        bar: 'border-white/15',
+        surface: 'bg-dark-secondary/35',
+    },
+    dying_speech: {
+        label: 'Last words',
+        chip: 'border-red-400/20 bg-red-400/10 text-red-200',
+        bar: 'border-red-400/40',
+        surface: 'bg-red-950/15',
+    },
+    nomination: {
+        label: 'Nominate',
+        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+        bar: 'border-amber-400/40',
+        surface: 'bg-dark-secondary/35',
+    },
+    nomination_result: {
+        label: 'Trial',
+        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+        bar: 'border-amber-400/40',
+        surface: 'bg-dark-secondary/35',
+    },
+    nomination_second: {
+        label: 'Second',
+        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+        bar: 'border-amber-400/40',
+        surface: 'bg-dark-secondary/35',
+    },
+    defense_speech: {
+        label: 'Defense',
+        chip: 'border-yellow-400/20 bg-yellow-400/10 text-yellow-200',
+        bar: 'border-yellow-400/40',
+        surface: 'bg-dark-secondary/35',
+    },
+    vote: {
+        label: 'Vote',
+        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+        bar: 'border-amber-400/40',
+        surface: 'bg-dark-secondary/35',
+    },
+    death: {
+        label: 'Death',
+        chip: 'border-red-400/20 bg-red-400/10 text-red-300',
+        bar: 'border-red-400/50',
+        surface: 'bg-red-950/15',
+    },
+    elimination: {
+        label: 'Eliminated',
+        chip: 'border-red-400/20 bg-red-400/10 text-red-300',
+        bar: 'border-red-400/50',
+        surface: 'bg-red-950/15',
+    },
+    bodyguard_save: {
+        label: 'Saved',
+        chip: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300',
+        bar: 'border-emerald-400/50',
+        surface: 'bg-emerald-950/10',
+    },
+    hunter_shot: {
+        label: 'Hunter',
+        chip: 'border-blue-400/20 bg-blue-400/10 text-blue-300',
+        bar: 'border-blue-400/50',
+        surface: 'bg-blue-950/10',
+    },
+    no_death: {
+        label: 'Safe night',
+        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        bar: 'border-white/15',
+        surface: 'bg-dark-secondary/35',
+    },
+    vote_tally: {
+        label: 'Tally',
+        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        bar: 'border-white/15',
+        surface: 'bg-dark-secondary/35',
+    },
+    vote_tie: {
+        label: 'Tie',
+        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        bar: 'border-white/15',
+        surface: 'bg-dark-secondary/35',
+    },
+    no_elimination: {
+        label: 'Spared',
+        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        bar: 'border-white/15',
+        surface: 'bg-dark-secondary/35',
+    },
+    game_end: {
+        label: 'End',
+        chip: 'border-white/15 bg-white/[0.06] text-gray-100',
+        bar: 'border-white/25',
+        surface: 'bg-white/[0.03]',
+    },
+    error: {
+        label: 'Error',
+        chip: 'border-red-400/25 bg-red-400/10 text-red-300',
+        bar: 'border-red-400/60',
+        surface: 'bg-red-950/20',
+    },
+};
+
+const typeMeta = computed(
+    () =>
+        EVENT_TYPE_META[props.event.type] ?? {
+            ...DEFAULT_EVENT_META,
             label: props.event.type,
-            chip: 'border-white/10 bg-white/[0.04] text-slate-400',
-            bar: 'border-white/15',
-            surface: 'bg-dark-secondary/35',
-        }
-    );
-});
+        },
+);
 
 const displayText = computed(() => {
     const type = props.event.type;
@@ -236,41 +247,86 @@ const isSpeech = computed(() =>
 <template>
     <article
         v-if="event.type === 'narration'"
-        class="relative border-l-2 border-white/15 bg-white/[0.025] px-3 py-2.5"
+        class="relative border-l border-amber-100/20 px-3 py-2"
     >
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
                 <div
-                    class="text-[10px] font-medium tracking-[0.14em] text-slate-500 uppercase"
+                    class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
                 >
                     Narrator
                 </div>
-                <p class="mt-1 text-sm leading-relaxed text-slate-300 italic">
+                <p
+                    class="mt-1 font-serif text-sm leading-relaxed text-stone-300 italic"
+                >
                     {{ displayText }}
                 </p>
             </div>
-            <button
-                v-if="event.audio_url"
-                type="button"
-                class="mt-0.5 shrink-0 rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white"
-                title="Play audio"
-                @click="playOne(event.audio_url!)"
+            <AudioPlayButton :url="event.audio_url" />
+        </div>
+    </article>
+
+    <article
+        v-else-if="isSpeech"
+        class="flex items-start gap-2.5 px-1 py-1.5"
+    >
+        <div
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-100/15 bg-[#1c1914] text-xs font-semibold text-stone-200"
+            aria-hidden="true"
+        >
+            {{ actorInitial }}
+        </div>
+        <div class="min-w-0 flex-1">
+            <div
+                class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5"
             >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="h-4 w-4"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    aria-hidden="true"
+                <span class="text-xs font-semibold text-stone-100">
+                    {{ actorName ?? 'Unknown' }}
+                </span>
+                <span
+                    v-if="actorModel"
+                    :class="[
+                        'text-[10px] font-medium opacity-75',
+                        actor ? providerColor(actor.provider) : 'text-stone-500',
+                    ]"
                 >
-                    <path
-                        fill-rule="evenodd"
-                        d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
-                        clip-rule="evenodd"
-                    />
-                </svg>
-                <span class="sr-only">Play audio</span>
-            </button>
+                    {{ actorModel }}
+                </span>
+                <span
+                    v-if="event.type !== 'discussion'"
+                    class="text-[10px] font-medium tracking-wide text-stone-500 uppercase"
+                >
+                    {{ typeMeta.label }}
+                </span>
+            </div>
+
+            <div
+                class="relative mt-1 rounded-lg rounded-tl-none border border-amber-100/10 bg-[#191713] px-3 py-2"
+            >
+                <span
+                    class="absolute top-2 -left-1.5 h-3 w-3 rotate-45 border-b border-l border-amber-100/10 bg-[#191713]"
+                    aria-hidden="true"
+                />
+                <div
+                    v-if="addressedName"
+                    class="mb-1.5 inline-flex items-center gap-1 rounded-sm border border-sky-200/20 bg-[#121a19] px-1.5 py-0.5 text-[10px] font-medium text-sky-100/85"
+                >
+                    <span aria-hidden="true">→</span>
+                    <span>to {{ addressedName }}</span>
+                </div>
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-sm leading-relaxed text-stone-200">
+                        {{ displayText }}
+                    </p>
+                    <AudioPlayButton :url="event.audio_url" />
+                </div>
+                <ThoughtBubble
+                    v-if="event.thinking"
+                    :thinking="event.thinking"
+                    :player-name="actorName ?? undefined"
+                    :force-expanded="forceShowThinking"
+                />
+            </div>
         </div>
     </article>
 
@@ -297,7 +353,7 @@ const isSpeech = computed(() =>
                     </span>
                     <span
                         v-if="actorName"
-                        class="font-semibold text-gray-100"
+                        class="font-semibold text-stone-100"
                         >{{ actorName }}</span
                     >
                     <span
@@ -306,20 +362,11 @@ const isSpeech = computed(() =>
                             'rounded bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium',
                             actor
                                 ? providerColor(actor.provider)
-                                : 'text-slate-500',
+                                : 'text-stone-500',
                         ]"
                         >{{ actorModel }}</span
                     >
-                    <span
-                        v-if="addressedName && event.type === 'discussion'"
-                        class="text-xs text-slate-400"
-                    >
-                        → {{ addressedName }}
-                    </span>
-                    <span v-if="actorName && isSpeech" class="text-slate-500"
-                        >:</span
-                    >
-                    <span class="text-slate-300">{{ displayText }}</span>
+                    <span class="text-stone-300">{{ displayText }}</span>
                 </div>
 
                 <ThoughtBubble
@@ -329,28 +376,7 @@ const isSpeech = computed(() =>
                     :force-expanded="forceShowThinking"
                 />
             </div>
-            <button
-                v-if="event.audio_url"
-                type="button"
-                class="mt-0.5 shrink-0 rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white"
-                title="Play audio"
-                @click="playOne(event.audio_url!)"
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="h-4 w-4"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    aria-hidden="true"
-                >
-                    <path
-                        fill-rule="evenodd"
-                        d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
-                        clip-rule="evenodd"
-                    />
-                </svg>
-                <span class="sr-only">Play audio</span>
-            </button>
+            <AudioPlayButton :url="event.audio_url" />
         </div>
     </article>
 </template>

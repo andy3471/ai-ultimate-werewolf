@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { phaseLabel } from '@/lib/game';
+import { isVisibleLogEvent, phaseLabel } from '@/lib/game';
 import type { GameEventData } from '@/types';
 import GameLogEntry from './GameLogEntry.vue';
 
@@ -8,29 +8,25 @@ interface PlayerMap {
     [id: string]: { name: string; provider: string; model: string };
 }
 
-const props = defineProps<{
-    events: GameEventData[];
-    players: PlayerMap;
-}>();
+const props = withDefaults(
+    defineProps<{
+        events: GameEventData[];
+        players: PlayerMap;
+        emptyTitle?: string;
+        emptyDescription?: string;
+    }>(),
+    {
+        emptyTitle: 'Waiting for the game to begin',
+        emptyDescription:
+            'Talk, votes, thoughts and night actions will appear here.',
+    },
+);
 
 const logContainer = ref<HTMLElement | null>(null);
 const showAllThoughts = ref(false);
 
-const INTERNAL_EVENT_TYPES = new Set([
-    'discussion_plan',
-    'discussion_pass',
-    'discussion_extension',
-    'discussion_warning_closing',
-    'discussion_warning_final_call',
-    'nomination_skip',
-    'nomination_block',
-    'vote_outcome',
-    'hunter_shot_followup_done',
-    'dawn_resolution',
-]);
-
 const visibleEvents = computed(() =>
-    props.events.filter((event) => !INTERNAL_EVENT_TYPES.has(event.type)),
+    props.events.filter((event) => isVisibleLogEvent(event)),
 );
 
 watch(
@@ -72,11 +68,11 @@ function groupEvents(events: GameEventData[]) {
 
 <template>
     <section
-        class="flex min-h-[30rem] flex-col overflow-hidden border border-white/10 bg-dark-secondary/35"
+        class="flex min-h-[30rem] flex-col overflow-hidden rounded-xl border border-amber-100/15 bg-[#11100e]"
         aria-label="Game log"
     >
         <div
-            class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3"
+            class="flex items-center justify-between gap-3 border-b border-amber-100/10 px-4 py-3"
         >
             <div class="flex items-baseline gap-2">
                 <h2 class="text-sm font-semibold text-slate-200">Game log</h2>
@@ -87,12 +83,13 @@ function groupEvents(events: GameEventData[]) {
                 >
             </div>
             <button
+                v-if="visibleEvents.length > 0"
                 type="button"
                 class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition"
                 :class="
                     showAllThoughts
-                        ? 'border-white/20 bg-white/10 text-white'
-                        : 'border-white/10 bg-dark-tertiary/60 text-slate-400 hover:text-slate-200'
+                        ? 'border-amber-100/20 bg-amber-100/10 text-stone-50'
+                        : 'border-amber-100/10 bg-black/30 text-stone-400 hover:text-stone-100'
                 "
                 @click="showAllThoughts = !showAllThoughts"
             >
@@ -102,8 +99,7 @@ function groupEvents(events: GameEventData[]) {
 
         <div
             ref="logContainer"
-            class="flex-1 overflow-y-auto p-3"
-            style="max-height: 680px"
+            class="min-h-0 flex-1 overflow-y-auto p-3"
         >
             <div
                 v-if="visibleEvents.length === 0"
@@ -128,11 +124,11 @@ function groupEvents(events: GameEventData[]) {
                         />
                     </svg>
                 </div>
-                <p class="mt-3 text-sm font-medium text-slate-300">
-                    Waiting for the game to begin
+                <p class="mt-3 text-sm font-medium text-stone-300">
+                    {{ emptyTitle }}
                 </p>
-                <p class="mt-1 max-w-xs text-xs text-slate-500">
-                    Talk, votes, thoughts and night actions will appear here.
+                <p class="mt-1 max-w-xs text-xs text-stone-500">
+                    {{ emptyDescription }}
                 </p>
             </div>
 
@@ -142,7 +138,7 @@ function groupEvents(events: GameEventData[]) {
                     :key="`${group.round}-${group.phase}`"
                 >
                     <div
-                        class="sticky top-0 z-20 -mx-3 flex items-center gap-2 border-y border-white/5 bg-[#0c0a12]/95 px-3 py-1.5 backdrop-blur"
+                        class="-mx-3 flex items-center gap-2 border-y border-amber-100/5 bg-[#11100e] px-3 py-2"
                     >
                         <span
                             class="text-[10px] font-medium tracking-[0.16em] text-slate-500 uppercase"

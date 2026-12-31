@@ -1,0 +1,515 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { phaseMeta } from '@/lib/game';
+import type { PlayerData } from '@/types';
+import SeatToken from './SeatToken.vue';
+
+type TableAction = {
+    id: string;
+    actorId: string;
+    targetId: string;
+    kind: string;
+    label: string;
+};
+
+type TableSpeech = {
+    actorId: string;
+    message: string;
+    addressedName?: string | null;
+    label?: string | null;
+};
+
+const props = defineProps<{
+    players: PlayerData[];
+    phase: string;
+    round: number;
+    description: string;
+    narration?: string | null;
+    activePlayerId?: string | null;
+    narratorActive?: boolean;
+    addressedPlayerId?: string | null;
+    selectedPlayerId?: string | null;
+    headline?: string;
+    actions?: TableAction[];
+    speech?: TableSpeech | null;
+}>();
+
+const emit = defineEmits<{
+    select: [playerId: string];
+}>();
+
+const phaseDisplay = computed(() => phaseMeta(props.phase));
+const displayLabel = computed(
+    () => props.headline ?? phaseDisplay.value.label,
+);
+const period = computed(() => {
+    if (props.phase === 'night') {
+        return 'Night';
+    }
+    if (
+        ['dawn', 'day_discussion', 'day_voting', 'dusk'].includes(props.phase)
+    ) {
+        return 'Day';
+    }
+    return '';
+});
+const isNight = computed(() => props.phase === 'night');
+const isDawn = computed(() => props.phase === 'dawn' || props.phase === 'dusk');
+const isLobby = computed(() => props.phase === 'lobby');
+const isGameOver = computed(() => props.phase === 'game_over');
+
+const ACTION_STYLES: Record<
+    string,
+    { line: string; badge: string; mark: string }
+> = {
+    werewolf_kill: {
+        line: 'bg-red-400/60',
+        badge: 'border-red-400/40 bg-[#261211] text-red-100',
+        mark: 'W',
+    },
+    seer_investigate: {
+        line: 'bg-blue-400/60',
+        badge: 'border-blue-400/40 bg-[#111827] text-blue-100',
+        mark: 'S',
+    },
+    bodyguard_protect: {
+        line: 'bg-blue-400/60',
+        badge: 'border-blue-400/40 bg-[#111827] text-blue-100',
+        mark: 'B',
+    },
+};
+
+const positionedPlayers = computed(() => {
+    const total = props.players.length;
+    if (total === 0) {
+        return [];
+    }
+
+    return props.players.map((player, index) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * index) / total;
+        return {
+            player,
+            left: 50 + 38 * Math.cos(angle),
+            top: 50 + 38 * Math.sin(angle),
+        };
+    });
+});
+
+const speechSeat = computed(() => {
+    if (!props.speech) {
+        return null;
+    }
+    return (
+        positionedPlayers.value.find(
+            (seat) => seat.player.id === props.speech?.actorId,
+        ) ?? null
+    );
+});
+
+const actionLinks = computed(() => {
+    const byId = new Map(
+        positionedPlayers.value.map((seat) => [seat.player.id, seat]),
+    );
+    return (props.actions ?? []).flatMap((action) => {
+        const actor = byId.get(action.actorId);
+        const target = byId.get(action.targetId);
+        if (!actor || !target) {
+            return [];
+        }
+        const dx = target.left - actor.left;
+        const dy = target.top - actor.top;
+        return [
+            {
+                action,
+                style: ACTION_STYLES[action.kind] ?? {
+                    line: 'bg-amber-200/50',
+                    badge: 'border-amber-200/30 bg-[#1d1810] text-amber-100',
+                    mark: '?',
+                },
+                left: actor.left,
+                top: actor.top,
+                length: Math.hypot(dx, dy),
+                angle: Math.atan2(dy, dx),
+                labelLeft: actor.left + dx * 0.72,
+                labelTop: actor.top + dy * 0.72,
+            },
+        ];
+    });
+});
+</script>
+
+<template>
+    <div class="relative min-h-[calc(100vh-4rem)] w-full md:h-[calc(100vh-4rem)]">
+        <div class="relative hidden h-full w-full md:block">
+            <div class="table-orbit absolute top-[56%] left-1/2 h-[min(78vh,40rem)] w-[min(78vh,40rem)] -translate-x-1/2 -translate-y-1/2">
+                <div
+                    class="pointer-events-none absolute inset-[12%] rounded-full border border-amber-100/10"
+                />
+                <div
+                    class="pointer-events-none absolute inset-[21%] rounded-full border border-dashed border-amber-100/[0.07]"
+                />
+                <div
+                    class="pointer-events-none absolute inset-[28%] rounded-full border border-amber-100/[0.06]"
+                />
+
+                <div
+                    v-for="link in actionLinks"
+                    :key="link.action.id"
+                    class="pointer-events-none absolute inset-0"
+                >
+                    <div
+                        class="absolute z-[5] h-0.5 origin-left"
+                        :class="link.style.line"
+                        :style="{
+                            left: `${link.left}%`,
+                            top: `${link.top}%`,
+                            width: `${link.length}%`,
+                            transform: `rotate(${link.angle}rad)`,
+                        }"
+                    />
+                    <span
+                        class="absolute z-[25] -translate-x-1/2 -translate-y-1/2 rounded-sm border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap"
+                        :class="link.style.badge"
+                        :style="{
+                            left: `${link.labelLeft}%`,
+                            top: `${link.labelTop}%`,
+                        }"
+                    >
+                        <span class="mr-1 text-[9px] opacity-70">{{
+                            link.style.mark
+                        }}</span
+                        >{{ link.action.label }}
+                    </span>
+                </div>
+
+                <div
+                    v-if="speech && speechSeat"
+                    :class="[
+                        'absolute z-[35] w-64 -translate-x-1/2',
+                        speechSeat.top < 36
+                            ? 'translate-y-[5.5rem]'
+                            : '-translate-y-[calc(100%+2.75rem)]',
+                    ]"
+                    :style="{
+                        left: `${speechSeat.left}%`,
+                        top: `${speechSeat.top}%`,
+                    }"
+                >
+                    <div
+                        class="relative rounded-lg border border-amber-100/20 bg-[#1a1712] px-3 py-2 text-left shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+                    >
+                        <div
+                            v-if="speech.label || speech.addressedName"
+                            class="mb-1 flex flex-wrap items-center gap-1.5"
+                        >
+                            <span
+                                v-if="speech.label"
+                                class="rounded-sm border border-amber-100/15 bg-black/30 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-amber-100/80 uppercase"
+                            >
+                                {{ speech.label }}
+                            </span>
+                            <span
+                                v-if="speech.addressedName"
+                                class="inline-flex items-center gap-1 rounded-sm border border-sky-200/25 bg-[#121a19] px-1.5 py-0.5 text-[10px] font-medium text-sky-100/85"
+                            >
+                                <span aria-hidden="true">→</span> to
+                                {{ speech.addressedName }}
+                            </span>
+                        </div>
+                        <p class="text-sm leading-relaxed text-stone-100">
+                            {{ speech.message }}
+                        </p>
+                        <span
+                            v-if="speechSeat.top >= 36"
+                            class="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-r border-b border-amber-100/20 bg-[#1a1712]"
+                            aria-hidden="true"
+                        />
+                        <span
+                            v-else
+                            class="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-t border-l border-amber-100/20 bg-[#1a1712]"
+                            aria-hidden="true"
+                        />
+                    </div>
+                </div>
+
+                <div
+                    class="absolute top-1/2 left-1/2 z-10 h-44 w-44 -translate-x-1/2 -translate-y-1/2"
+                >
+                    <span
+                        v-if="narratorActive"
+                        class="narrator-ping pointer-events-none absolute -inset-2 rounded-full border border-amber-300/50"
+                        aria-hidden="true"
+                    />
+                    <div
+                        :class="[
+                            'phase-seal relative flex h-full w-full flex-col items-center justify-center rounded-full border',
+                            narratorActive ? 'narrator-active' : '',
+                            phaseDisplay.bg,
+                        ]"
+                        :aria-label="narratorActive ? 'Narrator speaking' : undefined"
+                    >
+                        <svg
+                            v-if="isNight"
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="mb-2 h-8 w-8 text-amber-100/75"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"
+                            />
+                        </svg>
+                        <svg
+                            v-else-if="isLobby"
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="mb-2 h-8 w-8 text-amber-200/80"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            aria-hidden="true"
+                        >
+                            <circle cx="12" cy="12" r="9" />
+                            <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M12 7v5l3.5 2"
+                            />
+                        </svg>
+                        <svg
+                            v-else-if="isGameOver"
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="mb-2 h-8 w-8 text-amber-200/80"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M7 4h10v2h3a1 1 0 0 1 1 1c0 2.8-1.8 5.1-4.3 5.8A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1a5 5 0 0 1-3.7-3.1C4.8 12.1 3 9.8 3 7a1 1 0 0 1 1-1h3V4Zm0 4H5.1c.4 1.3 1.4 2.4 2.7 2.9A6.5 6.5 0 0 1 7 8Zm10 2.9c1.3-.5 2.3-1.6 2.7-2.9H17c-.1 1-.3 2-.7 2.9Z"
+                            />
+                        </svg>
+                        <svg
+                            v-else-if="isDawn"
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="mb-2 h-8 w-8 text-amber-200/80"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            aria-hidden="true"
+                        >
+                            <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v2m6.4.6-1.4 1.4M4 6.6l1.4 1.4M2 14h2m16 0h2"
+                            />
+                        </svg>
+                        <svg
+                            v-else
+                            xmlns="http://www.w3.org/2000/svg"
+                            class="mb-2 h-8 w-8 text-stone-200/80"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            aria-hidden="true"
+                        >
+                            <circle cx="12" cy="12" r="4" />
+                            <path
+                                stroke-linecap="round"
+                                d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"
+                            />
+                        </svg>
+
+                        <span
+                            v-if="period"
+                            class="text-[10px] font-medium tracking-[0.24em] text-stone-400 uppercase"
+                        >
+                            {{ period }}
+                        </span>
+                        <span
+                            class="mt-0.5 text-xl font-semibold tracking-tight text-stone-100"
+                        >
+                            {{ displayLabel }}
+                        </span>
+                        <span
+                            v-if="round > 0"
+                            class="mt-1 rounded-sm border border-amber-100/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-stone-300"
+                        >
+                            Round {{ round }}
+                        </span>
+                    </div>
+                </div>
+
+                <div
+                    class="absolute top-[calc(50%+6.25rem)] left-1/2 z-10 w-72 -translate-x-1/2 text-center"
+                >
+                    <p
+                        v-if="narration"
+                        class="mx-auto max-w-[17rem] font-serif text-sm leading-relaxed text-stone-200/90 italic"
+                    >
+                        {{ narration }}
+                    </p>
+                    <p
+                        v-else
+                        class="mx-auto max-w-[17rem] text-xs leading-relaxed text-stone-400"
+                    >
+                        {{ description }}
+                    </p>
+
+                    <div class="mt-3 empty:hidden">
+                        <slot name="center-action" />
+                    </div>
+                </div>
+
+                <div
+                    v-for="seat in positionedPlayers"
+                    :key="seat.player.id"
+                    class="absolute z-20 -translate-x-1/2 -translate-y-8"
+                    :style="{
+                        left: `${seat.left}%`,
+                        top: `${seat.top}%`,
+                    }"
+                >
+                    <SeatToken
+                        :player="seat.player"
+                        :active="seat.player.id === activePlayerId"
+                        :addressed="seat.player.id === addressedPlayerId"
+                        :selected="seat.player.id === selectedPlayerId"
+                        @select="emit('select', $event)"
+                    />
+                </div>
+            </div>
+        </div>
+
+        <div
+            class="relative flex min-h-[calc(100vh-4rem)] flex-col justify-center px-4 pt-36 pb-32 md:hidden"
+        >
+            <div class="mx-auto flex max-w-lg items-center gap-4 text-left">
+                <div
+                    :class="[
+                        'phase-seal flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border',
+                        phaseDisplay.bg,
+                    ]"
+                >
+                    <span
+                        class="text-[8px] font-medium tracking-[0.18em] text-stone-400 uppercase"
+                        >{{ period }}</span
+                    >
+                    <span class="text-xs font-semibold text-stone-100">
+                        {{ displayLabel }}
+                    </span>
+                </div>
+                <div class="min-w-0">
+                    <p v-if="round > 0" class="text-xs text-stone-400">
+                        Round {{ round }}
+                    </p>
+                    <p
+                        v-if="narration"
+                        class="mt-1 font-serif text-xs leading-relaxed text-stone-200/90 italic"
+                    >
+                        {{ narration }}
+                    </p>
+                    <p v-else class="mt-1 text-xs text-stone-400">
+                        {{ description }}
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-4 empty:hidden text-center">
+                <slot name="center-action" />
+            </div>
+
+            <div
+                v-if="speech"
+                class="mx-auto mt-5 w-full max-w-sm rounded-lg border border-amber-100/20 bg-[#1a1712] px-3 py-2 text-left"
+            >
+                <div
+                    v-if="speech.label || speech.addressedName"
+                    class="mb-1 flex flex-wrap items-center gap-1.5"
+                >
+                    <span
+                        v-if="speech.label"
+                        class="rounded-sm border border-amber-100/15 bg-black/30 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-amber-100/80 uppercase"
+                    >
+                        {{ speech.label }}
+                    </span>
+                    <span
+                        v-if="speech.addressedName"
+                        class="inline-flex items-center gap-1 rounded-sm border border-sky-200/25 bg-[#121a19] px-1.5 py-0.5 text-[10px] font-medium text-sky-100/85"
+                    >
+                        <span aria-hidden="true">→</span> to
+                        {{ speech.addressedName }}
+                    </span>
+                </div>
+                <p class="text-sm leading-relaxed text-stone-100">
+                    {{ speech.message }}
+                </p>
+            </div>
+
+            <div
+                class="mx-auto mt-7 grid w-full max-w-xl grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3"
+            >
+                <div
+                    v-for="player in players"
+                    :key="player.id"
+                    class="flex justify-center"
+                >
+                    <SeatToken
+                        :player="player"
+                        :active="player.id === activePlayerId"
+                        :addressed="player.id === addressedPlayerId"
+                        :selected="player.id === selectedPlayerId"
+                        @select="emit('select', $event)"
+                    />
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.phase-seal {
+    border-color: rgba(214, 178, 112, 0.40);
+    box-shadow:
+        0 0 0 6px #12110f,
+        0 0 0 7px rgba(214, 178, 112, 0.22);
+}
+
+.narrator-active {
+    background-color: #2f2517;
+    border-color: rgba(252, 211, 77, 0.85);
+    animation: narrator-pulse 1.8s ease-in-out infinite;
+}
+
+.narrator-ping {
+    animation: narrator-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes narrator-pulse {
+    0%,
+    100% {
+        box-shadow:
+            0 0 0 6px #12110f,
+            0 0 0 7px rgba(214, 178, 112, 0.22);
+    }
+    50% {
+        box-shadow:
+            0 0 0 6px #12110f,
+            0 0 0 10px rgba(214, 178, 112, 0.42);
+    }
+}
+
+@keyframes narrator-ping {
+    0% {
+        transform: scale(0.94);
+        opacity: 0.75;
+    }
+    70%,
+    100% {
+        transform: scale(1.16);
+        opacity: 0;
+    }
+}
+</style>

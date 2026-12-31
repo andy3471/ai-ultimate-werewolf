@@ -1,18 +1,33 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import GameBackdrop from '@/components/game/GameBackdrop.vue';
 import GameLog from '@/components/game/GameLog.vue';
-import PhaseIndicator from '@/components/game/PhaseIndicator.vue';
-import PlayerCard from '@/components/game/PlayerCard.vue';
+import GameTable from '@/components/game/GameTable.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import { useAudioQueue } from '@/composables/useAudioQueue';
 import { useGameChannel } from '@/composables/useGameChannel';
+import { usePresence } from '@/composables/usePresence';
 import GameLayout from '@/layouts/GameLayout.vue';
-import { phaseDescription as defaultPhaseDescription } from '@/lib/game';
-import { roleMeta } from '@/lib/game';
-import { winnerDisplay } from '@/lib/game';
+import {
+    formatDateTime,
+    gameStatusMeta,
+    modelLabel,
+    phaseDescription as defaultPhaseDescription,
+    providerColor,
+    isVisibleLogEvent,
+    roleEntries as buildRoleEntries,
+    roleMeta,
+    winnerDisplay,
+} from '@/lib/game';
 import { routes } from '@/routes';
-import type { GameData, PlayerData } from '@/types';
+import type {
+    GameData,
+    GameEventData,
+    GameRole,
+    GameTeam,
+    PlayerData,
+} from '@/types';
 
 const props = defineProps<{
     game: GameData;
@@ -20,16 +35,67 @@ const props = defineProps<{
     canEnd: boolean;
 }>();
 
+const page = usePage();
+const authed = computed(() => Boolean(page.props.auth?.user));
+
 const starting = ref(false);
 const ending = ref(false);
 const showAllRoles = ref(false);
+const selectedPlayerId = ref<string | null>(null);
+const replayActive = ref(false);
+const replayIndex = ref(0);
+const replayPlaying = ref(false);
+
+const polledGame = ref<GameData | null>(null);
+const currentGame = computed<GameData>(() =>
+    polledGame.value ? { ...props.game, ...polledGame.value } : props.game,
+);
+let statePollTimer: number | undefined;
+
+async function pollGameState() {
+    try {
+        const response = await fetch(routes.games.state(props.game.id), {
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) {
+            return;
+        }
+        const data = (await response.json()) as GameData;
+        polledGame.value = data;
+        for (const event of data.events ?? []) {
+            enqueueEventAudio(event);
+        }
+        if (currentPhase.value !== data.phase) {
+            currentPhase.value = data.phase;
+            phaseDescription.value = '';
+        }
+        currentRound.value = data.round;
+    } catch {
+        // Polling is the fallback when Reverb is unavailable.
+    }
+}
 
 const {
     enqueue: enqueueAudio,
     toggleMute,
     unlock: unlockAudio,
+    clearQueue: clearAudioQueue,
     muted,
+    isPlaying: audioPlaying,
+    playingUrl,
 } = useAudioQueue();
+
+const seenAudioEventIds = new Set(
+    (props.game.events ?? []).map((event) => event.id),
+);
+
+function enqueueEventAudio(event: GameEventData) {
+    if (!event.audio_url || seenAudioEventIds.has(event.id)) {
+        return;
+    }
+    seenAudioEventIds.add(event.id);
+    enqueueAudio(event.audio_url);
+}
 
 onMounted(() => {
     function handleFirstClick() {
@@ -37,73 +103,17 @@ onMounted(() => {
         document.removeEventListener('click', handleFirstClick);
     }
     document.addEventListener('click', handleFirstClick);
+
+    if (
+        window.location.search.includes('starting=1') &&
+        props.game.status === 'pending'
+    ) {
+        starting.value = true;
+        pollUntilStarted();
+    }
 });
 
-let heartbeatTimer: number | undefined;
-let presenceActive = false;
-
-function csrfToken(): string {
-    return (
-        document
-            .querySelector('meta[name="csrf-token"]')
-            ?.getAttribute('content') ?? ''
-    );
-}
-
-function presenceHeaders(): HeadersInit {
-    return {
-        Accept: 'application/json',
-        'X-CSRF-TOKEN': csrfToken(),
-    };
-}
-
-function markPresence() {
-    if (document.visibilityState === 'hidden') {
-        return;
-    }
-    presenceActive = true;
-    fetch(routes.games.presence(props.game.id), {
-        method: 'POST',
-        headers: presenceHeaders(),
-        keepalive: true,
-    }).catch(() => {});
-}
-
-function clearPresence() {
-    if (!presenceActive) {
-        return;
-    }
-    presenceActive = false;
-    fetch(routes.games.presence(props.game.id), {
-        method: 'DELETE',
-        headers: presenceHeaders(),
-        keepalive: true,
-    }).catch(() => {});
-}
-
-function handleVisibilityChange() {
-    if (document.visibilityState === 'hidden') {
-        clearPresence();
-    } else {
-        markPresence();
-    }
-}
-
-onMounted(() => {
-    markPresence();
-    heartbeatTimer = window.setInterval(markPresence, 10000);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('pagehide', clearPresence);
-});
-
-onUnmounted(() => {
-    if (heartbeatTimer) {
-        window.clearInterval(heartbeatTimer);
-    }
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
-    window.removeEventListener('pagehide', clearPresence);
-    clearPresence();
-});
+const { markPresence } = usePresence(props.game.id);
 
 const {
     currentPhase,
@@ -116,11 +126,10 @@ const {
     winner: liveWinner,
     winnerMessage,
     ended: liveEnded,
+    narrating: liveNarrating,
 } = useGameChannel(props.game.id, {
     onEvent(event) {
-        if (event.audio_url) {
-            enqueueAudio(event.audio_url);
-        }
+        enqueueEventAudio(event);
     },
     onPhaseChanged(data) {
         if (data.narration_audio_url) {
@@ -129,18 +138,20 @@ const {
     },
 });
 
-const phase = computed(() => currentPhase.value || props.game.phase);
-const round = computed(() => currentRound.value || props.game.round);
-const description = computed(
-    () => phaseDescription.value || defaultPhaseDescription(phase.value),
-);
-const winner = computed(() => liveWinner.value || props.game.winner);
-const winnerBanner = computed(() =>
-    winner.value ? winnerDisplay(winner.value) : null,
-);
+onMounted(() => {
+    pollGameState();
+    statePollTimer = window.setInterval(pollGameState, 2500);
+});
+
+onUnmounted(() => {
+    if (statePollTimer) {
+        window.clearInterval(statePollTimer);
+    }
+    stopReplayPlayback();
+});
 
 const allEvents = computed(() => {
-    const initial = props.game.events || [];
+    const initial = currentGame.value.events || [];
     const live = liveEvents.value || [];
 
     const seen = new Set(initial.map((e) => e.id));
@@ -155,12 +166,95 @@ const allEvents = computed(() => {
     return merged;
 });
 
+const visibleEvents = computed(() =>
+    allEvents.value.filter((event) => isVisibleLogEvent(event)),
+);
+const replayEvents = computed(() => visibleEvents.value);
+const replayPrefixEvents = computed(() =>
+    replayActive.value
+        ? replayEvents.value.slice(0, replayIndex.value + 1)
+        : null,
+);
+const replayCurrentEvent = computed(() =>
+    replayActive.value ? (replayEvents.value[replayIndex.value] ?? null) : null,
+);
+
+const displayedLiveEvent = computed<GameEventData | null>(() => {
+    const events = visibleEvents.value;
+    const latest = events[events.length - 1] ?? null;
+    if (!latest) {
+        return null;
+    }
+    if (!muted.value && audioPlaying.value && playingUrl.value) {
+        for (let i = events.length - 1; i >= 0; i--) {
+            const event = events[i];
+            if (event?.audio_url === playingUrl.value) {
+                return event;
+            }
+        }
+    }
+    return latest;
+});
+
+const displayedEvent = computed<GameEventData | null>(() =>
+    replayActive.value ? replayCurrentEvent.value : displayedLiveEvent.value,
+);
+
+const phase = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.phase || currentGame.value.phase;
+    }
+    return currentPhase.value || currentGame.value.phase;
+});
+const round = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.round || currentGame.value.round;
+    }
+    return currentRound.value || currentGame.value.round;
+});
+const description = computed(() =>
+    replayActive.value
+        ? defaultPhaseDescription(phase.value)
+        : phaseDescription.value || defaultPhaseDescription(phase.value),
+);
+const winner = computed(() => {
+    if (replayActive.value) {
+        for (const event of replayPrefixEvents.value ?? []) {
+            if (
+                event.type === 'game_end' &&
+                typeof event.data?.winner === 'string'
+            ) {
+                return event.data.winner as GameTeam;
+            }
+        }
+        return null;
+    }
+    return liveWinner.value || currentGame.value.winner;
+});
+const winnerBanner = computed(() =>
+    winner.value ? winnerDisplay(winner.value) : null,
+);
+const tableNarration = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.type === 'narration'
+            ? (replayCurrentEvent.value.message ?? null)
+            : null;
+    }
+    if (displayedLiveEvent.value?.type === 'narration') {
+        return displayedLiveEvent.value.message ?? liveNarration.value;
+    }
+    return liveNarration.value;
+});
+const logEvents = computed(
+    () => replayPrefixEvents.value ?? allEvents.value,
+);
+
 const playerMap = computed(() => {
     const map: Record<
         string,
         { name: string; provider: string; model: string }
     > = {};
-    for (const player of props.game.players) {
+    for (const player of currentGame.value.players) {
         map[player.id] = {
             name: player.name,
             provider: player.provider,
@@ -171,29 +265,29 @@ const playerMap = computed(() => {
 });
 
 const isPending = computed(
-    () => props.game.status === 'pending' && !currentPhase.value,
+    () => currentGame.value.status === 'pending' && !currentPhase.value,
 );
 const showStartButton = computed(() => isPending.value && props.canStart);
 const isEnded = computed(
-    () => liveEnded.value || props.game.status === 'ended',
+    () => liveEnded.value || currentGame.value.status === 'ended',
 );
 const isLive = computed(
     () =>
-        props.game.status === 'running' ||
+        currentGame.value.status === 'running' ||
         (!!currentPhase.value &&
             currentPhase.value !== 'lobby' &&
             currentPhase.value !== 'game_over'),
 );
 const isFinished = computed(
     () =>
-        props.game.status === 'finished' ||
-        props.game.status === 'ended' ||
+        currentGame.value.status === 'finished' ||
+        currentGame.value.status === 'ended' ||
         phase.value === 'game_over' ||
         !!winner.value ||
         liveEnded.value,
 );
 const isAbandoned = computed(
-    () => props.game.status === 'failed' && !isFinished.value,
+    () => currentGame.value.status === 'failed' && !isFinished.value,
 );
 const showEndButton = computed(
     () =>
@@ -204,88 +298,363 @@ const showEndButton = computed(
 );
 
 const statusMeta = computed(() => {
-    if (isPending.value) {
+    if (replayActive.value) {
         return {
-            label: 'Lobby',
-            pill: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+            label: 'Replay',
+            pill: 'border-amber-300/30 bg-amber-300/10 text-amber-100',
             dot: 'bg-amber-300',
         };
     }
-    if (isEnded.value && !winner.value) {
-        return {
-            label: 'Ended',
-            pill: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-            dot: 'bg-amber-300',
-        };
+    return gameStatusMeta({
+        isPending: isPending.value,
+        isEnded: isEnded.value,
+        hasWinner: !!winner.value,
+        isFinished: isFinished.value,
+        isAbandoned: isAbandoned.value,
+    });
+});
+
+const statusNotice = computed(() => {
+    if (replayActive.value) {
+        return null;
     }
-    if (isFinished.value) {
+    if (isEnded.value && !winnerBanner.value) {
         return {
-            label: 'Complete',
-            pill: 'border-white/10 bg-white/[0.04] text-slate-400',
-            dot: 'bg-slate-500',
+            title: 'This game was ended by the host',
+            surface: 'border-amber-400/20 bg-amber-400/10',
+            titleClass: 'text-amber-200',
+            textClass: 'text-amber-200/70',
         };
     }
     if (isAbandoned.value) {
         return {
-            label: 'Abandoned',
-            pill: 'border-red-400/20 bg-red-400/10 text-red-300',
-            dot: 'bg-red-400',
+            title: 'This game was abandoned',
+            surface: 'border-red-400/20 bg-red-950/15',
+            titleClass: 'text-red-200',
+            textClass: 'text-red-200/70',
         };
     }
-    return {
-        label: 'Live',
-        pill: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300',
-        dot: 'bg-emerald-400',
-    };
+    return null;
+});
+
+const seatPlayers = computed<PlayerData[]>(() => {
+    if (replayActive.value) {
+        const eliminated = new Set<string>();
+        for (const event of replayPrefixEvents.value ?? []) {
+            if (['death', 'elimination', 'hunter_shot'].includes(event.type)) {
+                if (event.target_player_id) {
+                    eliminated.add(event.target_player_id);
+                }
+            }
+        }
+        return currentGame.value.players.map((player) => {
+            const isDead = eliminated.has(player.id);
+            return {
+                ...player,
+                is_alive: !isDead,
+                role: showAllRoles.value || isDead ? player.role : null,
+            };
+        });
+    }
+    return currentGame.value.players.map((player) => {
+        const eliminated =
+            !player.is_alive || eliminatedPlayerIds.value.has(player.id);
+        const revealed = revealedRoles.value.get(player.id) ?? null;
+        const visibleRole =
+            showAllRoles.value || eliminated || revealed
+                ? (revealed ?? player.role)
+                : null;
+
+        return {
+            ...player,
+            is_alive: !eliminated,
+            role: visibleRole as GameRole | null,
+        };
+    });
 });
 
 const aliveCount = computed(
-    () =>
-        props.game.players.filter(
-            (player) =>
-                player.is_alive && !eliminatedPlayerIds.value.has(player.id),
-        ).length,
+    () => seatPlayers.value.filter((player) => player.is_alive).length,
 );
 
-const ROLE_ORDER = [
-    'werewolf',
-    'seer',
-    'bodyguard',
-    'hunter',
-    'tanner',
-    'villager',
-];
-
-const roleEntries = computed(() => {
-    const distribution = props.game.role_distribution ?? {};
-
-    return Object.entries(distribution)
-        .map(([role, count]) => {
-            const meta = roleMeta(role);
-            return {
-                role,
-                count,
-                label:
-                    meta?.label ?? role.charAt(0).toUpperCase() + role.slice(1),
-                mark: meta?.mark ?? '?',
-                bg: meta?.bg ?? 'bg-dark-tertiary',
-            };
-        })
-        .sort((a, b) => {
-            const ai = ROLE_ORDER.indexOf(a.role);
-            const bi = ROLE_ORDER.indexOf(b.role);
-            return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-        });
+const activePlayerId = computed(() => {
+    const event = displayedEvent.value;
+    if (!event || event.type === 'narration') {
+        return null;
+    }
+    return event.actor_player_id;
 });
 
-function formatDate(dateStr: string) {
-    return new Date(dateStr).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+const narratorActive = computed(() => {
+    if (replayActive.value) {
+        return replayCurrentEvent.value?.type === 'narration';
+    }
+    if (!isLive.value || isFinished.value) {
+        return false;
+    }
+    if (displayedEvent.value) {
+        return displayedEvent.value.type === 'narration';
+    }
+    return liveNarrating.value;
+});
+
+const addressedPlayerId = computed(() => {
+    const event = displayedEvent.value;
+    if (!event || event.type !== 'discussion') {
+        return null;
+    }
+    const addressed = event.data?.addressed_player_id;
+    if (typeof addressed === 'string' && addressed) {
+        return addressed;
+    }
+    return event.target_player_id ?? null;
+});
+
+const roleEntries = computed(() =>
+    buildRoleEntries(currentGame.value.role_distribution),
+);
+
+const NIGHT_ACTION_LABELS: Record<string, string> = {
+    werewolf_kill: 'attacks',
+    seer_investigate: 'investigates',
+    bodyguard_protect: 'protects',
+};
+
+const tableActions = computed(() => {
+    if (phase.value !== 'night' && phase.value !== 'dawn') {
+        return [];
+    }
+    const source = replayActive.value
+        ? (replayPrefixEvents.value ?? [])
+        : allEvents.value;
+    return source
+        .filter(
+            (event) =>
+                event.round === round.value &&
+                event.phase === 'night' &&
+                event.type in NIGHT_ACTION_LABELS &&
+                event.actor_player_id &&
+                event.target_player_id,
+        )
+        .map((event) => ({
+            id: event.id,
+            actorId: event.actor_player_id as string,
+            targetId: event.target_player_id as string,
+            kind: event.type,
+            label: NIGHT_ACTION_LABELS[event.type] ?? event.type,
+        }));
+});
+
+function speechFromEvent(event: GameEventData | null) {
+    if (
+        !event ||
+        !['discussion', 'defense_speech', 'dying_speech'].includes(event.type) ||
+        !event.actor_player_id ||
+        !event.message
+    ) {
+        return null;
+    }
+    const addressedRaw = event.data?.addressed_player_id;
+    const addressedId =
+        typeof addressedRaw === 'string'
+            ? addressedRaw
+            : event.type === 'discussion'
+              ? event.target_player_id
+              : null;
+    const addressedName =
+        addressedId && playerMap.value[addressedId]
+            ? playerMap.value[addressedId].name
+            : null;
+    return {
+        actorId: event.actor_player_id,
+        message: event.message,
+        addressedName,
+        label:
+            event.type === 'defense_speech'
+                ? 'Defense'
+                : event.type === 'dying_speech'
+                  ? 'Last words'
+                  : null,
+    };
 }
+
+const latestSpeech = computed(() => {
+    if (replayActive.value) {
+        return speechFromEvent(replayCurrentEvent.value);
+    }
+    if (!isLive.value || isFinished.value) {
+        return null;
+    }
+    return speechFromEvent(displayedEvent.value);
+});
+
+const selectedPlayer = computed(
+    () =>
+        seatPlayers.value.find(
+            (player) => player.id === selectedPlayerId.value,
+        ) ?? null,
+);
+
+const selectedPlayerRole = computed(() => {
+    if (!selectedPlayer.value?.role) {
+        return null;
+    }
+    return roleMeta(selectedPlayer.value.role);
+});
+
+function toggleSelectedPlayer(playerId: string) {
+    selectedPlayerId.value =
+        selectedPlayerId.value === playerId ? null : playerId;
+}
+
+let replayTimer: number | undefined;
+let replayAudio: HTMLAudioElement | null = null;
+let replayRun = 0;
+
+function readingMs(event: GameEventData | null): number {
+    const words = (event?.message ?? '')
+        .split(/\s+/)
+        .filter(Boolean).length;
+    return Math.max(1500, Math.min(7000, 700 + words * 220));
+}
+
+function stopReplayPlayback() {
+    replayRun++;
+    if (replayTimer) {
+        window.clearTimeout(replayTimer);
+        replayTimer = undefined;
+    }
+    if (replayAudio) {
+        replayAudio.onended = null;
+        replayAudio.onerror = null;
+        replayAudio.pause();
+        replayAudio = null;
+    }
+}
+
+function advanceReplay() {
+    if (!replayPlaying.value) {
+        return;
+    }
+    if (replayIndex.value >= replayEvents.value.length - 1) {
+        replayPlaying.value = false;
+        return;
+    }
+    replayIndex.value++;
+    scheduleReplayStep();
+}
+
+function scheduleReplayStep() {
+    stopReplayPlayback();
+    if (!replayPlaying.value) {
+        return;
+    }
+    const runId = replayRun;
+    const event = replayEvents.value[replayIndex.value] ?? null;
+    const schedule = (ms: number) => {
+        replayTimer = window.setTimeout(() => {
+            if (runId === replayRun) {
+                advanceReplay();
+            }
+        }, ms);
+    };
+    if (event?.audio_url && !muted.value) {
+        const audio = new Audio(event.audio_url);
+        replayAudio = audio;
+        audio.onloadedmetadata = () => {
+            if (
+                runId === replayRun &&
+                Number.isFinite(audio.duration) &&
+                audio.duration > 0
+            ) {
+                schedule(audio.duration * 1000 + 2000);
+            }
+        };
+        audio.onended = () => {
+            if (runId === replayRun) {
+                schedule(250);
+            }
+        };
+        audio.onerror = () => {
+            if (runId === replayRun) {
+                schedule(readingMs(event));
+            }
+        };
+        audio.play().catch(() => {
+            if (runId === replayRun) {
+                schedule(readingMs(event));
+            }
+        });
+    } else {
+        schedule(readingMs(event));
+    }
+}
+
+function startReplay() {
+    clearAudioQueue();
+    replayActive.value = true;
+    replayIndex.value = 0;
+    replayPlaying.value = true;
+    scheduleReplayStep();
+}
+
+function toggleReplayPlay() {
+    replayPlaying.value = !replayPlaying.value;
+    if (replayPlaying.value) {
+        scheduleReplayStep();
+    } else {
+        stopReplayPlayback();
+    }
+}
+
+function restartReplay() {
+    replayIndex.value = 0;
+    replayPlaying.value = true;
+    scheduleReplayStep();
+}
+
+function seekReplay(index: number) {
+    replayIndex.value = Math.max(
+        0,
+        Math.min(index, replayEvents.value.length - 1),
+    );
+    if (replayPlaying.value) {
+        scheduleReplayStep();
+    } else {
+        stopReplayPlayback();
+    }
+}
+
+function onReplaySeek(event: Event) {
+    seekReplay(Number((event.target as HTMLInputElement).value));
+}
+
+function exitReplay() {
+    replayActive.value = false;
+    replayPlaying.value = false;
+    stopReplayPlayback();
+    clearAudioQueue();
+}
+
+const logEmptyTitle = computed(() => {
+    if (isPending.value) {
+        return 'Waiting for the game to begin';
+    }
+    if (isFinished.value || isEnded.value || isAbandoned.value) {
+        return 'No events were recorded';
+    }
+    return 'The village is quiet';
+});
+
+const logEmptyDescription = computed(() => {
+    if (isPending.value) {
+        return 'Talk, votes, thoughts and night actions will appear here.';
+    }
+    if (isFinished.value || isEnded.value || isAbandoned.value) {
+        return 'This game has no log entries to replay.';
+    }
+    return 'The next speech, vote or night action will appear here.';
+});
 
 function startGame() {
     starting.value = true;
@@ -345,354 +714,519 @@ function pollUntilStarted(attempts = 0) {
         pollUntilStarted(attempts + 1);
     }, 1000);
 }
-
-function displayPlayer(player: PlayerData) {
-    if (
-        !showAllRoles.value &&
-        player.is_alive &&
-        !eliminatedPlayerIds.value.has(player.id)
-    ) {
-        return { ...player, role: null };
-    }
-    return player;
-}
 </script>
 
 <template>
     <GameLayout>
-        <Head :title="`Game ${game.reference}`" />
+        <Head :title="currentGame.name" />
 
-        <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-            <header class="mb-5">
-                <Link :href="routes.games.index" class="text-sm link-quiet">
-                    ← All games
-                </Link>
+        <div
+            class="game-canvas relative isolate min-h-[calc(100vh-4rem)] overflow-hidden text-stone-100"
+        >
+            <GameBackdrop :phase="phase" />
+            <div class="relative z-10 min-h-[calc(100vh-4rem)]">
+                <div class="relative min-h-[calc(100vh-4rem)] xl:mr-[27rem]">
+                    <header class="absolute inset-x-0 top-0 z-30 p-4 sm:p-6">
+                        <div
+                            class="flex flex-wrap items-start justify-between gap-4"
+                        >
+                            <div class="min-w-0">
+                                <Link
+                                    :href="routes.games.index"
+                                    class="text-xs text-stone-300/60 transition hover:text-stone-100"
+                                >
+                                    ← All games
+                                </Link>
+                                <div
+                                    class="mt-1.5 flex flex-wrap items-center gap-2.5"
+                                >
+                                    <h1
+                                        class="text-2xl font-semibold tracking-tight text-stone-50 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] sm:text-3xl"
+                                    >
+                                        {{ currentGame.name }}
+                                    </h1>
+                                    <span
+                                        :class="[
+                                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                                            statusMeta.pill,
+                                        ]"
+                                    >
+                                        <span
+                                            :class="[
+                                                'h-1.5 w-1.5 rounded-full',
+                                                statusMeta.dot,
+                                                isLive && !isFinished
+                                                    ? 'animate-pulse'
+                                                    : '',
+                                            ]"
+                                        />
+                                        {{ statusMeta.label }}
+                                    </span>
+                                </div>
+                                <div
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-300/65"
+                                >
+                                    <span
+                                        >{{ currentGame.players.length }} players</span
+                                    >
+                                    <span
+                                        v-if="!isPending"
+                                        class="text-stone-500"
+                                        >·</span
+                                    >
+                                    <span v-if="!isPending"
+                                        >{{ aliveCount }} alive</span
+                                    >
+                                    <span v-if="round > 0" class="text-stone-500"
+                                        >·</span
+                                    >
+                                    <span v-if="round > 0"
+                                        >Round {{ round }}</span
+                                    >
+                                    <span class="text-stone-500">·</span>
+                                    <span
+                                        class="text-stone-400/70"
+                                        title="Anyone can watch live or view the replay without logging in"
+                                        >Public table</span
+                                    >
+                                    <span class="hidden text-stone-500 sm:inline"
+                                        >·</span
+                                    >
+                                    <span class="hidden text-stone-400/60 sm:inline">{{
+                                        formatDateTime(currentGame.created_at)
+                                    }}</span>
+                                </div>
+                            </div>
 
-                <div
-                    class="mt-3 flex flex-wrap items-start justify-between gap-4"
-                >
-                    <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2.5">
-                            <h1 class="page-title text-2xl sm:text-3xl">
-                                Game {{ game.reference }}
-                            </h1>
+                            <div class="flex shrink-0 items-center gap-2">
+                                <button
+                                    v-if="!replayActive && !isLive && visibleEvents.length > 0"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-200/40 bg-amber-100/10 px-3 py-2 text-sm font-medium text-amber-50 transition hover:bg-amber-100/15"
+                                    @click="startReplay"
+                                >
+                                    ▶ Watch replay
+                                </button>
+                                <Link
+                                    v-if="authed && !isPending && !replayActive"
+                                    :href="`${routes.games.create}?from=${currentGame.id}`"
+                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                >
+                                    Rematch
+                                </Link>
+                                <button
+                                    v-if="showEndButton"
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-md border border-red-300/25 bg-black/35 px-3 py-2 text-sm font-medium text-red-100/90 transition hover:border-red-300/40 hover:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-60"
+                                    :disabled="ending"
+                                    @click="endGame"
+                                >
+                                    {{ ending ? 'Ending…' : 'End game' }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
+                                    :class="
+                                        muted
+                                            ? 'border-amber-100/10 bg-black/35 text-stone-500 hover:text-stone-300'
+                                            : 'border-amber-100/20 bg-black/35 text-stone-100 hover:bg-black/55'
+                                    "
+                                    :title="
+                                        muted ? 'Unmute voices' : 'Mute voices'
+                                    "
+                                    @click="toggleMute"
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        class="h-4 w-4"
+                                        viewBox="0 0 20 20"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            v-if="!muted"
+                                            fill-rule="evenodd"
+                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
+                                            clip-rule="evenodd"
+                                        />
+                                        <path
+                                            v-else
+                                            fill-rule="evenodd"
+                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
+                                            clip-rule="evenodd"
+                                        />
+                                    </svg>
+                                    {{ muted ? 'Muted' : 'Voices on' }}
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div
+                        class="pointer-events-none absolute inset-x-0 top-24 z-30 flex flex-col items-center gap-3 px-4 sm:top-28"
+                    >
+                        <div
+                            v-if="isFinished && winnerBanner"
+                            :class="[
+                                'pointer-events-auto flex max-w-lg items-center gap-4 rounded-xl border border-amber-100/20 bg-[#14120f] px-5 py-4',
+                            ]"
+                        >
                             <span
+                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-100/20 bg-black/40 text-lg font-semibold text-amber-100"
+                                aria-hidden="true"
+                            >
+                                {{ winnerBanner.icon }}
+                            </span>
+                            <div class="min-w-0">
+                                <p
+                                    class="text-[10px] font-medium tracking-[0.18em] text-stone-400 uppercase"
+                                >
+                                    Result
+                                </p>
+                                <h2
+                                    class="mt-0.5 text-xl font-semibold tracking-tight text-stone-50"
+                                >
+                                    {{ winnerBanner.label }}
+                                </h2>
+                                <p
+                                    v-if="winnerMessage"
+                                    class="mt-1 text-sm text-stone-300/80"
+                                >
+                                    {{ winnerMessage }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <section
+                            v-if="statusNotice"
+                            :class="[
+                                'pointer-events-auto max-w-lg rounded-xl border bg-[#14120f] px-5 py-4',
+                                statusNotice.surface,
+                            ]"
+                        >
+                            <h2
                                 :class="[
-                                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
-                                    statusMeta.pill,
+                                    'text-base font-semibold',
+                                    statusNotice.titleClass,
                                 ]"
+                            >
+                                {{ statusNotice.title }}
+                            </h2>
+                            <p
+                                :class="[
+                                    'mt-1 text-sm',
+                                    statusNotice.textClass,
+                                ]"
+                            >
+                                It stopped before a winner was decided. The
+                                log is preserved.
+                            </p>
+                        </section>
+                    </div>
+
+                    <GameTable
+                        :players="seatPlayers"
+                        :phase="phase"
+                        :round="round"
+                        :description="description"
+                        :narration="tableNarration"
+                        :active-player-id="activePlayerId"
+                        :narrator-active="narratorActive"
+                        :addressed-player-id="addressedPlayerId"
+                        :selected-player-id="selectedPlayerId"
+                        :actions="tableActions"
+                        :speech="latestSpeech"
+                        @select="toggleSelectedPlayer"
+                    >
+                        <template #center-action>
+                            <button
+                                v-if="showStartButton"
+                                type="button"
+                                class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                :disabled="starting"
+                                @click="startGame"
+                            >
+                                <span
+                                    v-if="starting"
+                                    class="inline-flex items-center gap-2"
+                                >
+                                    <svg
+                                        class="h-4 w-4 animate-spin"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        aria-hidden="true"
+                                    >
+                                        <circle
+                                            class="opacity-25"
+                                            cx="12"
+                                            cy="12"
+                                            r="10"
+                                            stroke="currentColor"
+                                            stroke-width="4"
+                                        />
+                                        <path
+                                            class="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                        />
+                                    </svg>
+                                    Starting…
+                                </span>
+                                <span v-else>Start game</span>
+                            </button>
+                            <p
+                                v-else-if="isPending"
+                                class="text-xs text-stone-400"
+                            >
+                                Waiting for the host to start…
+                            </p>
+                        </template>
+                    </GameTable>
+
+                    <div
+                        class="absolute inset-x-0 bottom-0 z-30 hidden flex-wrap items-end justify-between gap-3 p-4 sm:p-6 md:flex"
+                    >
+                        <div
+                            v-if="roleEntries.length > 0 && !isPending"
+                            class="flex max-w-[calc(100%-11rem)] flex-wrap items-center gap-1.5 rounded-xl border border-amber-100/15 bg-[#11100e] px-3 py-2"
+                        >
+                            <span
+                                class="mr-1 text-[10px] font-medium tracking-[0.16em] text-stone-400 uppercase"
+                                >Roles in play</span
+                            >
+                            <RoleTooltip
+                                v-for="entry in roleEntries"
+                                :key="entry.role"
+                                :role="entry.role"
                             >
                                 <span
                                     :class="[
-                                        'h-1.5 w-1.5 rounded-full',
-                                        statusMeta.dot,
-                                        isLive && !isFinished
-                                            ? 'animate-pulse'
-                                            : '',
+                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10',
+                                        entry.bg,
                                     ]"
-                                />
-                                {{ statusMeta.label }}
-                            </span>
-                        </div>
-                        <div
-                            class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
-                        >
-                            <span>{{ game.players.length }} players</span>
-                            <span v-if="!isPending" class="text-slate-600"
-                                >·</span
-                            >
-                            <span v-if="!isPending"
-                                >{{ aliveCount }} alive</span
-                            >
-                            <span v-if="round > 0" class="text-slate-600"
-                                >·</span
-                            >
-                            <span v-if="round > 0">Round {{ round }}</span>
-                            <span class="text-slate-600">·</span>
-                            <span class="text-slate-500">{{
-                                formatDate(game.created_at)
-                            }}</span>
-                        </div>
-                    </div>
-
-                    <div class="flex shrink-0 items-center gap-2">
-                        <button
-                            v-if="showEndButton"
-                            type="button"
-                            class="inline-flex items-center gap-2 rounded-md border border-red-400/25 bg-red-950/20 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-60"
-                            :disabled="ending"
-                            @click="endGame"
-                        >
-                            {{ ending ? 'Ending…' : 'End game' }}
-                        </button>
-                        <button
-                            type="button"
-                            class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
-                            :class="
-                                muted
-                                    ? 'border-white/10 bg-dark-tertiary text-slate-500 hover:text-slate-300'
-                                    : 'border-white/20 bg-white/5 text-gray-100 hover:bg-white/10'
-                            "
-                            :title="muted ? 'Unmute voices' : 'Mute voices'"
-                            @click="toggleMute"
-                        >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                class="h-4 w-4"
-                                viewBox="0 0 20 20"
-                                fill="currentColor"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    v-if="!muted"
-                                    fill-rule="evenodd"
-                                    d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
-                                    clip-rule="evenodd"
-                                />
-                                <path
-                                    v-else
-                                    fill-rule="evenodd"
-                                    d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
-                                    clip-rule="evenodd"
-                                />
-                            </svg>
-                            {{ muted ? 'Muted' : 'Voices on' }}
-                        </button>
-                    </div>
-                </div>
-            </header>
-
-            <PhaseIndicator
-                v-if="!isPending"
-                :phase="phase"
-                :round="round"
-                :description="description"
-                :narration="liveNarration"
-            />
-
-            <div
-                v-if="isFinished && winnerBanner"
-                :class="[
-                    'mt-4 flex items-center gap-4 border border-white/10 px-5 py-5',
-                    winnerBanner.color,
-                ]"
-            >
-                <span
-                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/15 bg-dark-primary/40 text-lg font-semibold text-gray-100"
-                    aria-hidden="true"
-                >
-                    {{ winnerBanner.icon }}
-                </span>
-                <div class="min-w-0">
-                    <p
-                        class="text-[10px] font-medium tracking-[0.16em] text-slate-400 uppercase"
-                    >
-                        Result
-                    </p>
-                    <h2
-                        class="mt-0.5 text-2xl font-semibold tracking-tight text-gray-100"
-                    >
-                        {{ winnerBanner.label }}
-                    </h2>
-                    <p v-if="winnerMessage" class="mt-1 text-sm text-slate-300">
-                        {{ winnerMessage }}
-                    </p>
-                </div>
-            </div>
-
-            <div
-                v-if="roleEntries.length > 0 && !isPending"
-                class="mt-3 flex flex-wrap items-center gap-2 border border-white/10 bg-dark-secondary/30 px-4 py-2.5"
-            >
-                <span
-                    class="mr-1 text-[10px] font-medium tracking-[0.16em] text-slate-500 uppercase"
-                    >Roles in play</span
-                >
-                <RoleTooltip
-                    v-for="entry in roleEntries"
-                    :key="entry.role"
-                    :role="entry.role"
-                >
-                    <span
-                        :class="[
-                            'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium text-gray-100 ring-1 ring-white/10',
-                            entry.bg,
-                        ]"
-                    >
-                        <span
-                            class="text-[10px] font-semibold text-slate-400"
-                            aria-hidden="true"
-                            >{{ entry.mark }}</span
-                        >
-                        <span>{{ entry.count }}× {{ entry.label }}</span>
-                    </span>
-                </RoleTooltip>
-            </div>
-
-            <section
-                v-if="isPending"
-                class="mt-5 border border-white/10 bg-dark-secondary/40 px-5 py-5"
-            >
-                <div
-                    class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                    <div class="flex items-start gap-3.5">
-                        <span
-                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-200"
-                        >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                class="h-4 w-4"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.7"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
-                                />
-                            </svg>
-                        </span>
-                        <div class="min-w-0">
-                            <p
-                                class="text-[10px] font-medium tracking-[0.16em] text-slate-500 uppercase"
-                            >
-                                Lobby
-                            </p>
-                            <h2
-                                class="mt-0.5 text-lg font-semibold text-gray-100"
-                            >
-                                {{
-                                    showStartButton
-                                        ? 'Ready when you are'
-                                        : 'Waiting for the host'
-                                }}
-                            </h2>
-                            <p class="mt-1 max-w-lg text-sm text-slate-400">
-                                {{
-                                    showStartButton
-                                        ? `${game.players.length} players ready. Roles are assigned at random.`
-                                        : 'The host will start the game shortly.'
-                                }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <button
-                        v-if="showStartButton"
-                        type="button"
-                        class="btn-brand-solid shrink-0 disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
-                        :disabled="starting"
-                        @click="startGame"
-                    >
-                        <span
-                            v-if="starting"
-                            class="inline-flex items-center gap-2"
-                        >
-                            <svg
-                                class="h-4 w-4 animate-spin"
-                                xmlns="http://www.w3.org/2000/svg"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                            >
-                                <circle
-                                    class="opacity-25"
-                                    cx="12"
-                                    cy="12"
-                                    r="10"
-                                    stroke="currentColor"
-                                    stroke-width="4"
-                                />
-                                <path
-                                    class="opacity-75"
-                                    fill="currentColor"
-                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                />
-                            </svg>
-                            Starting…
-                        </span>
-                        <span v-else>Start game</span>
-                    </button>
-                </div>
-            </section>
-
-            <section
-                v-if="isEnded && !winnerBanner"
-                class="mt-5 border border-amber-400/20 bg-amber-400/10 px-5 py-4"
-            >
-                <h2 class="text-base font-semibold text-amber-200">
-                    This game was ended by the host
-                </h2>
-                <p class="mt-1 text-sm text-amber-200/70">
-                    It stopped before a winner was decided. The log below is
-                    preserved.
-                </p>
-            </section>
-
-            <section
-                v-if="isAbandoned"
-                class="mt-5 border border-red-400/20 bg-red-950/15 px-5 py-4"
-            >
-                <h2 class="text-base font-semibold text-red-200">
-                    This game was abandoned
-                </h2>
-                <p class="mt-1 text-sm text-red-200/70">
-                    It stopped before a winner was decided. The log below is
-                    preserved.
-                </p>
-            </section>
-
-            <div
-                class="mt-6 grid gap-5 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:items-start"
-            >
-                <aside class="min-w-0 space-y-2.5 lg:sticky lg:top-6">
-                    <div class="flex items-center justify-between gap-3 px-0.5">
-                        <div class="flex items-baseline gap-2">
-                            <h2 class="text-sm font-semibold text-slate-300">
-                                Players
-                            </h2>
-                            <span class="text-[11px] text-slate-500"
-                                >{{ aliveCount }}/{{
-                                    game.players.length
-                                }}
-                                alive</span
-                            >
+                                >
+                                    <span
+                                        class="text-[10px] font-semibold text-stone-300/70"
+                                        aria-hidden="true"
+                                        >{{ entry.mark }}</span
+                                    >
+                                    <span
+                                        >{{ entry.count }}×
+                                        {{ entry.label }}</span
+                                    >
+                                </span>
+                            </RoleTooltip>
                         </div>
                         <button
                             v-if="!isPending"
                             type="button"
-                            class="rounded-md px-2 py-1 text-xs font-medium transition"
+                            class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
                                 showAllRoles
-                                    ? 'bg-white/10 text-white'
-                                    : 'bg-dark-tertiary text-slate-400 hover:text-slate-200'
+                                    ? 'border-amber-100/30 bg-amber-100/10 text-stone-50'
+                                    : 'border-amber-100/10 bg-black/35 text-stone-300/70 hover:text-stone-100'
                             "
                             @click="showAllRoles = !showAllRoles"
                         >
                             {{ showAllRoles ? 'Hide roles' : 'Reveal roles' }}
                         </button>
                     </div>
-                    <div class="space-y-2">
-                        <PlayerCard
-                            v-for="player in game.players"
-                            :key="player.id"
-                            :player="displayPlayer(player)"
-                            :is-eliminated="eliminatedPlayerIds.has(player.id)"
-                            :revealed-role="
-                                revealedRoles.get(player.id) ?? null
-                            "
-                        />
-                    </div>
-                </aside>
 
-                <div class="min-w-0">
-                    <GameLog :events="allEvents" :players="playerMap" />
+                    <div
+                        class="relative z-30 flex flex-wrap items-center justify-between gap-3 px-4 pb-6 md:hidden"
+                    >
+                        <div
+                            v-if="roleEntries.length > 0 && !isPending"
+                            class="flex flex-wrap items-center gap-1.5"
+                        >
+                            <RoleTooltip
+                                v-for="entry in roleEntries"
+                                :key="entry.role"
+                                :role="entry.role"
+                            >
+                                <span
+                                    :class="[
+                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10',
+                                        entry.bg,
+                                    ]"
+                                >
+                                    <span
+                                        class="text-[10px] font-semibold text-stone-300/70"
+                                        aria-hidden="true"
+                                        >{{ entry.mark }}</span
+                                    >
+                                    <span
+                                        >{{ entry.count }}×
+                                        {{ entry.label }}</span
+                                    >
+                                </span>
+                            </RoleTooltip>
+                        </div>
+                        <button
+                            v-if="!isPending"
+                            type="button"
+                            class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
+                            :class="
+                                showAllRoles
+                                    ? 'border-amber-100/30 bg-amber-100/10 text-stone-50'
+                                    : 'border-amber-100/10 bg-black/35 text-stone-300/70 hover:text-stone-100'
+                            "
+                            @click="showAllRoles = !showAllRoles"
+                        >
+                            {{ showAllRoles ? 'Hide roles' : 'Reveal roles' }}
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="selectedPlayer"
+                        class="absolute bottom-20 left-1/2 z-40 w-[min(90%,22rem)] -translate-x-1/2 rounded-xl border border-amber-100/20 bg-[#14120f] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:bottom-24"
+                        role="dialog"
+                        aria-label="Player details"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <span
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-100/25 bg-[#1d1a15] text-sm font-semibold text-stone-100"
+                                >
+                                    {{
+                                        selectedPlayer.name
+                                            .charAt(0)
+                                            .toUpperCase()
+                                    }}
+                                </span>
+                                <div>
+                                    <p class="text-sm font-semibold text-stone-50">
+                                        {{ selectedPlayer.name }}
+                                    </p>
+                                    <p
+                                        :class="[
+                                            'text-[10px] font-medium opacity-80',
+                                            providerColor(
+                                                selectedPlayer.provider,
+                                            ),
+                                        ]"
+                                    >
+                                        {{
+                                            modelLabel(
+                                                selectedPlayer.provider,
+                                                selectedPlayer.model,
+                                            )
+                                        }}
+                                        ·
+                                        {{
+                                            selectedPlayer.is_alive
+                                                ? 'Alive'
+                                                : 'Eliminated'
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200"
+                                aria-label="Close player details"
+                                @click="selectedPlayerId = null"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <div
+                            v-if="selectedPlayerRole"
+                            class="mt-3 flex items-center gap-2 text-xs"
+                        >
+                            <span
+                                :class="[
+                                    'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-medium ring-1 ring-amber-100/10',
+                                    selectedPlayerRole.bg,
+                                    selectedPlayerRole.teamColor,
+                                ]"
+                            >
+                                {{ selectedPlayerRole.mark }} ·
+                                {{ selectedPlayerRole.label }}
+                            </span>
+                            <span class="text-stone-500">{{
+                                selectedPlayerRole.team
+                            }}</span>
+                        </div>
+                        <p
+                            v-else-if="!isPending"
+                            class="mt-3 text-xs text-stone-500"
+                        >
+                            Role hidden — reveal roles to inspect.
+                        </p>
+                        <div class="mt-3 border-t border-amber-100/10 pt-3">
+                            <p
+                                class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                            >
+                                Personality
+                            </p>
+                            <p class="mt-1 text-xs leading-relaxed text-stone-300">
+                                {{ selectedPlayer.personality }}
+                            </p>
+                        </div>
+                    </div>
                 </div>
+
+                <aside
+                    class="relative z-30 mx-4 mb-4 h-[34rem] xl:absolute xl:top-4 xl:right-4 xl:bottom-4 xl:mx-0 xl:mb-0 xl:h-auto xl:w-[24.5rem]"
+                >
+                    <GameLog
+                        class="h-full"
+                        :events="logEvents"
+                        :players="playerMap"
+                        :empty-title="logEmptyTitle"
+                        :empty-description="logEmptyDescription"
+                    />
+                </aside>
+            </div>
+
+            <div
+                v-if="replayActive"
+                class="fixed bottom-4 left-1/2 z-50 flex w-[min(94vw,44rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-amber-100/20 bg-[#11100e] px-3 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:gap-3 sm:px-4"
+            >
+                <button
+                    type="button"
+                    class="rounded-md border border-amber-100/25 bg-black/30 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/50"
+                    @click="toggleReplayPlay"
+                >
+                    {{ replayPlaying ? 'Pause' : 'Play' }}
+                </button>
+                <button
+                    type="button"
+                    class="rounded-md border border-amber-100/15 px-2.5 py-1.5 text-xs font-medium text-stone-300 transition hover:text-stone-100"
+                    @click="restartReplay"
+                >
+                    Restart
+                </button>
+                <input
+                    type="range"
+                    min="0"
+                    :max="Math.max(0, replayEvents.length - 1)"
+                    :value="replayIndex"
+                    class="min-w-0 flex-1 accent-amber-300"
+                    aria-label="Replay position"
+                    @input="onReplaySeek"
+                />
+                <span
+                    class="shrink-0 text-[11px] text-stone-400 tabular-nums"
+                >
+                    {{ replayIndex + 1 }} / {{ replayEvents.length }}
+                </span>
+                <button
+                    type="button"
+                    class="rounded-md border border-amber-100/15 px-2.5 py-1.5 text-xs font-medium text-stone-300 transition hover:text-stone-100"
+                    @click="exitReplay"
+                >
+                    Exit
+                </button>
             </div>
         </div>
     </GameLayout>
 </template>
+
+<style scoped>
+.game-canvas {
+    background-color: #181612;
+}
+</style>

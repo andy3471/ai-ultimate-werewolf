@@ -30,15 +30,8 @@ func (r *WinConditionResolver) Resolve(ctx context.Context, game *models.Game, e
 			return false, err
 		}
 		if outcome := role.VillageEliminationWinOutcome(game, eliminatedByVillage); outcome != nil {
-			if err := r.finalizeGame(ctx, game, outcome.Team, outcome.Message); err != nil {
+			if err := r.awardWin(ctx, game, outcome.Team, outcome.Message, outcome.BroadcastMessage); err != nil {
 				return false, err
-			}
-			if err := event.Dispatch(ctx, events.GameEnded{
-				GameID:  game.ID,
-				Winner:  string(outcome.Team),
-				Message: outcome.BroadcastMessage,
-			}); err != nil {
-				slog.WarnContext(ctx, "game ended broadcast failed", "error", err)
 			}
 			return true, nil
 		}
@@ -48,8 +41,7 @@ func (r *WinConditionResolver) Resolve(ctx context.Context, game *models.Game, e
 	if err != nil {
 		return false, err
 	}
-	werewolvesAlive := 0
-	villagersAlive := 0
+	werewolvesAlive, villagersAlive := 0, 0
 	for _, player := range alive {
 		if player.Role == nil {
 			continue
@@ -67,27 +59,36 @@ func (r *WinConditionResolver) Resolve(ctx context.Context, game *models.Game, e
 
 	if werewolvesAlive == 0 {
 		message := "All werewolves have been eliminated! The village wins!"
-		if err := r.finalizeGame(ctx, game, models.TeamVillage, message); err != nil {
+		if err := r.awardWin(ctx, game, models.TeamVillage, message, message); err != nil {
 			return false, err
-		}
-		if err := event.Dispatch(ctx, events.GameEnded{GameID: game.ID, Winner: string(models.TeamVillage), Message: message}); err != nil {
-			slog.WarnContext(ctx, "game ended broadcast failed", "error", err)
 		}
 		return true, nil
 	}
 
 	if werewolvesAlive >= villagersAlive {
 		message := "The werewolves have taken over the village! Werewolves win!"
-		if err := r.finalizeGame(ctx, game, models.TeamWerewolves, message); err != nil {
+		if err := r.awardWin(ctx, game, models.TeamWerewolves, message, message); err != nil {
 			return false, err
-		}
-		if err := event.Dispatch(ctx, events.GameEnded{GameID: game.ID, Winner: string(models.TeamWerewolves), Message: message}); err != nil {
-			slog.WarnContext(ctx, "game ended broadcast failed", "error", err)
 		}
 		return true, nil
 	}
 
 	return false, nil
+}
+
+func (r *WinConditionResolver) awardWin(ctx context.Context, game *models.Game, winner models.GameTeam, message, broadcastMessage string) error {
+	if err := r.finalizeGame(ctx, game, winner, message); err != nil {
+		return err
+	}
+	if err := event.Dispatch(ctx, events.GameEnded{
+		GameID:  game.ID,
+		Winner:  string(winner),
+		Message: broadcastMessage,
+	}); err != nil {
+		slog.WarnContext(ctx, "game ended broadcast failed", "error", err)
+	}
+
+	return nil
 }
 
 func (r *WinConditionResolver) finalizeGame(ctx context.Context, game *models.Game, winner models.GameTeam, message string) error {

@@ -28,16 +28,24 @@ func gamePayload(playerCount int) map[string]any {
 	return map[string]any{"players": players}
 }
 
-func TestGuestsAreRedirectedToLogin(t *testing.T) {
+func TestGuestsCanViewGamesButCannotCreateOrControlThem(t *testing.T) {
 	client := tests.New(t)
 	game := client.Create(factories.Game)
 
-	client.WithoutRedirects().Get("/games").AssertRedirect("/login")
+	client.Get("/games").AssertOK().AssertInertia("games/Index")
+	client.Get("/games/"+game.ID).
+		AssertOK().
+		AssertInertia("games/Show").
+		AssertProp("canStart", false).
+		AssertProp("canEnd", false)
+	client.Get("/api/games/"+game.ID+"/state").
+		AssertOK().
+		AssertJSONPath("id", game.ID)
+
 	client.WithoutRedirects().Get("/games/create").AssertRedirect("/login")
 	client.WithoutRedirects().Post("/games", nil).AssertRedirect("/login")
-	client.WithoutRedirects().Get("/games/" + game.ID).AssertRedirect("/login")
 	client.WithoutRedirects().Post("/games/"+game.ID+"/start", nil).AssertRedirect("/login")
-	client.WithoutRedirects().Get("/api/games/" + game.ID + "/state").AssertRedirect("/login")
+	client.WithoutRedirects().Post("/games/"+game.ID+"/end", nil).AssertRedirect("/login")
 }
 
 func TestGameIndexCreateAndStore(t *testing.T) {
@@ -68,6 +76,9 @@ func TestGameIndexCreateAndStore(t *testing.T) {
 	}
 	if games[0].UserID != user.ID {
 		t.Fatalf("expected user id %s, got %s", user.ID, games[0].UserID)
+	}
+	if games[0].Name == "" {
+		t.Fatal("expected the game to be created with a name")
 	}
 	players, err := model.Query[models.Player]().WhereEq("game_id", games[0].ID).Get(client.Context())
 	if err != nil {
@@ -115,11 +126,13 @@ func TestGameShowAndState(t *testing.T) {
 		AssertInertia("games/Show").
 		AssertProp("canStart", true).
 		AssertProp("game.id", game.ID).
+		AssertProp("game.name", game.DisplayName()).
 		AssertProp("game.reference", game.Reference())
 
 	client.ActingAs(&user).Get("/api/games/"+game.ID+"/state").
 		AssertOK().
 		AssertJSONPath("id", game.ID).
+		AssertJSONPath("name", game.DisplayName()).
 		AssertJSONPath("reference", game.Reference())
 }
 
@@ -250,4 +263,217 @@ func TestGameCreateAllowsWhenLimitDisabled(t *testing.T) {
 	}
 
 	client.ActingAs(&user).WithoutRedirects().PostJSON("/games", gamePayload(5)).AssertStatus(302)
+}
+
+func TestHomepageShowsPublicStatsAndGames(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	finished := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Moonlit Hollow"
+		g.Status = models.StatusFinished
+		winner := models.TeamVillage
+		g.Winner = &winner
+	})
+	wolf := models.RoleWerewolf
+	villager := models.RoleVillager
+	client.Create(factories.Player.For(finished), func(p *models.Player) {
+		p.Provider = "openai"
+		p.ModelName = "gpt-6.2-sol"
+		p.Role = &wolf
+	})
+	client.Create(factories.Player.For(finished), func(p *models.Player) {
+		p.Provider = "anthropic"
+		p.ModelName = "claude-sonnet-5-5"
+		p.Role = &villager
+	})
+	client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Crimson Verdict"
+		g.Status = models.StatusRunning
+		g.Round = 2
+		g.Phase = models.PhaseDayDiscussion
+	})
+	abandoned := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Broken Trail"
+		g.Status = models.StatusFailed
+	})
+	client.Create(factories.Player.For(abandoned), func(p *models.Player) {
+		p.Role = &wolf
+	})
+
+	client.Get("/").
+		AssertOK().
+		AssertInertia("Welcome").
+		AssertProp("stats.completed_games", 1).
+		AssertProp("stats.live_games", 1).
+		AssertProp("stats.total_players", 2).
+		AssertProp("stats.team_wins.0.team", "village").
+		AssertProp("stats.team_wins.0.wins", 1).
+		AssertProp("stats.top_models.0.provider", "anthropic").
+		AssertProp("stats.top_models.0.wins", 1).
+		AssertProp("stats.top_models.1.provider", "openai").
+		AssertProp("stats.top_models.1.wins", 0).
+		AssertProp("liveGames.0.name", "Crimson Verdict").
+		AssertProp("recentGames.0.name", "Moonlit Hollow")
+
+	client.Get("/games").
+		AssertOK().
+		AssertInertia("games/Index").
+		AssertPropCount("games", 2)
+}
+
+func TestGameIndexExcludesAbandonedGames(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	finished := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Moonlit Hollow"
+		g.Status = models.StatusFinished
+	})
+	client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Broken Trail"
+		g.Status = models.StatusFailed
+	})
+
+	client.Get("/games").
+		AssertOK().
+		AssertInertia("games/Index").
+		AssertPropCount("games", 1).
+		AssertProp("games.0.id", finished.ID)
+}
+
+func TestAdminUsersAreExemptFromMonthlyLimit(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":     "test-openai-key",
+		"ANTHROPIC_API_KEY":  "",
+		"GEMINI_API_KEY":     "",
+		"GAME_MONTHLY_LIMIT": "1",
+	}))
+	admin := client.Create(factories.User, func(user *models.User) {
+		user.IsAdmin = true
+	})
+	client.Create(factories.Game.For(admin))
+
+	client.ActingAs(&admin).WithoutRedirects().
+		PostJSON("/games", gamePayload(5)).
+		AssertStatus(302)
+
+	count, err := model.Query[models.Game]().WhereEq("user_id", admin.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("expected admin to own 2 games, got %d", count)
+	}
+
+	client.ActingAs(&admin).Get("/games/create").
+		AssertOK().
+		AssertInertia("games/Create").
+		AssertProp("quota.limit", 0)
+}
+
+func TestAdminEmailsEnvironmentGetsUnlimitedGames(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":     "test-openai-key",
+		"ANTHROPIC_API_KEY":  "",
+		"GEMINI_API_KEY":     "",
+		"GAME_MONTHLY_LIMIT": "1",
+		"ADMIN_EMAILS":       "owner@example.com, other@example.com",
+	}))
+	user := client.Create(factories.User, func(user *models.User) {
+		user.Email = "owner@example.com"
+	})
+	client.Create(factories.Game.For(user))
+
+	client.ActingAs(&user).WithoutRedirects().
+		PostJSON("/games", gamePayload(5)).
+		AssertStatus(302)
+
+	count, err := model.Query[models.Game]().WhereEq("user_id", user.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("expected admin email user to own 2 games, got %d", count)
+	}
+}
+
+func TestCreateAndStartGameDispatchesRunner(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":    "test-openai-key",
+		"ANTHROPIC_API_KEY": "",
+		"GEMINI_API_KEY":    "",
+	}))
+	user := client.Create(factories.User)
+	queued := queuetest.New(client)
+	payload := gamePayload(5)
+	payload["start"] = true
+
+	client.ActingAs(&user).WithoutRedirects().PostJSON("/games", payload).AssertStatus(302)
+
+	created, err := model.Query[models.Game]().WhereEq("user_id", user.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued.AssertPushed(func(job queuetest.Job[jobs.RunGame]) bool {
+		return job.Job.GameID == created.ID
+	})
+}
+
+func TestGameIndexCanFilterToMyGames(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	other := client.Create(factories.User)
+	own := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.Name = "Moonlit Hollow"
+	})
+	client.Create(factories.Game.For(other), func(g *models.Game) {
+		g.Name = "Crimson Verdict"
+	})
+
+	client.Get("/games").
+		AssertOK().
+		AssertInertia("games/Index").
+		AssertProp("filter", "public").
+		AssertPropCount("games", 2)
+
+	client.ActingAs(&owner).Get("/games?filter=mine").
+		AssertOK().
+		AssertInertia("games/Index").
+		AssertProp("filter", "mine").
+		AssertPropCount("games", 1).
+		AssertProp("games.0.id", own.ID)
+
+	client.Get("/games?filter=mine").
+		AssertOK().
+		AssertInertia("games/Index").
+		AssertProp("filter", "public").
+		AssertPropCount("games", 2)
+}
+
+func TestCreatePagePrefillsPlayersFromExistingGame(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"OPENAI_API_KEY":    "test-openai-key",
+		"ANTHROPIC_API_KEY": "",
+		"GEMINI_API_KEY":    "",
+	}))
+	user := client.Create(factories.User)
+	source := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Moonlit Hollow"
+	})
+	for i := 0; i < 5; i++ {
+		client.Create(factories.Player.For(source).State(factories.PlayerOrder(i)), func(p *models.Player) {
+			p.Name = "Seat " + string(rune('A'+i))
+			p.Provider = "openai"
+			p.ModelName = "gpt-6.2-sol"
+			p.Personality = "Calm and analytical"
+		})
+	}
+
+	client.ActingAs(&user).Get("/games/create?from="+source.ID).
+		AssertOK().
+		AssertInertia("games/Create").
+		AssertPropCount("initialPlayers", 5).
+		AssertProp("initialPlayers.0.name", "Seat A").
+		AssertProp("initialPlayers.0.provider", "openai").
+		AssertProp("initialPlayers.0.model", "gpt-6.2-sol")
 }

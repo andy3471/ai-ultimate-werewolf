@@ -49,6 +49,7 @@ export function useGameChannel(
     const winnerMessage = ref<string>('');
     const ended = ref(false);
     const isConnected = ref(false);
+    const narrating = ref(false);
 
     let channel: Channel | null = null;
 
@@ -65,10 +66,12 @@ export function useGameChannel(
             currentRound.value = data.round;
             phaseDescription.value = data.description;
             narration.value = data.narration;
+            narrating.value = Boolean(data.narration || data.narration_audio_url);
             options.onPhaseChanged?.(data);
         });
 
         gameChannel.listen('.player.acted', (data: PlayerActedEvent) => {
+            narrating.value = false;
             events.value.push(data.event);
             options.onEvent?.(data.event);
         });
@@ -76,6 +79,7 @@ export function useGameChannel(
         gameChannel.listen(
             '.player.eliminated',
             (data: PlayerEliminatedEvent) => {
+                narrating.value = false;
                 events.value.push(data.event);
                 eliminatedPlayerIds.value.add(data.playerId);
                 revealedRoles.value.set(data.playerId, data.role);
@@ -117,5 +121,6 @@ export function useGameChannel(
         winnerMessage,
         ended,
         isConnected,
+        narrating,
     };
 }

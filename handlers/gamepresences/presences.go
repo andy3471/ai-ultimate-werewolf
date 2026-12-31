@@ -20,7 +20,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if services.From(r).AutoPauseGames && gameModel.Status == models.StatusRunning && !gameModel.Status.IsTerminal() {
+	if services.From(r).AutoPauseGames && gameModel.Status == models.StatusRunning {
 		paused, err := game.GameIsPaused(r, gameModel.ID)
 		if err != nil {
 			return web.Fail(err)
@@ -29,12 +29,7 @@ func Store(r *web.Request) *web.Response {
 			if err := game.ClearGamePaused(r, gameModel.ID); err != nil {
 				return web.Fail(err)
 			}
-			if _, err := queue.Dispatch(r, jobs.RunCurrentPhase{
-				GameID:            gameModel.ID,
-				ExpectedRound:     gameModel.Round,
-				ExpectedPhase:     string(gameModel.Phase),
-				ExpectedPhaseStep: gameModel.PhaseStep,
-			}); err != nil {
+			if _, err := queue.Dispatch(r, jobs.NewRunCurrentPhase(&gameModel)); err != nil {
 				return web.Fail(err)
 			}
 		}

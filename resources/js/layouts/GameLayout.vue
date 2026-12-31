@@ -27,16 +27,12 @@ const navLinkClass = (href: string) =>
             <div
                 class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8"
             >
-                <Link
-                    :href="auth.user ? routes.games.index : routes.home"
-                    class="shrink-0"
-                >
+                <Link :href="routes.home" class="shrink-0">
                     <BrandMark size="md" />
                 </Link>
 
                 <nav class="flex items-center gap-1" aria-label="Primary">
                     <Link
-                        v-if="auth.user"
                         :href="routes.games.index"
                         :class="navLinkClass(routes.games.index)"
                     >

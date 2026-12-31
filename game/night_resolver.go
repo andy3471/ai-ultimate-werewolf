@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"fmt"
 
 	"go.laravel.com/model"
 
@@ -42,64 +43,52 @@ func (r *NightResolver) Resolve(ctx context.Context, game *models.Game) (*NightR
 
 	result := &NightResult{}
 	if protectTargetID != nil {
-		if player, err := findPlayer(ctx, *protectTargetID); err == nil {
-			result.Protected = player
-		}
+		result.Protected = findPlayerOrNil(ctx, *protectTargetID)
 	}
 
-	targetID := killTargetID
-	protectedID := protectTargetID
-	if targetID != nil {
-		if protectedID != nil && *targetID == *protectedID {
-			eventModel, err := createEvent(ctx, game, "dawn", "bodyguard_save", nil, targetID, map[string]any{
+	if killTargetID != nil {
+		if protectTargetID != nil && *killTargetID == *protectTargetID {
+			if err := appendDawnEvent(ctx, game, result, "bodyguard_save", killTargetID, map[string]any{
 				"message": "The Bodyguard saved someone during the night!",
-			}, true)
-			if err != nil {
+			}); err != nil {
 				return nil, err
 			}
-			result.Events = append(result.Events, *eventModel)
-		} else {
-			killed, err := findPlayer(ctx, *targetID)
-			if err == nil {
-				killed.IsAlive = false
-				if err := model.Save(ctx, killed); err != nil {
-					return nil, err
-				}
-				result.Killed = killed
-				roleValue := ""
-				if killed.Role != nil {
-					roleValue = string(*killed.Role)
-				}
-				message := killed.Name + " was killed by the werewolves during the night. Their role is revealed: they were the " + roleValue + "."
-				eventModel, err := createEvent(ctx, game, "dawn", "death", nil, &killed.ID, map[string]any{
-					"message":       message,
-					"role_revealed": roleValue,
-				}, true)
-				if err != nil {
-					return nil, err
-				}
-				result.Events = append(result.Events, *eventModel)
+		} else if killed := findPlayerOrNil(ctx, *killTargetID); killed != nil {
+			killed.IsAlive = false
+			if err := model.Save(ctx, killed); err != nil {
+				return nil, err
+			}
+			result.Killed = killed
+			roleValue := roleName(killed)
+			message := fmt.Sprintf("%s was killed by the werewolves during the night. Their role is revealed: they were the %s.", killed.Name, roleValue)
+			if err := appendDawnEvent(ctx, game, result, "death", &killed.ID, map[string]any{
+				"message":       message,
+				"role_revealed": roleValue,
+			}); err != nil {
+				return nil, err
 			}
 		}
 	}
 
-	if result.Killed == nil && targetID != nil {
-		eventModel, err := createEvent(ctx, game, "dawn", "no_death", nil, nil, map[string]any{
-			"message": "The village wakes up and everyone is alive!",
-		}, true)
-		if err != nil {
+	if result.Killed == nil {
+		message := "The village wakes up and everyone is alive!"
+		if killTargetID == nil {
+			message = "A peaceful night. No one was harmed."
+		}
+		if err := appendDawnEvent(ctx, game, result, "no_death", nil, map[string]any{"message": message}); err != nil {
 			return nil, err
 		}
-		result.Events = append(result.Events, *eventModel)
-	} else if targetID == nil {
-		eventModel, err := createEvent(ctx, game, "dawn", "no_death", nil, nil, map[string]any{
-			"message": "A peaceful night. No one was harmed.",
-		}, true)
-		if err != nil {
-			return nil, err
-		}
-		result.Events = append(result.Events, *eventModel)
 	}
 
 	return result, nil
+}
+
+func appendDawnEvent(ctx context.Context, game *models.Game, result *NightResult, eventType string, targetID *string, data map[string]any) error {
+	eventModel, err := createEvent(ctx, game, "dawn", eventType, nil, targetID, data, true)
+	if err != nil {
+		return err
+	}
+	result.Events = append(result.Events, *eventModel)
+
+	return nil
 }

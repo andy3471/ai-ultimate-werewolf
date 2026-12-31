@@ -91,7 +91,7 @@ npm run build
 
 ## Production / Dockploy / Railpack
 
-`railpack.json` is configured for Railpack: it builds the Go binary plus the Vite frontend, installs `ffmpeg`/`ffprobe` for TTS pacing, and runs `start-container.sh`. The script applies migrations, starts the queue worker and Reverb, then serves the web app on port `80` (matching the previous Railpack PHP container).
+`railpack.json` is configured for Railpack: it builds the Go binary plus the Vite frontend, installs `ffmpeg`/`ffprobe` for TTS pacing, and runs `start-container.sh`. The script applies migrations, starts the queue worker and Reverb, then serves the web app on port `80` (matching the previous Railpack PHP container). The queue worker handles up to `QUEUE_CONCURRENCY` jobs at once inside one process (default `1` for SQLite to avoid write contention, `10` otherwise); raise it for concurrent games if memory and API limits allow.
 
 Docker builds are also supported via the multi-stage `Dockerfile`.
 
@@ -99,7 +99,7 @@ Set `APP_ENV=production`, `APP_DEBUG=false`, a strong `APP_KEY`, and either `DAT
 
 Existing `REVERB_*` variables work as before. Legacy `PUSHER_*` / `VITE_PUSHER_*` variables are also supported: the app publishes through the Pusher-compatible endpoint and injects the browser connection details at runtime, so `VITE_*` values do not need to be present at build time. Expose Reverb at the URL configured by `REVERB_HOST` / `REVERB_PORT` / `REVERB_SCHEME` (the server listens on container port `8080`). The old Laravel `LOG_CHANNEL=stack` and `single` values are mapped to `stderr`.
 
-The health check is `/up`.
+The health check is `/up`. Admin accounts are exempt from the monthly game quota; mark a user with `is_admin` or list their email in the comma-separated `ADMIN_EMAILS` environment variable.
 
 ### Existing PHP database
 

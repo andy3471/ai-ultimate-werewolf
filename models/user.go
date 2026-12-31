@@ -19,6 +19,7 @@ type User struct {
 	Email           string                                      `json:"email"`
 	EmailVerifiedAt *time.Time                                  `json:"email_verified_at"`
 	Password        string                                      `json:"-"`
+	IsAdmin         bool                                        `json:"is_admin" db:",default"`
 	TwoFactor       *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
 	RememberToken   *string                                     `json:"-"`
 	CreatedAt       time.Time                                   `json:"created_at"`

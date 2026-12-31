@@ -56,6 +56,7 @@ export type GameEventData = {
 
 export type GameData = {
     id: string;
+    name: string;
     reference: string;
     userId: string;
     status: string;

@@ -16,10 +16,6 @@ func sortEvents(events []models.GameEvent) {
 	sort.SliceStable(events, func(i, j int) bool { return events[i].ID < events[j].ID })
 }
 
-func strPtr(s string) *string {
-	return &s
-}
-
 func intData(m map[string]any, key string) int {
 	v, ok := m[key]
 	if !ok || v == nil {
@@ -50,18 +46,6 @@ func stringData(m map[string]any, key string) string {
 	return ""
 }
 
-func boolData(m map[string]any, key string, fallback bool) bool {
-	v, ok := m[key]
-	if !ok || v == nil {
-		return fallback
-	}
-	if b, ok := v.(bool); ok {
-		return b
-	}
-
-	return fallback
-}
-
 func isNotFound(err error) bool {
 	return db.IsNotFound(err)
 }
@@ -78,16 +62,22 @@ func ceilMul(value, num, den int) int {
 	return (value*num + den - 1) / den
 }
 
-func minInt(a, b int) int {
-	if a < b {
-		return a
+func roleName(player *models.Player) string {
+	if player == nil || player.Role == nil {
+		return ""
 	}
-	return b
+
+	return string(*player.Role)
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
+func parseEliminatedID(data map[string]any) *string {
+	value, ok := data["eliminated_id"]
+	if !ok || value == nil {
+		return nil
 	}
-	return b
+	if id, ok := value.(string); ok {
+		return &id
+	}
+
+	return nil
 }

@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -29,17 +30,6 @@ func loadPlayers(ctx context.Context, gameID string) ([]models.Player, error) {
 	return players, nil
 }
 
-func loadGamePlayers(ctx context.Context, game *models.Game) ([]models.Player, error) {
-	players, err := loadPlayers(ctx, game.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	game.Players = players
-
-	return players, nil
-}
-
 func alivePlayers(ctx context.Context, gameID string) ([]models.Player, error) {
 	players, err := model.Query[models.Player]().
 		WhereEq("game_id", gameID).
@@ -62,13 +52,16 @@ func findPlayer(ctx context.Context, id string) (*models.Player, error) {
 	return &player, nil
 }
 
-func findGame(ctx context.Context, id string) (*models.Game, error) {
-	game, err := model.Find[models.Game](ctx, id)
+func findPlayerOrNil(ctx context.Context, id string) *models.Player {
+	if id == "" {
+		return nil
+	}
+	player, err := findPlayer(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil
 	}
 
-	return &game, nil
+	return player
 }
 
 func refreshGame(ctx context.Context, game *models.Game) error {
@@ -80,25 +73,37 @@ func refreshGame(ctx context.Context, game *models.Game) error {
 }
 
 func createEvent(ctx context.Context, game *models.Game, phase, eventType string, actorID, targetID *string, data map[string]any, isPublic bool) (*models.GameEvent, error) {
-	event := models.GameEvent{
-		GameID:         game.ID,
-		Round:          game.Round,
-		Phase:          phase,
-		Type:           eventType,
-		ActorPlayerID:  actorID,
-		TargetPlayerID: targetID,
-		IsPublic:       isPublic,
-	}
-	if data != nil {
-		jsonData := db.NewJSON(data)
-		event.Data = &jsonData
+	var lastErr error
+	for attempt := 0; attempt < 4; attempt++ {
+		event := models.GameEvent{
+			GameID:         game.ID,
+			Round:          game.Round,
+			Phase:          phase,
+			Type:           eventType,
+			ActorPlayerID:  actorID,
+			TargetPlayerID: targetID,
+			IsPublic:       isPublic,
+		}
+		if data != nil {
+			jsonData := db.NewJSON(data)
+			event.Data = &jsonData
+		}
+		err := model.Create(ctx, &event)
+		if err == nil {
+			return &event, nil
+		}
+		if db.FailureOf(err) != db.LockTimeout {
+			return nil, err
+		}
+		lastErr = err
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 150 * time.Millisecond):
+		}
 	}
 
-	if err := model.Create(ctx, &event); err != nil {
-		return nil, err
-	}
-
-	return &event, nil
+	return nil, lastErr
 }
 
 func latestPhaseEvent(ctx context.Context, game *models.Game, eventType string) (*models.GameEvent, error) {
@@ -130,20 +135,6 @@ func phaseEvents(ctx context.Context, game *models.Game, eventTypes ...string) (
 	}
 
 	events, err := query.OrderBy("id").Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return events, nil
-}
-
-func roundEvents(ctx context.Context, gameID string, round int, eventType string) ([]models.GameEvent, error) {
-	events, err := model.Query[models.GameEvent]().
-		WhereEq("game_id", gameID).
-		WhereEq("round", round).
-		WhereEq("type", eventType).
-		OrderBy("id").
-		Get(ctx)
 	if err != nil {
 		return nil, err
 	}

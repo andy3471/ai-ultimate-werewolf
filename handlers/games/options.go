@@ -11,51 +11,79 @@ type ModelOption struct {
 	Expensive bool   `json:"expensive"`
 }
 
-func isExpensiveModel(provider, modelID string) bool {
-	expensive := map[string]map[string]bool{
-		"openai":    {"gpt-6.3-astra": true},
-		"anthropic": {"claude-fable-5-2": true},
-		"gemini":    {"gemini-4-carbon": true},
-	}
-
-	return expensive[provider][modelID]
-}
-
 type ProviderOption struct {
 	ID     string        `json:"id"`
 	Name   string        `json:"name"`
 	Models []ModelOption `json:"models"`
 }
 
-func availableProviders(r *web.Request) []ProviderOption {
-	cfg := config.From(r)
-	modelsByProvider := map[string][]ModelOption{
-		"openai": {
+type providerDefinition struct {
+	ID         string
+	Name       string
+	Models     []ModelOption
+	Configured func(cfg *config.Config) bool
+}
+
+var providerCatalog = []providerDefinition{
+	{
+		ID:   "openai",
+		Name: "OpenAI",
+		Models: []ModelOption{
 			{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Expensive: true},
 			{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol"},
 			{ID: "gpt-6-luna", Name: "GPT-6 Luna"},
 		},
-		"anthropic": {
+		Configured: func(cfg *config.Config) bool { return cfg.AI.OpenAI.APIKey != "" },
+	},
+	{
+		ID:   "anthropic",
+		Name: "Anthropic",
+		Models: []ModelOption{
 			{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Expensive: true},
 			{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5"},
 			{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5"},
 		},
-		"gemini": {
+		Configured: func(cfg *config.Config) bool { return cfg.AI.Anthropic.APIKey != "" },
+	},
+	{
+		ID:   "gemini",
+		Name: "Google Gemini",
+		Models: []ModelOption{
 			{ID: "gemini-4-carbon", Name: "Gemini 4 Carbon", Expensive: true},
 			{ID: "gemini-4-hydrogen", Name: "Gemini 4 Hydrogen"},
 			{ID: "gemini-3.5-flash-lite", Name: "Gemini 3.5 Flash-Lite"},
 		},
+		Configured: func(cfg *config.Config) bool { return cfg.AI.Gemini.APIKey != "" },
+	},
+}
+
+func isExpensiveModel(provider, modelID string) bool {
+	for _, definition := range providerCatalog {
+		if definition.ID != provider {
+			continue
+		}
+		for _, model := range definition.Models {
+			if model.ID == modelID {
+				return model.Expensive
+			}
+		}
 	}
 
-	providers := []ProviderOption{}
-	if cfg.AI.OpenAI.APIKey != "" {
-		providers = append(providers, ProviderOption{ID: "openai", Name: "OpenAI", Models: modelsByProvider["openai"]})
-	}
-	if cfg.AI.Anthropic.APIKey != "" {
-		providers = append(providers, ProviderOption{ID: "anthropic", Name: "Anthropic", Models: modelsByProvider["anthropic"]})
-	}
-	if cfg.AI.Gemini.APIKey != "" {
-		providers = append(providers, ProviderOption{ID: "gemini", Name: "Google Gemini", Models: modelsByProvider["gemini"]})
+	return false
+}
+
+func availableProviders(r *web.Request) []ProviderOption {
+	cfg := config.From(r)
+	providers := make([]ProviderOption, 0, len(providerCatalog))
+	for _, definition := range providerCatalog {
+		if !definition.Configured(cfg) {
+			continue
+		}
+		providers = append(providers, ProviderOption{
+			ID:     definition.ID,
+			Name:   definition.Name,
+			Models: definition.Models,
+		})
 	}
 
 	return providers

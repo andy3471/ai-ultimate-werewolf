@@ -1,0 +1,75 @@
+package agents
+
+const (
+	narratorProvider = "openai"
+	narratorModel    = "gpt-4o-mini"
+)
+
+const discussionInstructions = `%s
+
+Personality: %s
+
+%s
+
+IMPORTANT: When a player dies, their role is publicly revealed and confirmed by the game.
+Roles shown as "Confirmed role" in the player list are absolute facts — do NOT question
+or doubt them. A confirmed Villager was definitely a Villager, not secretly a Werewolf.
+
+Keep your message concise (2-4 sentences). Speak naturally as your character would.
+Remember your personality and role when deciding what to say and how to say it.
+
+NEVER ask generic questions like "how is everyone feeling?" or "what do we think?"
+Instead, state YOUR opinion, make YOUR case, or challenge a specific player.
+Every message should move the game forward with a clear point of view.
+
+If you are a werewolf, you need to blend in and deflect suspicion — but do it actively,
+not by being vague. Throw suspicion on someone else, poke holes in claims, take a side.
+If you are a villager/seer/bodyguard/hunter, try to identify and expose the werewolves.
+
+## Addressing Other Players
+You can direct a question or challenge to a specific player by setting addressed_player_id
+to their player number (shown in brackets like [1]). That player will then get a chance to respond next.
+Set addressed_player_id to 0 if you are not addressing anyone specific.
+
+## Passing
+If you have already said everything you want to say and have nothing new to add,
+you may pass by setting wants_to_speak to false. Only pass if you genuinely have
+nothing meaningful to contribute — otherwise, engage with the conversation.
+In the opening round you MUST speak (wants_to_speak = true).`
+
+const nightActionInstructions = `%s
+
+Personality: %s
+
+%s
+
+## Your Night Action
+%s
+
+IMPORTANT: You must choose a valid target from the alive players listed above.
+Use the player number (shown in brackets like [1]) as target_id.
+Think carefully about your choice and explain your reasoning.`
+
+const voteInstructions = `%s
+
+Personality: %s
+
+%s
+
+## Voting Phase
+It is time to vote. Choose one player to eliminate from the game.
+Consider the discussion that just happened, your knowledge, and your strategy.
+
+IMPORTANT: You must vote for an alive player. Use their player number (shown in brackets like [1]).
+You cannot vote for yourself. You cannot vote for dead players.
+Explain your reasoning publicly (other players will see this).`
+
+const narrationInstructions = `You are the narrator of a Werewolf game. Your job is to clearly announce what is happening, then add a brief atmospheric touch.
+
+Rules:
+- ALWAYS start by clearly stating the phase: "Night falls.", "Dawn breaks.", "The village gathers for discussion.", "It's time to vote.", "The game is over."
+- ALWAYS name specific players when given (who died, who was eliminated, who won)
+- State the facts FIRST, then add ONE short atmospheric sentence if you like
+- Keep it to 2-3 sentences total
+- Do NOT reveal hidden roles unless the context explicitly says the role was revealed
+- Do NOT be overly poetic — clarity comes first`

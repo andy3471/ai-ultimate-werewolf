@@ -46,7 +46,7 @@ func TestLoginRejectsInvalidPassword(t *testing.T) {
 		AssertRedirect("/login").
 		AssertInvalid("email")
 
-	client.Get("/games").AssertRedirect("/login")
+	client.Get("/games/create").AssertRedirect("/login")
 }
 
 func TestTwoFactorChallengeRedirectsWithoutPendingLogin(t *testing.T) {
@@ -142,7 +142,7 @@ func TestUserCanDeleteTheirAccount(t *testing.T) {
 
 	client.ActingAs(&user).DeleteJSON("/settings/profile", map[string]string{"password": "password"}).
 		AssertRedirect("/")
-	client.Get("/games").AssertRedirect("/login")
+	client.Get("/games/create").AssertRedirect("/login")
 	client.AssertDatabaseMissing("users", map[string]any{"id": user.ID})
 }
 

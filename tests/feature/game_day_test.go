@@ -3,6 +3,7 @@ package feature_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/aitest"
 	"go.laravel.com/db"
@@ -196,6 +197,7 @@ func TestNominationResultIgnoresBlockedNominee(t *testing.T) {
 		t.Fatal(err)
 	}
 	makeEvent := func(eventType string, targetID *string, public bool) {
+		time.Sleep(time.Millisecond)
 		event := models.GameEvent{GameID: gameModel.ID, Round: 2, Phase: "day_voting", Type: eventType, ActorPlayerID: &nominator.ID, TargetPlayerID: targetID, IsPublic: public}
 		if err := model.Create(client.Context(), &event); err != nil {
 			t.Fatal(err)
@@ -206,7 +208,7 @@ func TestNominationResultIgnoresBlockedNominee(t *testing.T) {
 	makeEvent("nomination", &second.ID, true)
 
 	engine := game.NewEngine()
-	result, err := engine.Day.CreateNominationResult(client.Context(), &gameModel, alive)
+	result, err := engine.Nominations.CreateNominationResult(client.Context(), &gameModel, alive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +243,7 @@ func TestTrialOutcomeContracts(t *testing.T) {
 	}
 
 	engine := game.NewEngine()
-	outcome, err := engine.Day.CreateTrialOutcome(client.Context(), &gameModel, &accused, engine)
+	outcome, err := engine.Trial.CreateTrialOutcome(client.Context(), &gameModel, &accused, engine)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +281,7 @@ func TestTrialVoteRecordsThinkingAndBroadcasts(t *testing.T) {
 	fake.Respond(aitest.Structured(agents.VoteResult{Thinking: "They seem guilty.", PublicReasoning: "Suspicious answers.", TargetID: 1}))
 
 	engine := game.NewEngine()
-	if err := engine.Day.CreateTrialVote(client.Context(), &gameModel, &voter, &accused, engine); err != nil {
+	if err := engine.Trial.CreateTrialVote(client.Context(), &gameModel, &voter, &accused, engine); err != nil {
 		t.Fatal(err)
 	}
 	vote, err := model.Query[models.GameEvent]().WhereEq("game_id", gameModel.ID).WhereEq("type", "vote").WhereEq("actor_player_id", voter.ID).First(client.Context())
@@ -291,5 +293,154 @@ func TestTrialVoteRecordsThinkingAndBroadcasts(t *testing.T) {
 	}
 	if vote.TargetPlayerID == nil || *vote.TargetPlayerID != accused.ID {
 		t.Fatal("vote should target accused")
+	}
+}
+
+func TestAddressedPassClearsPendingTarget(t *testing.T) {
+	client := tests.New(t)
+	gameModel := client.Create(factories.Game, func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDayDiscussion
+		g.Round = 1
+	})
+	players := make([]models.Player, 0, 3)
+	for i, role := range []models.GameRole{models.RoleWerewolf, models.RoleSeer, models.RoleVillager} {
+		players = append(players, createPlayer(client, gameModel, role, i))
+	}
+
+	planData := db.NewJSON(map[string]any{
+		"opening_order": []string{},
+		"total_budget":  10,
+	})
+	plan := models.GameEvent{
+		GameID:   gameModel.ID,
+		Round:    gameModel.Round,
+		Phase:    string(gameModel.Phase),
+		Type:     "discussion_plan",
+		Data:     &planData,
+		IsPublic: false,
+	}
+	if err := model.Create(client.Context(), &plan); err != nil {
+		t.Fatal(err)
+	}
+
+	responses := []agents.DiscussionResult{
+		{Thinking: "ask", Message: "Player 2, what do you think?", AddressedPlayerID: 2, WantsToSpeak: true},
+		{Thinking: "pass", WantsToSpeak: false},
+		{Thinking: "next", Message: "I will take it from here.", AddressedPlayerID: 0, WantsToSpeak: true},
+	}
+	call := 0
+	fake := aitest.New(client).PreventStrayPrompts()
+	fake.RespondFunc(func(aitest.RecordedRequest) (aitest.Reply, error) {
+		result := responses[call]
+		call++
+		return aitest.Structured(result), nil
+	})
+
+	engine := game.NewEngine()
+	for i := 0; i < 3; i++ {
+		if _, err := engine.RunStep(client.Context(), &gameModel); err != nil {
+			t.Fatal(err)
+		}
+		client.Refresh(&gameModel)
+	}
+
+	passes, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "discussion_pass").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(passes) != 1 || passes[0].ActorPlayerID == nil || *passes[0].ActorPlayerID != players[1].ID {
+		t.Fatalf("expected one pass by player 2, got %+v", passes)
+	}
+
+	discussions, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "discussion").
+		OrderBy("id").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(discussions) != 2 {
+		t.Fatalf("discussion events = %d, want 2", len(discussions))
+	}
+	if discussions[1].ActorPlayerID == nil || *discussions[1].ActorPlayerID == players[1].ID {
+		t.Fatalf("expected a different player after the addressed player passed, got %+v", discussions[1].ActorPlayerID)
+	}
+}
+
+func TestSparingTrialStartsFreshVotingSessionAfterBoundary(t *testing.T) {
+	client := tests.New(t)
+	gameModel := client.Create(factories.Game, func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDayVoting
+		g.Round = 1
+		g.PhaseStep = 0
+	})
+	roles := []models.GameRole{models.RoleWerewolf, models.RoleSeer, models.RoleVillager, models.RoleVillager, models.RoleVillager}
+	players := make([]models.Player, 0, len(roles))
+	for i, role := range roles {
+		players = append(players, createPlayer(client, gameModel, role, i))
+	}
+	accused := players[1]
+
+	makeEvent := func(eventType string, targetID *string, data map[string]any) {
+		t.Helper()
+		time.Sleep(time.Millisecond)
+		jsonData := db.NewJSON(data)
+		event := models.GameEvent{
+			GameID:         gameModel.ID,
+			Round:          gameModel.Round,
+			Phase:          string(gameModel.Phase),
+			Type:           eventType,
+			TargetPlayerID: targetID,
+			Data:           &jsonData,
+			IsPublic:       true,
+		}
+		if err := model.Create(client.Context(), &event); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Previous trial session that spared the accused.
+	makeEvent("nomination_result", &accused.ID, map[string]any{"nominator_id": players[0].ID, "nomination_result_step": 0})
+	makeEvent("nomination_second", &accused.ID, map[string]any{})
+	makeEvent("defense_speech", nil, map[string]any{"message": "defense"})
+	makeEvent("defense_speech", nil, map[string]any{"message": "response"})
+	for range players {
+		makeEvent("vote", &accused.ID, map[string]any{"vote": "no"})
+	}
+	makeEvent("vote_tally", &accused.ID, map[string]any{"yes": 0, "no": 5, "required_yes": 3})
+	makeEvent("no_elimination", &accused.ID, map[string]any{"message": "spared"})
+	makeEvent("vote_outcome", nil, map[string]any{"eliminated_id": nil})
+	makeEvent("nomination_block", &accused.ID, nil)
+	makeEvent("discussion_extension", nil, map[string]any{"extra_budget": 2})
+
+	aitest.New(client).PreventStrayPrompts().Respond(aitest.Structured(agents.VoteResult{
+		Thinking:        "nominate",
+		TargetID:        3,
+		PublicReasoning: "new session nomination",
+	}))
+
+	engine := game.NewEngine()
+	if _, err := engine.RunStep(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+	client.Refresh(&gameModel)
+	if gameModel.Phase != models.PhaseDayVoting {
+		t.Fatalf("phase = %s, want day_voting", gameModel.Phase)
+	}
+	events, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "nomination").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("new session nominations = %d, want 1", len(events))
 	}
 }

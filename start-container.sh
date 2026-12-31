@@ -8,9 +8,17 @@ fi
 
 "$APP_BIN" migrate --force
 
+if [ -z "${QUEUE_CONCURRENCY:-}" ]; then
+    case "${DATABASE_URL:-} ${DB_CONNECTION:-}" in
+        *sqlite*) QUEUE_CONCURRENCY=1 ;;
+        *) QUEUE_CONCURRENCY=10 ;;
+    esac
+fi
+export QUEUE_CONCURRENCY
+
 (
     while true; do
-        "$APP_BIN" queue:work --sleep=3 --max-time=3600 || true
+        "$APP_BIN" queue:work --sleep=3 --max-time=3600 --concurrency="$QUEUE_CONCURRENCY" || true
         sleep 1
     done
 ) &

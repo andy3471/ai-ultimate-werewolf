@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"time"
 
-	"go.laravel.com/cache"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
@@ -23,6 +22,15 @@ type RunCurrentPhase struct {
 	ExpectedPhaseStep int
 }
 
+func NewRunCurrentPhase(game *models.Game) RunCurrentPhase {
+	return RunCurrentPhase{
+		GameID:            game.ID,
+		ExpectedRound:     game.Round,
+		ExpectedPhase:     string(game.Phase),
+		ExpectedPhaseStep: game.PhaseStep,
+	}
+}
+
 func (RunCurrentPhase) JobOptions() queue.Options {
 	return queue.Options{
 		Tries:   1,
@@ -34,24 +42,6 @@ func (j RunCurrentPhase) Middleware() []queue.Middleware {
 	return []queue.Middleware{withoutOverlapping("game-phase:" + j.GameID)}
 }
 
-func withoutOverlapping(name string) queue.Middleware {
-	return func(ctx context.Context, next func(context.Context) error) error {
-		lock := cache.Lock(name, 5*time.Minute)
-		acquired, err := lock.Acquire(ctx)
-		if err != nil {
-			return err
-		}
-		if !acquired {
-			return queue.Delete()
-		}
-		defer func() {
-			_, _ = lock.Release(ctx)
-		}()
-
-		return next(ctx)
-	}
-}
-
 func (j RunCurrentPhase) Handle(ctx context.Context) error {
 	gameModel, err := model.Find[models.Game](ctx, j.GameID)
 	if err != nil {
@@ -60,7 +50,7 @@ func (j RunCurrentPhase) Handle(ctx context.Context) error {
 	}
 
 	engine := game.NewEngine()
-	if gameModel.Status.IsTerminal() || gameModel.Phase == models.PhaseGameOver || gameModel.Round > engine.MaxRounds() {
+	if finishedGame(&gameModel, engine.MaxRounds()) {
 		slog.InfoContext(ctx, "phase_job_terminal_state_noop", "game_id", gameModel.ID)
 		return nil
 	}
@@ -76,22 +66,11 @@ func (j RunCurrentPhase) Handle(ctx context.Context) error {
 		return nil
 	}
 
-	autoPause := services.From(ctx).AutoPauseGames
-	if autoPause {
-		hasViewer, err := game.GameHasViewer(ctx, gameModel.ID)
-		if err != nil {
-			return err
-		}
-		if !hasViewer {
-			if err := game.MarkGamePaused(ctx, gameModel.ID); err != nil {
-				return err
-			}
-			slog.InfoContext(ctx, "phase_job_paused_no_viewer", "game_id", gameModel.ID)
-			return nil
-		}
-		if err := game.ClearGamePaused(ctx, gameModel.ID); err != nil {
-			return err
-		}
+	if paused, err := j.pauseIfNotWatching(ctx, gameModel.ID, true); err != nil {
+		return err
+	} else if paused {
+		slog.InfoContext(ctx, "phase_job_paused_no_viewer", "game_id", gameModel.ID)
+		return nil
 	}
 
 	slog.InfoContext(ctx, "phase_job_execute", "game_id", gameModel.ID, "round", gameModel.Round, "phase", gameModel.Phase, "phase_step", gameModel.PhaseStep)
@@ -111,33 +90,48 @@ func (j RunCurrentPhase) Handle(ctx context.Context) error {
 		return nil
 	}
 
-	if delaySeconds <= 0 || gameModel.Status.IsTerminal() || gameModel.Phase == models.PhaseGameOver || gameModel.Round > engine.MaxRounds() {
+	if delaySeconds <= 0 || finishedGame(&gameModel, engine.MaxRounds()) {
 		slog.InfoContext(ctx, "phase_job_stop_dispatch", "game_id", gameModel.ID, "delay_seconds", delaySeconds)
 		return nil
 	}
 
-	if autoPause {
-		hasViewer, err := game.GameHasViewer(ctx, gameModel.ID)
-		if err != nil {
-			return err
-		}
-		if !hasViewer {
-			if err := game.MarkGamePaused(ctx, gameModel.ID); err != nil {
-				return err
-			}
-			slog.InfoContext(ctx, "phase_job_paused_after_step", "game_id", gameModel.ID)
-			return nil
-		}
+	if paused, err := j.pauseIfNotWatching(ctx, gameModel.ID, false); err != nil {
+		return err
+	} else if paused {
+		slog.InfoContext(ctx, "phase_job_paused_after_step", "game_id", gameModel.ID)
+		return nil
 	}
 
-	_, err = queue.Delay(time.Duration(delaySeconds)*time.Second).Dispatch(ctx, RunCurrentPhase{
-		GameID:            gameModel.ID,
-		ExpectedRound:     gameModel.Round,
-		ExpectedPhase:     string(gameModel.Phase),
-		ExpectedPhaseStep: gameModel.PhaseStep,
-	})
+	_, err = queue.Delay(time.Duration(delaySeconds)*time.Second).Dispatch(ctx, NewRunCurrentPhase(&gameModel))
 
 	return err
+}
+
+func (j RunCurrentPhase) pauseIfNotWatching(ctx context.Context, gameID string, clearWhenWatching bool) (bool, error) {
+	if !services.From(ctx).AutoPauseGames {
+		return false, nil
+	}
+	hasViewer, err := game.GameHasViewer(ctx, gameID)
+	if err != nil {
+		return false, err
+	}
+	if hasViewer {
+		if clearWhenWatching {
+			if err := game.ClearGamePaused(ctx, gameID); err != nil {
+				return false, err
+			}
+		}
+		return false, nil
+	}
+	if err := game.MarkGamePaused(ctx, gameID); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+func finishedGame(game *models.Game, maxRounds int) bool {
+	return game.Status.IsTerminal() || game.Phase == models.PhaseGameOver || game.Round > maxRounds
 }
 
 func (j RunCurrentPhase) Failed(ctx context.Context, failure error) error {

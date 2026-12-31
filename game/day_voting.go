@@ -45,9 +45,6 @@ func (w DayVotingWindows) SecondWindowEnd() int   { return w.SecondWindowStart()
 func (w DayVotingWindows) IsCollectingNominations(phaseStep int) bool {
 	return phaseStep < w.NominationCutoff()
 }
-func (w DayVotingWindows) IsPastNominationCutoff(phaseStep int) bool {
-	return phaseStep >= w.NominationCutoff()
-}
 func (w DayVotingWindows) IsCollectingSeconds(phaseStep int) bool {
 	return phaseStep >= w.SecondWindowStart() && phaseStep < w.SecondWindowEnd()
 }
@@ -56,10 +53,65 @@ func (w DayVotingWindows) IsPastSecondWindow(phaseStep int) bool {
 }
 func (w DayVotingWindows) SeconderIndex(phaseStep int) int { return phaseStep - w.SecondWindowStart() }
 
-func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent) (DayVotingStage, error) {
+func (e *Engine) runDayVotingStep(ctx context.Context, game *models.Game) (bool, error) {
+	alive, err := alivePlayers(ctx, game.ID)
+	if err != nil {
+		return false, err
+	}
+	if len(alive) <= 1 {
+		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
+	}
+
+	boundaryID, err := latestVotingBoundaryID(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	nominationResult, err := latestVotingEvent(ctx, game, "nomination_result", boundaryID)
+	if err != nil {
+		return false, err
+	}
+	stage, err := e.resolveVotingStage(ctx, game, alive, nominationResult, boundaryID)
+	if err != nil {
+		return false, err
+	}
+
+	switch stage {
+	case DayVotingBuildingNominationResult:
+		return e.buildNominationResult(ctx, game, alive)
+	case DayVotingCollectingNominations:
+		return e.collectNomination(ctx, game, alive)
+	case DayVotingNominationsExhausted:
+		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
+	case DayVotingAwaitingSecondWindow:
+		return false, nil
+	case DayVotingCollectingSeconds:
+		return e.collectSecond(ctx, game, alive, nominationResult)
+	case DayVotingSecondsExhausted:
+		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
+	case DayVotingDefense:
+		return e.runDefense(ctx, game, alive, nominationResult)
+	case DayVotingTrialVote:
+		return e.collectTrialVote(ctx, game, alive, nominationResult)
+	case DayVotingTrialOutcome:
+		return e.recordTrialOutcome(ctx, game, nominationResult)
+	case DayVotingDyingSpeech:
+		return e.runDyingSpeech(ctx, game)
+	case DayVotingEliminationFollowUp:
+		return e.runEliminationFollowUp(ctx, game)
+	case DayVotingHunterShotDyingSpeech:
+		_, err := e.Elimination.GiveHunterShotDyingSpeech(ctx, game, e)
+		return false, err
+	case DayVotingComplete:
+		return e.finishVoting(ctx, game, alive, nominationResult)
+	default:
+		return true, nil
+	}
+}
+
+func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent, boundaryID string) (DayVotingStage, error) {
 	playerCount := len(alive)
 	if nominationResult == nil {
-		hasNomination, err := hasEvent(ctx, game.ID, game.Round, string(game.Phase), "nomination")
+		hasNomination, err := hasVotingEvent(ctx, game, "nomination", boundaryID)
 		if err != nil {
 			return "", err
 		}
@@ -73,14 +125,11 @@ func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, aliv
 		return DayVotingNominationsExhausted, nil
 	}
 
-	if nominationResult.TargetPlayerID == nil {
-		return DayVotingComplete, nil
-	}
-	if _, err := findPlayer(ctx, *nominationResult.TargetPlayerID); err != nil {
+	if nominationResult.TargetPlayerID == nil || findPlayerOrNil(ctx, *nominationResult.TargetPlayerID) == nil {
 		return DayVotingComplete, nil
 	}
 
-	secondEvent, err := latestPhaseEvent(ctx, game, "nomination_second")
+	secondEvent, err := latestVotingEvent(ctx, game, "nomination_second", boundaryID)
 	if err != nil {
 		return "", err
 	}
@@ -99,12 +148,7 @@ func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, aliv
 		return DayVotingAwaitingSecondWindow, nil
 	}
 
-	defenseCount, err := model.Query[models.GameEvent]().
-		WhereEq("game_id", game.ID).
-		WhereEq("round", game.Round).
-		WhereEq("phase", string(game.Phase)).
-		WhereEq("type", "defense_speech").
-		Count(ctx)
+	defenseCount, err := countPhaseEventType(ctx, game, "defense_speech", nil, boundaryID)
 	if err != nil {
 		return "", err
 	}
@@ -112,12 +156,7 @@ func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, aliv
 		return DayVotingDefense, nil
 	}
 
-	votesCast, err := model.Query[models.GameEvent]().
-		WhereEq("game_id", game.ID).
-		WhereEq("round", game.Round).
-		WhereEq("phase", string(game.Phase)).
-		WhereEq("type", "vote").
-		Count(ctx)
+	votesCast, err := countPhaseEventType(ctx, game, "vote", nil, boundaryID)
 	if err != nil {
 		return "", err
 	}
@@ -125,7 +164,7 @@ func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, aliv
 		return DayVotingTrialVote, nil
 	}
 
-	trialOutcome, err := latestPhaseEvent(ctx, game, "vote_outcome")
+	trialOutcome, err := latestVotingEvent(ctx, game, "vote_outcome", boundaryID)
 	if err != nil {
 		return "", err
 	}
@@ -133,49 +172,45 @@ func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, aliv
 		return DayVotingTrialOutcome, nil
 	}
 
-	eliminatedID := parseEliminatedID(trialOutcome.Values())
-	if eliminatedID != nil {
-		eliminatedPlayer, err := findPlayer(ctx, *eliminatedID)
+	eliminated := findPlayerOrNil(ctx, pointerValue(parseEliminatedID(trialOutcome.Values())))
+	if eliminated == nil {
+		return DayVotingComplete, nil
+	}
+
+	hasDyingSpeech, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", game.ID).
+		WhereEq("round", game.Round).
+		WhereEq("phase", string(game.Phase)).
+		WhereEq("type", "dying_speech").
+		WhereEq("actor_player_id", eliminated.ID).
+		Exists(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !hasDyingSpeech {
+		return DayVotingDyingSpeech, nil
+	}
+
+	if eliminated.Role != nil {
+		role, err := e.Roles.Get(*eliminated.Role)
 		if err != nil {
-			eliminatedPlayer = nil
+			return "", err
 		}
-		if eliminatedPlayer != nil {
-			hasDyingSpeech, err := model.Query[models.GameEvent]().
-				WhereEq("game_id", game.ID).
-				WhereEq("round", game.Round).
-				WhereEq("phase", string(game.Phase)).
-				WhereEq("type", "dying_speech").
-				WhereEq("actor_player_id", eliminatedPlayer.ID).
-				Exists(ctx)
-			if err != nil {
-				return "", err
-			}
-			if !hasDyingSpeech {
-				return DayVotingDyingSpeech, nil
-			}
-
-			if eliminatedPlayer.Role != nil {
-				role, err := e.Roles.Get(*eliminatedPlayer.Role)
-				if err != nil {
-					return "", err
-				}
-				pending, err := role.PendingEliminationFollowUp(ctx, game, eliminatedPlayer)
-				if err != nil {
-					return "", err
-				}
-				if pending {
-					return DayVotingEliminationFollowUp, nil
-				}
-			}
-
-			pendingHunter, err := e.hasPendingHunterShotDyingSpeech(ctx, game)
-			if err != nil {
-				return "", err
-			}
-			if pendingHunter {
-				return DayVotingHunterShotDyingSpeech, nil
-			}
+		pending, err := role.PendingEliminationFollowUp(ctx, game, eliminated)
+		if err != nil {
+			return "", err
 		}
+		if pending {
+			return DayVotingEliminationFollowUp, nil
+		}
+	}
+
+	pendingHunter, err := e.hasPendingHunterShotDyingSpeech(ctx, game)
+	if err != nil {
+		return "", err
+	}
+	if pendingHunter {
+		return DayVotingHunterShotDyingSpeech, nil
 	}
 
 	return DayVotingComplete, nil
@@ -193,22 +228,22 @@ func (e *Engine) hasPendingHunterShotDyingSpeech(ctx context.Context, game *mode
 	return hasEvent(ctx, game.ID, game.Round, string(game.Phase), "hunter_shot")
 }
 
-func (e *Engine) buildNominationResult(ctx context.Context, game *models.Game, alive []models.Player, engine *Engine) (bool, error) {
-	result, err := e.Day.CreateNominationResult(ctx, game, alive)
+func (e *Engine) buildNominationResult(ctx context.Context, game *models.Game, alive []models.Player) (bool, error) {
+	result, err := e.Nominations.CreateNominationResult(ctx, game, alive)
 	if err != nil {
 		return false, err
 	}
 	if result == nil {
-		return true, e.TransitionToPhase(ctx, game, models.PhaseDayDiscussion, true)
+		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
 	}
 
 	return false, nil
 }
 
-func (e *Engine) collectNomination(ctx context.Context, game *models.Game, alive []models.Player, engine *Engine) (bool, error) {
+func (e *Engine) collectNomination(ctx context.Context, game *models.Game, alive []models.Player) (bool, error) {
 	if game.PhaseStep < len(alive) {
 		player := alive[game.PhaseStep]
-		if err := e.Day.CreateNomination(ctx, game, &player, engine); err != nil {
+		if err := e.Nominations.CreateNomination(ctx, game, &player, e); err != nil {
 			return false, err
 		}
 	}
@@ -216,12 +251,12 @@ func (e *Engine) collectNomination(ctx context.Context, game *models.Game, alive
 	return false, nil
 }
 
-func (e *Engine) collectSecond(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent, engine *Engine) (bool, error) {
-	if nominationResult == nil || nominationResult.TargetPlayerID == nil {
-		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
-	}
-	accused, err := findPlayer(ctx, *nominationResult.TargetPlayerID)
+func (e *Engine) collectSecond(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent) (bool, error) {
+	accused, err := e.accusedFromNomination(ctx, game, nominationResult)
 	if err != nil {
+		return false, err
+	}
+	if accused == nil {
 		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
 	}
 
@@ -234,7 +269,7 @@ func (e *Engine) collectSecond(ctx context.Context, game *models.Game, alive []m
 	index := windows.SeconderIndex(game.PhaseStep)
 	if index >= 0 && index < len(alive) {
 		seconder := alive[index]
-		if _, err := e.Day.CreateNominationSecond(ctx, game, &seconder, accused, nominatorID, engine); err != nil {
+		if _, err := e.Nominations.CreateNominationSecond(ctx, game, &seconder, accused, nominatorID, e); err != nil {
 			return false, err
 		}
 	}
@@ -242,59 +277,66 @@ func (e *Engine) collectSecond(ctx context.Context, game *models.Game, alive []m
 	return false, nil
 }
 
-func (e *Engine) runDefense(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent, engine *Engine) (bool, error) {
-	if nominationResult == nil || nominationResult.TargetPlayerID == nil {
-		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
-	}
-	accused, err := findPlayer(ctx, *nominationResult.TargetPlayerID)
+func (e *Engine) runDefense(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent) (bool, error) {
+	accused, err := e.accusedFromNomination(ctx, game, nominationResult)
 	if err != nil {
+		return false, err
+	}
+	if accused == nil {
 		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
 	}
 
-	defenseCount, err := model.Query[models.GameEvent]().
-		WhereEq("game_id", game.ID).
-		WhereEq("round", game.Round).
-		WhereEq("phase", string(game.Phase)).
-		WhereEq("type", "defense_speech").
-		Count(ctx)
+	boundaryID, err := latestVotingBoundaryID(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	defenseCount, err := countPhaseEventType(ctx, game, "defense_speech", nil, boundaryID)
 	if err != nil {
 		return false, err
 	}
 	if defenseCount == 0 {
-		if err := e.Day.CreateDefenseSpeech(ctx, game, accused, engine); err != nil {
+		if err := e.Trial.CreateDefenseSpeech(ctx, game, accused, e); err != nil {
 			return false, err
 		}
 		return false, nil
 	}
 
 	for i := range alive {
-		if alive[i].ID != accused.ID {
-			secondary := alive[i]
-			if err := e.Day.CreateDefenseDiscussionMessage(ctx, game, &secondary, "Give a brief response to the defense before the vote starts.", engine); err != nil {
-				return false, err
-			}
-			break
+		if alive[i].ID == accused.ID {
+			continue
 		}
+		responder := alive[i]
+		if err := e.Trial.CreateDefenseDiscussionMessage(ctx, game, &responder, "Give a brief response to the defense before the vote starts.", e); err != nil {
+			return false, err
+		}
+		break
 	}
 
 	return false, nil
 }
 
-func (e *Engine) collectTrialVote(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent, engine *Engine) (bool, error) {
-	if nominationResult == nil || nominationResult.TargetPlayerID == nil {
-		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
-	}
-	accused, err := findPlayer(ctx, *nominationResult.TargetPlayerID)
+func (e *Engine) collectTrialVote(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent) (bool, error) {
+	accused, err := e.accusedFromNomination(ctx, game, nominationResult)
 	if err != nil {
+		return false, err
+	}
+	if accused == nil {
 		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
 	}
 
-	voteActorIDs, err := model.Query[models.GameEvent]().
+	boundaryID, err := latestVotingBoundaryID(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	voteQuery := model.Query[models.GameEvent]().
 		WhereEq("game_id", game.ID).
 		WhereEq("round", game.Round).
 		WhereEq("phase", string(game.Phase)).
-		WhereEq("type", "vote").
-		Pluck[*string](ctx, "actor_player_id")
+		WhereEq("type", "vote")
+	if boundaryID != "" {
+		voteQuery = voteQuery.WhereGt("id", boundaryID)
+	}
+	voteActorIDs, err := voteQuery.Pluck[*string](ctx, "actor_player_id")
 	if err != nil {
 		return false, err
 	}
@@ -306,119 +348,183 @@ func (e *Engine) collectTrialVote(ctx context.Context, game *models.Game, alive 
 	}
 
 	for i := range alive {
-		if !voted[alive[i].ID] {
-			voter := alive[i]
-			if err := e.Day.CreateTrialVote(ctx, game, &voter, accused, engine); err != nil {
-				return false, err
-			}
-			break
+		if voted[alive[i].ID] {
+			continue
 		}
-	}
-
-	return false, nil
-}
-
-func (e *Engine) recordTrialOutcome(ctx context.Context, game *models.Game, nominationResult *models.GameEvent, engine *Engine) (bool, error) {
-	if nominationResult == nil || nominationResult.TargetPlayerID == nil {
-		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
-	}
-	accused, err := findPlayer(ctx, *nominationResult.TargetPlayerID)
-	if err != nil {
-		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
-	}
-
-	if _, err := e.Day.CreateTrialOutcome(ctx, game, accused, engine); err != nil {
-		return false, err
-	}
-
-	return false, nil
-}
-
-func (e *Engine) runDyingSpeech(ctx context.Context, game *models.Game, engine *Engine) (bool, error) {
-	trialOutcome, err := latestPhaseEvent(ctx, game, "vote_outcome")
-	if err != nil || trialOutcome == nil {
-		return false, err
-	}
-	eliminatedID := parseEliminatedID(trialOutcome.Values())
-	if eliminatedID != nil {
-		if player, err := findPlayer(ctx, *eliminatedID); err == nil {
-			if err := e.Elimination.GiveDyingSpeech(ctx, game, player, engine); err != nil {
-				return false, err
-			}
+		voter := alive[i]
+		if err := e.Trial.CreateTrialVote(ctx, game, &voter, accused, e); err != nil {
+			return false, err
 		}
+		break
 	}
 
 	return false, nil
 }
 
-func (e *Engine) runEliminationFollowUp(ctx context.Context, game *models.Game, engine *Engine) (bool, error) {
-	trialOutcome, err := latestPhaseEvent(ctx, game, "vote_outcome")
-	if err != nil || trialOutcome == nil {
-		return false, err
-	}
-	eliminatedID := parseEliminatedID(trialOutcome.Values())
-	if eliminatedID != nil {
-		if player, err := findPlayer(ctx, *eliminatedID); err == nil {
-			if err := e.Elimination.ProcessEliminationFollowUp(ctx, game, player, engine); err != nil {
-				return false, err
-			}
-		}
-	}
-
-	return false, nil
-}
-
-func (e *Engine) finishVoting(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent, engine *Engine) (bool, error) {
-	trialOutcome, err := latestPhaseEvent(ctx, game, "vote_outcome")
+func (e *Engine) recordTrialOutcome(ctx context.Context, game *models.Game, nominationResult *models.GameEvent) (bool, error) {
+	accused, err := e.accusedFromNomination(ctx, game, nominationResult)
 	if err != nil {
 		return false, err
 	}
-	var eliminatedPlayer *models.Player
-	if trialOutcome != nil {
-		if eliminatedID := parseEliminatedID(trialOutcome.Values()); eliminatedID != nil {
-			if player, err := findPlayer(ctx, *eliminatedID); err == nil {
-				eliminatedPlayer = player
-			}
-		}
-	}
-	var accused *models.Player
-	if nominationResult != nil && nominationResult.TargetPlayerID != nil {
-		if player, err := findPlayer(ctx, *nominationResult.TargetPlayerID); err == nil {
-			accused = player
-		}
-	}
-
-	if accused == nil && eliminatedPlayer == nil {
+	if accused == nil {
 		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
 	}
 
-	if eliminatedPlayer != nil {
-		resolved, err := e.CheckWinCondition(ctx, game, eliminatedPlayer)
-		if err != nil || resolved {
-			return resolved, err
-		}
-	} else {
-		resolved, err := e.CheckWinCondition(ctx, game, nil)
-		if err != nil || resolved {
-			return resolved, err
+	if _, err := e.Trial.CreateTrialOutcome(ctx, game, accused, e); err != nil {
+		return false, err
+	}
+
+	return false, nil
+}
+
+func (e *Engine) runDyingSpeech(ctx context.Context, game *models.Game) (bool, error) {
+	eliminated, err := e.trialEliminatedPlayer(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	if eliminated != nil {
+		if err := e.Elimination.GiveDyingSpeech(ctx, game, eliminated, e); err != nil {
+			return false, err
 		}
 	}
 
-	if eliminatedPlayer != nil {
+	return false, nil
+}
+
+func (e *Engine) runEliminationFollowUp(ctx context.Context, game *models.Game) (bool, error) {
+	eliminated, err := e.trialEliminatedPlayer(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	if eliminated != nil {
+		if err := e.ProcessEliminationFollowUp(ctx, game, eliminated); err != nil {
+			return false, err
+		}
+	}
+
+	return false, nil
+}
+
+func (e *Engine) finishVoting(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent) (bool, error) {
+	eliminated, err := e.trialEliminatedPlayer(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	accused, err := e.accusedFromNomination(ctx, game, nominationResult)
+	if err != nil {
+		return false, err
+	}
+
+	if accused == nil && eliminated == nil {
 		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
 	}
 
-	if err := e.Day.AddDiscussionExtension(ctx, game, len(alive)); err != nil {
+	resolved, err := e.CheckWinCondition(ctx, game, eliminated)
+	if err != nil || resolved {
+		return resolved, err
+	}
+	if eliminated != nil {
+		return true, e.TransitionToPhase(ctx, game, models.PhaseDusk, true)
+	}
+
+	if err := e.Discussion.AddDiscussionExtension(ctx, game, len(alive)); err != nil {
 		return false, err
 	}
 	var accusedID *string
 	if accused != nil {
 		accusedID = &accused.ID
 	}
-	_, err = createEvent(ctx, game, string(game.Phase), "nomination_block", nil, accusedID, nil, false)
-	if err != nil {
+	if _, err := createEvent(ctx, game, string(game.Phase), "nomination_block", nil, accusedID, nil, false); err != nil {
 		return false, err
 	}
 
 	return true, e.TransitionToPhase(ctx, game, models.PhaseDayDiscussion, true)
+}
+
+func (e *Engine) accusedFromNomination(ctx context.Context, game *models.Game, nominationResult *models.GameEvent) (*models.Player, error) {
+	if nominationResult == nil || nominationResult.TargetPlayerID == nil {
+		return nil, nil
+	}
+
+	player, err := findPlayer(ctx, *nominationResult.TargetPlayerID)
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return player, nil
+}
+
+func (e *Engine) trialEliminatedPlayer(ctx context.Context, game *models.Game) (*models.Player, error) {
+	boundaryID, err := latestVotingBoundaryID(ctx, game)
+	if err != nil {
+		return nil, err
+	}
+	trialOutcome, err := latestVotingEvent(ctx, game, "vote_outcome", boundaryID)
+	if err != nil || trialOutcome == nil {
+		return nil, err
+	}
+
+	return findPlayerOrNil(ctx, pointerValue(parseEliminatedID(trialOutcome.Values()))), nil
+}
+
+func latestVotingBoundaryID(ctx context.Context, game *models.Game) (string, error) {
+	blockEvent, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", game.ID).
+		WhereEq("round", game.Round).
+		WhereEq("phase", string(game.Phase)).
+		WhereEq("type", "nomination_block").
+		OrderByDesc("id").
+		First(ctx)
+	if err != nil {
+		if isNotFound(err) {
+			return "", nil
+		}
+		return "", err
+	}
+
+	return blockEvent.ID, nil
+}
+
+func latestVotingEvent(ctx context.Context, game *models.Game, eventType, boundaryID string) (*models.GameEvent, error) {
+	query := model.Query[models.GameEvent]().
+		WhereEq("game_id", game.ID).
+		WhereEq("round", game.Round).
+		WhereEq("phase", string(game.Phase)).
+		WhereEq("type", eventType)
+	if boundaryID != "" {
+		query = query.WhereGt("id", boundaryID)
+	}
+	event, err := query.OrderByDesc("id").First(ctx)
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return &event, nil
+}
+
+func hasVotingEvent(ctx context.Context, game *models.Game, eventType, boundaryID string) (bool, error) {
+	query := model.Query[models.GameEvent]().
+		WhereEq("game_id", game.ID).
+		WhereEq("round", game.Round).
+		WhereEq("phase", string(game.Phase)).
+		WhereEq("type", eventType)
+	if boundaryID != "" {
+		query = query.WhereGt("id", boundaryID)
+	}
+
+	return query.Exists(ctx)
+}
+
+func pointerValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+
+	return *value
 }

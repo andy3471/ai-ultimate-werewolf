@@ -6,6 +6,7 @@ import (
 	"hash/crc32"
 	"log/slog"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,7 +19,18 @@ import (
 	"app/models"
 )
 
-var openAIVoices = []string{"alloy", "echo", "fable", "onyx", "nova", "shimmer"}
+var openAIVoices = []string{
+	"alloy",
+	"ash",
+	"coral",
+	"echo",
+	"fable",
+	"nova",
+	"onyx",
+	"sage",
+	"shimmer",
+	"verse",
+}
 
 var elevenLabsVoices = []string{
 	"JBFqnCBsd6RMkjVDRZzb",
@@ -38,6 +50,7 @@ var elevenLabsVoices = []string{
 const (
 	narratorVoiceOpenAI = "onyx"
 	narratorVoiceEleven = "nPczCjzI2devNBz1zQrb"
+	openAISpeechSpeed   = 1.12
 )
 
 var narratedPhases = map[string]bool{
@@ -108,7 +121,7 @@ func (s *VoiceService) AssignVoices(ctx context.Context, game *models.Game) erro
 		for i := 0; i < len(voices); i++ {
 			candidateIndex := (preferredIndex + i) % len(voices)
 			candidate := voices[candidateIndex]
-			if !containsString(used, candidate) {
+			if !slices.Contains(used, candidate) {
 				voiceID = candidate
 				break
 			}
@@ -138,33 +151,50 @@ func (s *VoiceService) GenerateSpeech(ctx context.Context, player *models.Player
 	}
 	provider, voiceID := parts[0], parts[1]
 
-	audio, err := ai.Audio(text).
+	request := ai.Audio(text).
 		Voice(voiceID).
 		Provider(ai.Provider(provider)).
-		Run(ctx)
+		Instructions(playerSpeechInstructions(player.Personality))
+	if provider == "openai" {
+		request = request.ProviderOption("openai", "speed", openAISpeechSpeed)
+	}
+	audio, err := request.Run(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "tts generation failed", "player_id", player.ID, "voice", *player.Voice, "error", err)
 		return nil, nil
 	}
 
 	directory := fmt.Sprintf("audio/game-%s", player.GameID)
-	path, err := audio.StoreAs(ctx, directory, eventID+".mp3", ai.Disk("public"))
+	url, duration, err := s.storeGeneratedAudio(ctx, audio, directory, eventID+".mp3")
 	if err != nil {
 		slog.WarnContext(ctx, "tts storage failed", "player_id", player.ID, "error", err)
 		return nil, nil
 	}
 
+	return &SpeechResult{URL: url, Duration: duration}, nil
+}
+
+func playerSpeechInstructions(personality string) string {
+	return "Speak naturally like a real person in a tense tabletop game conversation. " +
+		"Use a lively conversational pace, natural emphasis, and subtle emotion. " +
+		"Avoid a flat robotic announcer voice. Personality: " + strings.TrimSpace(personality)
+}
+
+func (s *VoiceService) storeGeneratedAudio(ctx context.Context, audio *ai.AudioResponse, directory, filename string) (string, float64, error) {
+	path, err := audio.StoreAs(ctx, directory, filename, ai.Disk("public"))
+	if err != nil {
+		return "", 0, err
+	}
 	url, err := storage.Use("public").URL(ctx, path)
 	if err != nil {
-		return nil, err
+		return "", 0, err
 	}
 	absolutePath, err := storage.Use("public").Path(ctx, path)
 	if err != nil {
-		return nil, err
+		return "", 0, err
 	}
-	duration := s.getAudioDuration(ctx, absolutePath)
 
-	return &SpeechResult{URL: url, Duration: duration}, nil
+	return url, s.getAudioDuration(ctx, absolutePath), nil
 }
 
 func (s *VoiceService) getAudioDuration(ctx context.Context, filePath string) float64 {
@@ -207,7 +237,8 @@ func (s *VoiceService) Narrate(ctx context.Context, game *models.Game, phase mod
 	audio, err := ai.Audio(narrationText).
 		Voice(voiceID).
 		Provider(ai.Provider(provider)).
-		Instructions("Speak in a deep, dramatic narrator voice. Atmospheric and commanding.").
+		Instructions("Speak in a deep, dramatic narrator voice. Atmospheric and commanding, with natural conversational pacing rather than a slow drawl.").
+		ProviderOption("openai", "speed", 1.06).
 		Run(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "narrator tts failed", "game_id", game.ID, "phase", phase, "error", err)
@@ -216,21 +247,11 @@ func (s *VoiceService) Narrate(ctx context.Context, game *models.Game, phase mod
 
 	directory := fmt.Sprintf("audio/game-%s", game.ID)
 	filename := fmt.Sprintf("narrator-%d-%s.mp3", game.Round, phase)
-	path, err := audio.StoreAs(ctx, directory, filename, ai.Disk("public"))
+	url, duration, err := s.storeGeneratedAudio(ctx, audio, directory, filename)
 	if err != nil {
 		slog.WarnContext(ctx, "narrator storage failed", "game_id", game.ID, "error", err)
 		return nil, nil
 	}
-
-	url, err := storage.Use("public").URL(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	absolutePath, err := storage.Use("public").Path(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	duration := s.getAudioDuration(ctx, absolutePath)
 
 	return &NarrationResult{Text: narrationText, URL: url, Duration: duration}, nil
 }
@@ -387,14 +408,4 @@ func (s *VoiceService) buildNarrationContext(ctx context.Context, game *models.G
 	}
 
 	return strings.Join(parts, " "), nil
-}
-
-func containsString(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-
-	return false
 }

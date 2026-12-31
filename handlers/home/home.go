@@ -3,10 +3,29 @@ package home
 import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
 )
 
-func Show(*web.Request) *web.Response {
+func Show(r *web.Request) *web.Response {
+	stats, err := actions.LoadHomeStats(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	liveGames, err := actions.GamesByStatus(r, string(models.StatusRunning), 4)
+	if err != nil {
+		return web.Fail(err)
+	}
+	recentGames, err := actions.GamesByStatus(r, string(models.StatusFinished), 6)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Welcome", inertia.Props{
 		"canRegister": true,
+		"stats":       stats,
+		"liveGames":   liveGames,
+		"recentGames": recentGames,
 	})
 }

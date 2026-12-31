@@ -56,12 +56,7 @@ func (j RunGame) Handle(ctx context.Context) error {
 		"phase_step", gameModel.PhaseStep,
 	)
 
-	_, err = queue.Dispatch(ctx, RunCurrentPhase{
-		GameID:            gameModel.ID,
-		ExpectedRound:     gameModel.Round,
-		ExpectedPhase:     string(gameModel.Phase),
-		ExpectedPhaseStep: gameModel.PhaseStep,
-	})
+	_, err = queue.Dispatch(ctx, NewRunCurrentPhase(&gameModel))
 
 	return err
 }

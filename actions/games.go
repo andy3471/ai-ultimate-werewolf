@@ -22,19 +22,21 @@ type GameQuota struct {
 	ResetsAt  time.Time `json:"resets_at"`
 }
 
-func GamesCreatedThisMonth(ctx context.Context, userID string) (int, error) {
+func currentMonthStart(ctx context.Context) time.Time {
 	now := date.Now(ctx).UTC()
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 
+	return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+func GamesCreatedThisMonth(ctx context.Context, userID string) (int, error) {
 	return model.Query[models.Game]().
 		WhereEq("user_id", userID).
-		WhereGe("created_at", monthStart).
+		WhereGe("created_at", currentMonthStart(ctx)).
 		Count(ctx)
 }
 
 func GameQuotaFor(ctx context.Context, userID string, limit int) (GameQuota, error) {
-	now := date.Now(ctx).UTC()
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	monthStart := currentMonthStart(ctx)
 	used, err := GamesCreatedThisMonth(ctx, userID)
 	if err != nil {
 		return GameQuota{}, err
@@ -53,14 +55,18 @@ func GameQuotaFor(ctx context.Context, userID string, limit int) (GameQuota, err
 	}, nil
 }
 
+func markGameEnded(game *models.Game) {
+	game.Status = models.StatusEnded
+	game.Phase = models.PhaseGameOver
+	game.PhaseStep = 0
+}
+
 func EndGame(ctx context.Context, game *models.Game) error {
 	if game.Status.IsTerminal() || game.Phase == models.PhaseGameOver {
 		return nil
 	}
 
-	game.Status = models.StatusEnded
-	game.Phase = models.PhaseGameOver
-	game.PhaseStep = 0
+	markGameEnded(game)
 	game.Winner = nil
 	if err := model.Save(ctx, game); err != nil {
 		return err
@@ -107,9 +113,7 @@ func EnsureGameEndedState(ctx context.Context, game *models.Game) (bool, error) 
 		return true, nil
 	}
 
-	game.Status = models.StatusEnded
-	game.Phase = models.PhaseGameOver
-	game.PhaseStep = 0
+	markGameEnded(game)
 	if err := model.Save(ctx, game); err != nil {
 		return true, fmt.Errorf("save ended game: %w", err)
 	}

@@ -29,6 +29,7 @@ func NewGameSetupService(roles *RoleRegistry, voice *VoiceService) *GameSetupSer
 
 func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.User, slots []PlayerSlot) (*models.Game, error) {
 	game := models.Game{
+		Name:      models.GenerateGameName(),
 		UserID:    user.ID,
 		Status:    models.StatusPending,
 		Phase:     models.PhaseLobby,
@@ -133,11 +134,7 @@ func (s *GameSetupService) DistributeRoles(playerCount int) []models.GameRole {
 func (s *GameSetupService) buildRoleDistribution(roles []models.GameRole) map[string]int {
 	distribution := map[string]int{}
 	for _, roleID := range roles {
-		role, err := s.roles.Get(roleID)
-		if err != nil {
-			continue
-		}
-		distribution[role.Name()]++
+		distribution[s.roles.mustGet(roleID).Name()]++
 	}
 
 	return distribution

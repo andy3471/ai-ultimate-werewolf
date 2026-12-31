@@ -24,6 +24,13 @@ func TestGameReference(t *testing.T) {
 	if game.Reference() != "01a1a673" {
 		t.Fatalf("reference = %q", game.Reference())
 	}
+	if game.DisplayName() == "" {
+		t.Fatal("expected a fallback display name")
+	}
+	game.Name = "Moonlit Hollow"
+	if game.DisplayName() != "Moonlit Hollow" {
+		t.Fatalf("display name = %q", game.DisplayName())
+	}
 }
 
 func TestRunStepReturnsProviderErrorInsteadOfContinuing(t *testing.T) {

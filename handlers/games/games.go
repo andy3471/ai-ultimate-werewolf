@@ -1,18 +1,22 @@
 package games
 
 import (
+	"context"
 	"fmt"
+	"net/url"
 	"sort"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
 	"app/game"
+	"app/jobs"
 	"app/models"
 	"app/services"
 )
@@ -35,6 +39,7 @@ func (f *PlayerInput) Rules() validation.Rules {
 
 type StoreGame struct {
 	Players []PlayerInput `json:"players"`
+	Start   bool          `json:"start"`
 }
 
 func (f *StoreGame) Rules() validation.Rules {
@@ -43,14 +48,30 @@ func (f *StoreGame) Rules() validation.Rules {
 	)
 }
 
+type IndexFilters struct {
+	Filter string `json:"filter"`
+}
+
 func Index(r *web.Request) *web.Response {
-	gameModels, err := model.Query[models.Game]().With("players").OrderByDesc("created_at").OrderByDesc("id").Get(r)
+	filters, err := r.Query[IndexFilters]()
 	if err != nil {
 		return web.Fail(err)
 	}
-
 	user := models.CurrentUser(r)
-	quota, err := actions.GameQuotaFor(r, user.ID, services.From(r).MonthlyGameLimit)
+	filter := "public"
+	if filters.Filter == "mine" && user != nil {
+		filter = "mine"
+	}
+
+	query := model.Query[models.Game]().
+		WhereNe("status", string(models.StatusFailed)).
+		With("players").
+		OrderByDesc("created_at").
+		OrderByDesc("id")
+	if filter == "mine" {
+		query = query.WhereEq("user_id", user.ID)
+	}
+	gameModels, err := query.Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -61,22 +82,68 @@ func Index(r *web.Request) *web.Response {
 		games = append(games, gameModel.ToData())
 	}
 
-	return inertia.Render("games/Index", inertia.Props{"games": games, "quota": quota})
+	props := inertia.Props{"games": games, "filter": filter}
+	if user != nil {
+		quota, err := actions.GameQuotaFor(r, user.ID, gameLimit(r, user))
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["quota"] = quota
+	}
+
+	return inertia.Render("games/Index", props)
+}
+
+type CreateFilters struct {
+	From string `json:"from"`
 }
 
 func Create(r *web.Request) *web.Response {
+	filters, err := r.Query[CreateFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
 	user := models.CurrentUser(r)
-	quota, err := actions.GameQuotaFor(r, user.ID, services.From(r).MonthlyGameLimit)
+	quota, err := actions.GameQuotaFor(r, user.ID, gameLimit(r, user))
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("games/Create", inertia.Props{
+	props := inertia.Props{
 		"availableProviders":     availableProviders(r),
 		"availablePersonalities": availablePersonalities(),
 		"expensiveModelLimit":    services.From(r).ExpensiveModelLimit,
 		"quota":                  quota,
-	})
+	}
+	if slots := sourcePlayerSlots(r, filters.From); len(slots) > 0 {
+		props["initialPlayers"] = slots
+	}
+
+	return inertia.Render("games/Create", props)
+}
+
+func sourcePlayerSlots(ctx context.Context, gameID string) []game.PlayerSlot {
+	if gameID == "" {
+		return nil
+	}
+	players, err := model.Query[models.Player]().
+		WhereEq("game_id", gameID).
+		OrderBy("order").
+		Get(ctx)
+	if err != nil || len(players) == 0 {
+		return nil
+	}
+	slots := make([]game.PlayerSlot, 0, len(players))
+	for _, player := range players {
+		slots = append(slots, game.PlayerSlot{
+			Name:        player.Name,
+			Provider:    player.Provider,
+			Model:       player.ModelName,
+			Personality: player.Personality,
+		})
+	}
+
+	return slots
 }
 
 func Store(r *web.Request) *web.Response {
@@ -86,7 +153,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
-	quota, err := actions.GameQuotaFor(r, user.ID, services.From(r).MonthlyGameLimit)
+	quota, err := actions.GameQuotaFor(r, user.ID, gameLimit(r, user))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -95,21 +162,55 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	expensiveLimit := services.From(r).ExpensiveModelLimit
-	expensiveCount := 0
-	for _, player := range form.Players {
-		if isExpensiveModel(player.Provider, player.Model) {
-			expensiveCount++
-		}
-	}
-	if expensiveLimit >= 0 && expensiveCount > expensiveLimit {
+	if expensiveCount := countExpensivePlayers(form.Players); expensiveLimit >= 0 && expensiveCount > expensiveLimit {
 		if expensiveLimit == 0 {
 			return web.Invalid("players", "Expensive models are not available right now. Choose a standard model instead.")
 		}
 		return web.Invalid("players", fmt.Sprintf("You can use at most %d expensive model(s) per game.", expensiveLimit))
 	}
 
-	slots := make([]game.PlayerSlot, 0, len(form.Players))
-	for _, player := range form.Players {
+	engine := game.NewEngine()
+	gameModel, err := engine.Setup.CreatePendingGame(r, user, playerSlots(form.Players))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if form.Start {
+		if err := game.MarkGameViewer(r, gameModel.ID); err != nil {
+			return web.Fail(err)
+		}
+		if _, err := queue.Dispatch(r, jobs.RunGame{GameID: gameModel.ID}); err != nil {
+			return web.Fail(err)
+		}
+		return web.RedirectRoute("games.show", gameModel.ID).WithQuery(url.Values{"starting": {"1"}})
+	}
+
+	return web.RedirectRoute("games.show", gameModel.ID)
+}
+
+func gameLimit(r *web.Request, user *models.User) int {
+	svc := services.From(r)
+	if svc.IsAdmin(user) {
+		return 0
+	}
+
+	return svc.MonthlyGameLimit
+}
+
+func countExpensivePlayers(players []PlayerInput) int {
+	count := 0
+	for _, player := range players {
+		if isExpensiveModel(player.Provider, player.Model) {
+			count++
+		}
+	}
+
+	return count
+}
+
+func playerSlots(players []PlayerInput) []game.PlayerSlot {
+	slots := make([]game.PlayerSlot, 0, len(players))
+	for _, player := range players {
 		slots = append(slots, game.PlayerSlot{
 			Name:        player.Name,
 			Provider:    player.Provider,
@@ -118,13 +219,7 @@ func Store(r *web.Request) *web.Response {
 		})
 	}
 
-	engine := game.NewEngine()
-	gameModel, err := engine.Setup.CreatePendingGame(r, user, slots)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return web.RedirectRoute("games.show", gameModel.ID)
+	return slots
 }
 
 func Show(r *web.Request) *web.Response {
@@ -138,18 +233,23 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	canStart, err := auth.Can(r, models.StartGame(loaded))
-	if err != nil {
-		return web.Fail(err)
+	props := inertia.Props{
+		"game":     loaded.ToData(),
+		"canStart": false,
+		"canEnd":   false,
 	}
-	canEnd, err := auth.Can(r, models.EndGame(loaded))
-	if err != nil {
-		return web.Fail(err)
+	if models.CurrentUser(r) != nil {
+		canStart, err := auth.Can(r, models.StartGame(loaded))
+		if err != nil {
+			return web.Fail(err)
+		}
+		canEnd, err := auth.Can(r, models.EndGame(loaded))
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["canStart"] = canStart
+		props["canEnd"] = canEnd
 	}
 
-	return inertia.Render("games/Show", inertia.Props{
-		"game":     loaded.ToData(),
-		"canStart": canStart,
-		"canEnd":   canEnd,
-	})
+	return inertia.Render("games/Show", props)
 }

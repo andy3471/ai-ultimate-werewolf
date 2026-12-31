@@ -1,33 +1,68 @@
 import { ref } from 'vue';
 
+const SILENT_AUDIO_URL =
+    'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+
 const queue = ref<string[]>([]);
 const isPlaying = ref(false);
+const playingUrl = ref<string | null>(null);
 const muted = ref(false);
 
-/**
- * A single reusable Audio element.
- * Reusing one element means that once the browser has allowed playback
- * (after a user gesture), subsequent plays on the same element are
- * not blocked by autoplay policy.
- */
-let audioEl: HTMLAudioElement | null = null;
+let audioElement: HTMLAudioElement | null = null;
+const preloaded = new Map<string, string>();
+const preloading = new Set<string>();
 
-function getAudioElement(): HTMLAudioElement {
-    if (!audioEl) {
-        audioEl = new Audio();
+function preload(url: string) {
+    if (!url || preloaded.has(url) || preloading.has(url)) {
+        return;
     }
-    return audioEl;
+    preloading.add(url);
+    fetch(url)
+        .then((response) => (response.ok ? response.blob() : null))
+        .then((blob) => {
+            if (blob) {
+                preloaded.set(url, URL.createObjectURL(blob));
+            }
+        })
+        .catch(() => {})
+        .finally(() => {
+            preloading.delete(url);
+        });
 }
 
-/**
- * Composable for managing sequential audio playback.
- * Audio clips are queued and played one at a time so voices don't overlap.
- * State is shared across all component instances (module-level refs).
- */
+function takeSource(url: string): { src: string; revoke?: string } {
+    const cached = preloaded.get(url);
+    if (cached) {
+        preloaded.delete(url);
+        return { src: cached, revoke: cached };
+    }
+    return { src: url };
+}
+
+function getAudioElement(): HTMLAudioElement {
+    if (!audioElement) {
+        audioElement = new Audio();
+    }
+    return audioElement;
+}
+
+function stopAudio(): HTMLAudioElement {
+    const audio = getAudioElement();
+    audio.pause();
+    audio.onended = null;
+    audio.onerror = null;
+    isPlaying.value = false;
+    playingUrl.value = null;
+    return audio;
+}
+
 export function useAudioQueue() {
     function enqueue(url: string) {
-        if (!url || muted.value) return;
+        if (!url || muted.value) {
+            return;
+        }
         queue.value.push(url);
+        preload(url);
         if (!isPlaying.value) {
             playNext();
         }
@@ -39,125 +74,108 @@ export function useAudioQueue() {
         }
 
         const url = queue.value.shift()!;
-        isPlaying.value = true;
-
+        if (queue.value[0]) {
+            preload(queue.value[0]);
+        }
+        const source = takeSource(url);
         const audio = getAudioElement();
-
-        // Remove old listeners before attaching new ones
         audio.onended = null;
         audio.onerror = null;
+        audio.src = source.src;
+        isPlaying.value = true;
+        playingUrl.value = url;
 
         let settled = false;
-        function onDone() {
-            if (settled) return;
+        const finish = () => {
+            if (settled) {
+                return;
+            }
             settled = true;
             isPlaying.value = false;
-            playNext();
-        }
-
-        audio.onended = onDone;
-        audio.onerror = onDone;
-        audio.src = url;
-
-        audio.play().catch((err) => {
-            // Autoplay blocked — retry once after a short delay
-            // (gives time for any pending user interaction to unlock audio)
-            if (err.name === 'NotAllowedError') {
-                console.warn('Audio autoplay blocked, will retry once in 500ms:', url);
-                setTimeout(() => {
-                    if (settled) return;
-                    audio.play().catch(() => {
-                        // Still blocked — skip this clip and move on
-                        onDone();
-                    });
-                }, 500);
-            } else {
-                // Actual error (bad URL, network, etc.) — skip
-                onDone();
+            if (source.revoke) {
+                URL.revokeObjectURL(source.revoke);
             }
+            playNext();
+        };
+
+        audio.onended = finish;
+        audio.onerror = finish;
+        audio.play().catch((error: DOMException) => {
+            if (error.name === 'NotAllowedError') {
+                setTimeout(() => {
+                    if (!settled) {
+                        audio.play().catch(finish);
+                    }
+                }, 500);
+                return;
+            }
+            finish();
         });
     }
 
     function playOne(url: string) {
-        if (!url) return;
-
-        // Stop current playback
-        const audio = getAudioElement();
-        audio.pause();
-        audio.onended = null;
-        audio.onerror = null;
-        isPlaying.value = false;
-
-        // Clear the queue so only this clip plays
-        const savedQueue = [...queue.value];
-        queue.value = [];
-
-        // Play the requested clip, then restore the queue
-        audio.src = url;
-        isPlaying.value = true;
-
-        let settled = false;
-        function onDone() {
-            if (settled) return;
-            settled = true;
-            isPlaying.value = false;
-            // Re-add the remaining queue items
-            queue.value = [...savedQueue, ...queue.value];
-            playNext();
+        if (!url) {
+            return;
         }
 
-        audio.onended = onDone;
-        audio.onerror = onDone;
+        const audio = stopAudio();
+        const savedQueue = queue.value;
+        queue.value = [];
+        const source = takeSource(url);
+        audio.src = source.src;
+        isPlaying.value = true;
+        playingUrl.value = url;
 
-        audio.play().catch(onDone);
+        let settled = false;
+        const finish = () => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            isPlaying.value = false;
+            if (source.revoke) {
+                URL.revokeObjectURL(source.revoke);
+            }
+            queue.value = [...savedQueue, ...queue.value];
+            playNext();
+        };
+
+        audio.onended = finish;
+        audio.onerror = finish;
+        audio.play().catch(finish);
     }
 
-    /**
-     * Unlock audio playback — call this from a user gesture (click)
-     * to ensure the browser allows subsequent programmatic plays.
-     */
     function unlock() {
         const audio = getAudioElement();
-        // Play a silent moment to "unlock" the element
-        audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+        audio.src = SILENT_AUDIO_URL;
         audio.volume = 0;
-        audio.play().then(() => {
-            audio.pause();
-            audio.volume = 1;
-            audio.src = '';
-            // Now resume any queued audio
-            if (!isPlaying.value && queue.value.length > 0) {
-                playNext();
-            }
-        }).catch(() => {
-            // Still blocked — that's ok, user will interact again
-            audio.volume = 1;
-        });
+        audio.play()
+            .then(() => {
+                audio.pause();
+                audio.volume = 1;
+                audio.src = '';
+                if (!isPlaying.value && queue.value.length > 0) {
+                    playNext();
+                }
+            })
+            .catch(() => {
+                audio.volume = 1;
+            });
     }
 
     function toggleMute() {
         muted.value = !muted.value;
-
         if (muted.value) {
-            const audio = getAudioElement();
-            audio.pause();
-            audio.onended = null;
-            audio.onerror = null;
-            isPlaying.value = false;
             queue.value = [];
-        } else {
-            // Unmuting counts as user gesture — unlock and resume
-            unlock();
+            stopAudio();
+            return;
         }
+        unlock();
     }
 
     function clearQueue() {
         queue.value = [];
-        const audio = getAudioElement();
-        audio.pause();
-        audio.onended = null;
-        audio.onerror = null;
-        isPlaying.value = false;
+        stopAudio();
     }
 
     return {
@@ -168,6 +186,7 @@ export function useAudioQueue() {
         clearQueue,
         muted,
         isPlaying,
+        playingUrl,
         queueLength: queue,
     };
 }

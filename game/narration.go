@@ -39,14 +39,14 @@ func (s *NarrationAudioService) GenerateAndAttachAudio(ctx context.Context, even
 }
 
 func (s *NarrationAudioService) ConsumeWaitDelaySeconds(ctx context.Context) int {
-	if s.lastAudioDuration > 0 {
-		delay := int(math.Ceil(s.lastAudioDuration)) + 2
-		s.lastAudioDuration = 0
-		return delay
-	}
+	duration := s.lastAudioDuration
 	s.lastAudioDuration = 0
+	if duration > 0 {
+		const generationLeadSeconds = 4
+		return max(1, int(math.Ceil(duration))-generationLeadSeconds)
+	}
 	if s.voice.IsAvailable(ctx) {
-		return 4
+		return 2
 	}
 
 	return 1
@@ -69,20 +69,13 @@ func (s *NarrationAudioService) BroadcastPhaseChange(ctx context.Context, game *
 		if narration != nil {
 			narrationText = &narration.Text
 			narrationAudioURL = &narration.URL
-			_, err := createEvent(ctx, game, string(phase), "narration", nil, nil, map[string]any{"message": narration.Text}, true)
+			narrationEvent, err := createEvent(ctx, game, string(phase), "narration", nil, nil, map[string]any{"message": narration.Text}, true)
 			if err != nil {
 				return 0, err
 			}
-			// ensure audio_url is set on narration event
-			if events, err := model.Query[models.GameEvent]().
-				WhereEq("game_id", game.ID).
-				WhereEq("round", game.Round).
-				WhereEq("phase", string(phase)).
-				WhereEq("type", "narration").
-				OrderByDesc("id").
-				First(ctx); err == nil {
-				events.AudioURL = &narration.URL
-				_ = model.Save(ctx, &events)
+			narrationEvent.AudioURL = &narration.URL
+			if err := model.Save(ctx, narrationEvent); err != nil {
+				return 0, err
 			}
 			s.lastAudioDuration = narration.Duration
 			delaySeconds += s.ConsumeWaitDelaySeconds(ctx)

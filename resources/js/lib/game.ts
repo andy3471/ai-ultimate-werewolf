@@ -62,43 +62,43 @@ export const PHASE_META: Record<string, PhaseMeta> = {
     lobby: {
         label: 'Lobby',
         mark: 'Lobby',
-        bg: 'from-dark-tertiary to-dark-primary',
+        bg: 'bg-[#1c1914]',
         description: 'Waiting for game to start...',
     },
     night: {
         label: 'Night',
         mark: 'Night',
-        bg: 'from-slate-950 to-dark-primary',
+        bg: 'bg-[#11151c]',
         description: 'Night actions are in progress.',
     },
     dawn: {
         label: 'Dawn',
         mark: 'Dawn',
-        bg: 'from-amber-950/80 to-dark-primary',
+        bg: 'bg-[#211a13]',
         description: 'Night actions are resolved.',
     },
     day_discussion: {
         label: 'Discussion',
         mark: 'Day',
-        bg: 'from-sky-950/70 to-dark-primary',
+        bg: 'bg-[#161f1d]',
         description: 'Players discuss in turn; nominations start after.',
     },
     day_voting: {
         label: 'Voting',
         mark: 'Vote',
-        bg: 'from-red-950/70 to-dark-primary',
+        bg: 'bg-[#211614]',
         description: 'Nominations, second, defense, then trial vote.',
     },
     dusk: {
         label: 'Dusk',
         mark: 'Dusk',
-        bg: 'from-orange-950/70 to-dark-primary',
+        bg: 'bg-[#1f1914]',
         description: 'Trial resolved; night may follow.',
     },
     game_over: {
         label: 'Game Over',
         mark: 'End',
-        bg: 'from-dark-tertiary to-dark-primary',
+        bg: 'bg-[#1b1914]',
         description: 'The game has ended.',
     },
 };
@@ -108,7 +108,7 @@ export function phaseMeta(phase: string): PhaseMeta {
         PHASE_META[phase] ?? {
             label: phase,
             mark: '?',
-            bg: 'from-dark-tertiary to-dark-primary',
+            bg: 'bg-[#181612]',
             description: '',
         }
     );
@@ -138,7 +138,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'W',
         label: 'Werewolf',
         team: 'Werewolf',
-        teamColor: 'text-red-400',
+        teamColor: 'text-red-300',
         bg: 'bg-red-950/60',
         short: "Wakes each night to choose a victim with the pack. On Night 1, werewolves only learn each other's identities.",
     },
@@ -147,8 +147,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'S',
         label: 'Seer',
         team: 'Village',
-        teamColor: 'text-sky-400',
-        bg: 'bg-sky-950/60',
+        teamColor: 'text-blue-300',
+        bg: 'bg-blue-950/60',
         short: 'Investigates one player each night to learn if they are a werewolf.',
     },
     bodyguard: {
@@ -156,8 +156,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'B',
         label: 'Bodyguard',
         team: 'Village',
-        teamColor: 'text-emerald-400',
-        bg: 'bg-emerald-950/60',
+        teamColor: 'text-blue-300',
+        bg: 'bg-blue-950/60',
         short: 'Protects one player each night from werewolf attack. Cannot guard the same player twice in a row.',
     },
     hunter: {
@@ -165,8 +165,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'H',
         label: 'Hunter',
         team: 'Village',
-        teamColor: 'text-amber-400',
-        bg: 'bg-amber-950/60',
+        teamColor: 'text-blue-300',
+        bg: 'bg-blue-950/60',
         short: 'When eliminated (day or night), takes one other player down with them.',
     },
     villager: {
@@ -174,7 +174,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'V',
         label: 'Villager',
         team: 'Village',
-        teamColor: 'text-accent-blue',
+        teamColor: 'text-blue-300',
         bg: 'bg-blue-950/60',
         short: 'No special ability. Uses discussion and logic to find the werewolves.',
     },
@@ -183,8 +183,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'T',
         label: 'Tanner',
         team: 'Neutral',
-        teamColor: 'text-accent-yellow',
-        bg: 'bg-yellow-950/60',
+        teamColor: 'text-amber-300',
+        bg: 'bg-amber-950/60',
         short: 'Wins alone if eliminated by the village during the day vote. Tries to act suspicious.',
     },
 };
@@ -218,6 +218,7 @@ export type WinnerDisplay = {
     label: string;
     icon: string;
     color: string;
+    textColor: string;
     shortLabel: string;
 };
 
@@ -234,6 +235,7 @@ export function winnerDisplay(
             shortLabel: 'Village wins',
             icon: 'V',
             color: 'bg-sky-950/40',
+            textColor: 'text-sky-300',
         };
     }
 
@@ -243,6 +245,7 @@ export function winnerDisplay(
             shortLabel: 'Tanner wins',
             icon: 'T',
             color: 'bg-yellow-950/40',
+            textColor: 'text-yellow-300',
         };
     }
 
@@ -251,5 +254,147 @@ export function winnerDisplay(
         shortLabel: 'Werewolves win',
         icon: 'W',
         color: 'bg-red-950/40',
+        textColor: 'text-red-300',
     };
+}
+
+const ROLE_DISPLAY_ORDER = [
+    'werewolf',
+    'seer',
+    'bodyguard',
+    'hunter',
+    'tanner',
+    'villager',
+];
+
+export type RoleEntry = {
+    role: string;
+    count: number;
+    label: string;
+    mark: string;
+    bg: string;
+};
+
+export function roleEntries(
+    distribution: Record<string, number> | null | undefined,
+): RoleEntry[] {
+    return Object.entries(distribution ?? {})
+        .map(([role, count]) => {
+            const meta = roleMeta(role);
+            return {
+                role,
+                count,
+                label:
+                    meta?.label ?? role.charAt(0).toUpperCase() + role.slice(1),
+                mark: meta?.mark ?? '?',
+                bg: meta?.bg ?? 'bg-dark-tertiary',
+            };
+        })
+        .sort((a, b) => {
+            const aKey = normalizeRoleKey(a.role) ?? a.role;
+            const bKey = normalizeRoleKey(b.role) ?? b.role;
+            const aIndex = ROLE_DISPLAY_ORDER.indexOf(aKey);
+            const bIndex = ROLE_DISPLAY_ORDER.indexOf(bKey);
+            return (
+                (aIndex === -1 ? ROLE_DISPLAY_ORDER.length : aIndex) -
+                (bIndex === -1 ? ROLE_DISPLAY_ORDER.length : bIndex)
+            );
+        });
+}
+
+export type GameStatusMeta = {
+    label: string;
+    pill: string;
+    dot: string;
+};
+
+type StatusTone = 'amber' | 'emerald' | 'slate' | 'red';
+
+const STATUS_TONES: Record<StatusTone, Omit<GameStatusMeta, 'label'>> = {
+    amber: {
+        pill: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
+        dot: 'bg-amber-300',
+    },
+    emerald: {
+        pill: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300',
+        dot: 'bg-emerald-400',
+    },
+    slate: {
+        pill: 'border-white/10 bg-white/[0.04] text-slate-400',
+        dot: 'bg-slate-500',
+    },
+    red: {
+        pill: 'border-red-400/20 bg-red-400/10 text-red-300',
+        dot: 'bg-red-400',
+    },
+};
+
+function statusMeta(label: string, tone: StatusTone): GameStatusMeta {
+    return { label, ...STATUS_TONES[tone] };
+}
+
+export function gameStatusMeta(state: {
+    isPending: boolean;
+    isEnded: boolean;
+    hasWinner: boolean;
+    isFinished: boolean;
+    isAbandoned: boolean;
+}): GameStatusMeta {
+    if (state.isPending) {
+        return statusMeta('Lobby', 'amber');
+    }
+    if (state.isEnded && !state.hasWinner) {
+        return statusMeta('Ended', 'amber');
+    }
+    if (state.isFinished) {
+        return statusMeta('Complete', 'slate');
+    }
+    if (state.isAbandoned) {
+        return statusMeta('Abandoned', 'red');
+    }
+
+    return statusMeta('Live', 'emerald');
+}
+
+export function gameListStatusMeta(status: string): GameStatusMeta {
+    switch (status) {
+        case 'pending':
+            return statusMeta('Lobby', 'amber');
+        case 'running':
+            return statusMeta('Live', 'emerald');
+        case 'finished':
+            return statusMeta('Finished', 'slate');
+        case 'failed':
+            return statusMeta('Abandoned', 'red');
+        default:
+            return statusMeta(status, 'slate');
+    }
+}
+
+export function formatDateTime(dateStr: string): string {
+    return new Date(dateStr).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+const INTERNAL_LOG_EVENT_TYPES = new Set([
+    'discussion_plan',
+    'discussion_pass',
+    'discussion_extension',
+    'discussion_warning_closing',
+    'discussion_warning_final_call',
+    'nomination_skip',
+    'nomination_block',
+    'vote_outcome',
+    'hunter_shot_followup_done',
+    'dawn_resolution',
+]);
+
+export function isVisibleLogEvent(event: {
+    type: string;
+}): boolean {
+    return !INTERNAL_LOG_EVENT_TYPES.has(event.type);
 }

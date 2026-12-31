@@ -86,6 +86,19 @@ const (
 	TeamNeutral    GameTeam = "neutral"
 )
 
+func (t GameTeam) Label() string {
+	switch t {
+	case TeamVillage:
+		return "Village"
+	case TeamWerewolves:
+		return "Werewolves"
+	case TeamNeutral:
+		return "Tanner"
+	default:
+		return string(t)
+	}
+}
+
 type GameRole string
 
 const (
@@ -97,10 +110,22 @@ const (
 	RoleTanner    GameRole = "tanner"
 )
 
+func (r GameRole) Team() GameTeam {
+	switch r {
+	case RoleWerewolf:
+		return TeamWerewolves
+	case RoleTanner:
+		return TeamNeutral
+	default:
+		return TeamVillage
+	}
+}
+
 type Game struct {
 	model.Model
 
 	ID               string                   `json:"id" db:",uuid"`
+	Name             string                   `json:"name"`
 	UserID           string                   `json:"user_id"`
 	Status           GameStatus               `json:"status" db:",default"`
 	Phase            GamePhase                `json:"phase" db:",default"`
@@ -154,6 +179,7 @@ type GameEventData struct {
 
 type GameData struct {
 	ID               string          `json:"id"`
+	Name             string          `json:"name"`
 	Reference        string          `json:"reference"`
 	UserID           string          `json:"userId"`
 	Status           string          `json:"status"`
@@ -184,6 +210,7 @@ func (g Game) ToData() GameData {
 
 	return GameData{
 		ID:               g.ID,
+		Name:             g.DisplayName(),
 		Reference:        g.Reference(),
 		UserID:           g.UserID,
 		Status:           string(g.Status),
@@ -197,17 +224,15 @@ func (g Game) ToData() GameData {
 	}
 }
 
-func StartGame(game *Game) auth.Ability[User] {
+func ownerOnly(game *Game) auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		return auth.Allow(user.ID == game.UserID)
 	}
 }
 
-func EndGame(game *Game) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		return auth.Allow(user.ID == game.UserID)
-	}
-}
+func StartGame(game *Game) auth.Ability[User] { return ownerOnly(game) }
+
+func EndGame(game *Game) auth.Ability[User] { return ownerOnly(game) }
 
 func ViewGame(_ *Game) auth.Ability[User] {
 	return func(_ context.Context, _ *User) error {

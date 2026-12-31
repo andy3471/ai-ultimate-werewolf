@@ -45,16 +45,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 	route.Post("/logout", sessions.Destroy).Name("logout").Middleware(auth.Authenticate{})
 
+	route.Get("/games", games.Index).Name("games.index")
+	route.Get("/api/games/{game}/state", gamestates.Show).Name("games.state")
+	route.Post("/api/games/{game}/presence", gamepresences.Store).Name("games.presence.store")
+	route.Delete("/api/games/{game}/presence", gamepresences.Destroy).Name("games.presence.destroy")
+
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
-		route.Get("/games", games.Index).Name("games.index")
 		route.Get("/games/create", games.Create).Name("games.create")
 		route.Post("/games", games.Store).Name("games.store")
-		route.Get("/games/{game}", games.Show).Name("games.show")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
 		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
-		route.Get("/api/games/{game}/state", gamestates.Show).Name("games.state")
-		route.Post("/api/games/{game}/presence", gamepresences.Store).Name("games.presence.store")
-		route.Delete("/api/games/{game}/presence", gamepresences.Destroy).Name("games.presence.destroy")
 
 		route.Get("/settings/profile", profiles.Edit).Name("profile.edit")
 		route.Patch("/settings/profile", profiles.Update).Name("profile.update")
@@ -78,6 +78,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Delete("/user/two-factor-authentication", twofactor.Disable).Name("two-factor.disable")
 		})
 	})
+
+	route.Get("/games/{game}", games.Show).Name("games.show")
 
 	route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {
 		route.Delete("/settings/profile", profiles.Destroy).Name("profile.destroy")

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import GameBackdrop from '@/components/game/GameBackdrop.vue';
 import GameQuota from '@/components/game/GameQuota.vue';
+import GameTable from '@/components/game/GameTable.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import GameLayout from '@/layouts/GameLayout.vue';
+import { roleMeta } from '@/lib/game';
 import { routes } from '@/routes';
+import type { PlayerData } from '@/types';
 
 interface ModelOption {
     id: string;
@@ -37,6 +41,7 @@ const props = defineProps<{
     availablePersonalities: string[];
     expensiveModelLimit: number;
     quota: Quota;
+    initialPlayers?: PlayerSlot[];
 }>();
 
 const page = usePage();
@@ -78,50 +83,53 @@ function nextName(existingNames: string[]): string {
     return `${base} ${i}`;
 }
 
-function buildDefaultPlayers(): PlayerSlot[] {
-    const providers = props.availableProviders;
-    const personalities = props.availablePersonalities;
-    if (providers.length === 0 || personalities.length === 0) {
+type ModelChoice = {
+    provider: string;
+    model: string;
+    expensive: boolean;
+};
+
+function flattenModels(providers: ProviderOption[]): ModelChoice[] {
+    return providers.flatMap((provider) =>
+        provider.models.map((model) => ({
+            provider: provider.id,
+            model: model.id,
+            expensive: model.expensive,
+        })),
+    );
+}
+
+function buildDefaultPlayers(
+    providers: ProviderOption[],
+    personalities: string[],
+    expensiveModelLimit: number,
+): PlayerSlot[] {
+    const allModels = flattenModels(providers);
+    if (allModels.length === 0 || personalities.length === 0) {
         return [];
     }
 
-    const allModels: {
-        provider: string;
-        model: string;
-        expensive: boolean;
-    }[] = [];
-    for (const provider of providers) {
-        for (const model of provider.models) {
-            allModels.push({
-                provider: provider.id,
-                model: model.id,
-                expensive: model.expensive,
-            });
-        }
-    }
-    if (allModels.length === 0) {
-        return [];
-    }
     const standardModels = allModels.filter((entry) => !entry.expensive);
     const expensiveModels = allModels.filter((entry) => entry.expensive);
-    const count = Math.min(7, Math.max(5, allModels.length));
+    const playerCount = Math.min(7, Math.max(5, allModels.length));
     const expensiveLimit =
-        props.expensiveModelLimit < 0
-            ? expensiveModels.length * count
-            : props.expensiveModelLimit;
+        expensiveModelLimit < 0
+            ? expensiveModels.length * playerCount
+            : expensiveModelLimit;
     const usedNames: string[] = [];
     let expensiveUsed = 0;
-    return Array.from({ length: count }, (_, i) => {
-        let entry = allModels[i % allModels.length];
-        if (i < standardModels.length) {
-            entry = standardModels[i];
+
+    return Array.from({ length: playerCount }, (_, index) => {
+        let entry = allModels[index % allModels.length];
+        if (index < standardModels.length) {
+            entry = standardModels[index];
         } else if (
             expensiveModels.length > 0 &&
             expensiveUsed < expensiveLimit
         ) {
             entry = expensiveModels[expensiveUsed % expensiveModels.length];
         } else if (standardModels.length > 0) {
-            entry = standardModels[i % standardModels.length];
+            entry = standardModels[index % standardModels.length];
         }
         if (entry.expensive) {
             expensiveUsed++;
@@ -132,16 +140,96 @@ function buildDefaultPlayers(): PlayerSlot[] {
             name,
             provider: entry.provider,
             model: entry.model,
-            personality: personalities[i % personalities.length],
+            personality: personalities[index % personalities.length],
         };
     });
 }
 
-const players = ref<PlayerSlot[]>(buildDefaultPlayers());
+function buildSourcePlayers(
+    source: PlayerSlot[],
+    providers: ProviderOption[],
+    personalities: string[],
+): PlayerSlot[] | null {
+    if (source.length < 5 || source.length > 12) {
+        return null;
+    }
+    const usableProviders = providers.filter(
+        (provider) => provider.models.length > 0,
+    );
+    if (usableProviders.length === 0 || personalities.length === 0) {
+        return null;
+    }
+
+    const usedNames: string[] = [];
+    return source.map((slot, index) => {
+        const provider =
+            usableProviders.find((item) => item.id === slot.provider) ??
+            usableProviders[index % usableProviders.length]!;
+        const model =
+            provider.models.find((item) => item.id === slot.model) ??
+            provider.models.find((item) => !item.expensive) ??
+            provider.models[0]!;
+        const name = slot.name.trim()
+            ? slot.name.trim().slice(0, 30)
+            : nextName(usedNames);
+        usedNames.push(name);
+        return {
+            name,
+            provider: provider.id,
+            model: model.id,
+            personality: personalities.includes(slot.personality)
+                ? slot.personality
+                : personalities[index % personalities.length]!,
+        };
+    });
+}
+
+function initialPlayerSetup(): PlayerSlot[] {
+    if (props.initialPlayers) {
+        const source = buildSourcePlayers(
+            props.initialPlayers,
+            props.availableProviders,
+            props.availablePersonalities,
+        );
+        if (source) {
+            return source;
+        }
+    }
+    return buildDefaultPlayers(
+        props.availableProviders,
+        props.availablePersonalities,
+        props.expensiveModelLimit,
+    );
+}
+
+const players = ref<PlayerSlot[]>(initialPlayerSetup());
+const selectedIndex = ref(0);
 const hasProviders = computed(() =>
     props.availableProviders.some((provider) => provider.models.length > 0),
 );
 const submitting = ref(false);
+
+const selectedSlot = computed(() => players.value[selectedIndex.value] ?? null);
+
+const setupPlayers = computed<PlayerData[]>(() =>
+    players.value.map((player, index) => ({
+        id: `slot-${index}`,
+        name: player.name || `Player ${index + 1}`,
+        provider: player.provider,
+        model: player.model,
+        role: null,
+        is_alive: true,
+        personality: player.personality,
+        order: index,
+    })),
+);
+
+function selectSlot(playerId: string) {
+    const index = Number(playerId.replace('slot-', ''));
+    if (!Number.isNaN(index) && index >= 0 && index < players.value.length) {
+        selectedIndex.value = index;
+    }
+}
 
 function getModelsForProvider(providerId: string): ModelOption[] {
     return (
@@ -186,7 +274,7 @@ function canSelectExpensive(
 }
 
 function addPlayer() {
-    if (!hasProviders.value) {
+    if (!hasProviders.value || players.value.length >= 12) {
         return;
     }
 
@@ -209,11 +297,18 @@ function addPlayer() {
                 players.value.length % props.availablePersonalities.length
             ],
     });
+    selectedIndex.value = players.value.length - 1;
 }
 
 function removePlayer(index: number) {
-    if (players.value.length > 5) {
-        players.value.splice(index, 1);
+    if (players.value.length <= 5) {
+        return;
+    }
+    players.value.splice(index, 1);
+    if (selectedIndex.value >= players.value.length) {
+        selectedIndex.value = players.value.length - 1;
+    } else if (index < selectedIndex.value) {
+        selectedIndex.value--;
     }
 }
 
@@ -230,11 +325,11 @@ function onProviderChange(index: number) {
     }
 }
 
-function submit() {
+function submit(start: boolean) {
     submitting.value = true;
     router.post(
         routes.games.store,
-        { players: players.value },
+        { players: players.value, start },
         {
             onFinish: () => {
                 submitting.value = false;
@@ -252,192 +347,266 @@ const canSubmit = computed(
 );
 
 const roleBreakdown = computed(() => {
-    const n = players.value.length;
-    const wolves = n <= 6 ? 1 : n <= 11 ? 2 : 3;
-    const specialCount = wolves + 3 + (n >= 7 ? 1 : 0);
-    const villagers = Math.max(0, n - specialCount);
-
-    const roles: {
-        name: string;
-        icon: string;
-        count: number;
-        team: string;
-        teamColor: string;
-        bg: string;
-    }[] = [
-        {
-            name: 'Werewolf',
-            icon: 'W',
-            count: wolves,
-            team: 'Werewolf',
-            teamColor: 'text-red-400',
-            bg: 'bg-red-950/40 ring-1 ring-red-900/40',
-        },
-        {
-            name: 'Seer',
-            icon: 'S',
-            count: 1,
-            team: 'Village',
-            teamColor: 'text-sky-400',
-            bg: 'bg-sky-950/30 ring-1 ring-sky-900/30',
-        },
-        {
-            name: 'Bodyguard',
-            icon: 'B',
-            count: 1,
-            team: 'Village',
-            teamColor: 'text-emerald-400',
-            bg: 'bg-emerald-950/30 ring-1 ring-emerald-900/30',
-        },
-        {
-            name: 'Hunter',
-            icon: 'H',
-            count: 1,
-            team: 'Village',
-            teamColor: 'text-amber-400',
-            bg: 'bg-amber-950/30 ring-1 ring-amber-900/30',
-        },
+    const count = players.value.length;
+    const wolves = count <= 6 ? 1 : count <= 11 ? 2 : 3;
+    const specialCount = wolves + 3 + (count >= 7 ? 1 : 0);
+    const counts: Array<[string, number]> = [
+        ['Werewolf', wolves],
+        ['Seer', 1],
+        ['Bodyguard', 1],
+        ['Hunter', 1],
     ];
-    if (n >= 7) {
-        roles.push({
-            name: 'Tanner',
-            icon: 'T',
-            count: 1,
-            team: 'Neutral',
-            teamColor: 'text-accent-yellow',
-            bg: 'bg-yellow-950/30 ring-1 ring-yellow-900/30',
-        });
+    if (count >= 7) {
+        counts.push(['Tanner', 1]);
     }
-    roles.push({
-        name: 'Villager',
-        icon: 'V',
-        count: villagers,
-        team: 'Village',
-        teamColor: 'text-accent-blue',
-        bg: 'bg-blue-950/30 ring-1 ring-blue-900/30',
-    });
+    counts.push(['Villager', Math.max(0, count - specialCount)]);
 
-    return roles;
+    return counts.map(([name, roleCount]) => {
+        const meta = roleMeta(name);
+        return {
+            name,
+            icon: meta?.mark ?? name.charAt(0),
+            count: roleCount,
+            bg: `${meta?.bg ?? 'bg-dark-tertiary'} ring-1 ring-amber-100/10`,
+        };
+    });
 });
 </script>
 
 <template>
     <GameLayout>
-        <Head title="Create Game" />
+        <Head title="New game" />
 
-        <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-            <div class="mb-8">
-                <Link :href="routes.games.index" class="text-sm link-quiet">
-                    ← Back to games
-                </Link>
-                <div
-                    class="mt-3 flex flex-wrap items-end justify-between gap-3"
-                >
-                    <div>
-                        <h1 class="page-title">Create game</h1>
-                        <p class="mt-2 text-sm text-slate-400">
-                            Set the table for {{ players.length }} players
-                            (5–12). Roles are shuffled at kickoff.
-                        </p>
-                        <div class="mt-3 flex flex-wrap items-center gap-2">
-                            <GameQuota :quota="quota" />
-                            <span
-                                v-if="expensiveModelLimit >= 0"
-                                class="inline-flex rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-slate-400"
+        <div
+            class="game-canvas relative isolate min-h-[calc(100vh-4rem)] overflow-hidden text-stone-100"
+        >
+            <GameBackdrop phase="lobby" />
+            <div class="relative z-10 min-h-[calc(100vh-4rem)]">
+                <div class="relative min-h-[calc(100vh-4rem)] xl:mr-[27rem]">
+                    <header class="absolute inset-x-0 top-0 z-30 p-4 sm:p-6">
+                        <Link
+                            :href="routes.games.index"
+                            class="text-xs text-stone-300/60 transition hover:text-stone-100"
+                        >
+                            ← All games
+                        </Link>
+                        <div class="mt-1.5 flex flex-wrap items-center gap-2.5">
+                            <h1
+                                class="text-2xl font-semibold tracking-tight text-stone-50 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] sm:text-3xl"
                             >
-                                Expensive models: {{ expensiveCount }}/{{
-                                    expensiveModelLimit
-                                }}
+                                New game
+                            </h1>
+                            <span
+                                class="inline-flex items-center gap-1.5 rounded-full border border-amber-200/30 bg-black/35 px-2.5 py-1 text-[11px] font-medium text-amber-100/90"
+                            >
+                                Setup
                             </span>
                         </div>
-                    </div>
-                </div>
-            </div>
-
-            <div
-                v-if="!hasQuota"
-                class="mb-6 border border-accent-yellow/30 bg-accent-yellow/5 px-5 py-4 text-sm text-accent-yellow"
-                role="alert"
-            >
-                You have used all {{ quota.limit }} games for this month. Your
-                quota resets on
-                {{
-                    new Date(quota.resets_at).toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'short',
-                        timeZone: 'UTC',
-                    })
-                }}.
-            </div>
-
-            <div
-                v-if="serverError"
-                class="mb-6 border border-red-400/25 bg-red-950/20 px-5 py-4 text-sm text-red-200"
-                role="alert"
-            >
-                {{ serverError }}
-            </div>
-
-            <div
-                v-if="!hasProviders"
-                class="border border-accent-yellow/30 bg-accent-yellow/5 px-5 py-5 text-accent-yellow"
-                role="alert"
-            >
-                <h2 class="font-semibold text-accent-yellow">
-                    No providers configured
-                </h2>
-                <p class="mt-2 text-sm text-accent-yellow/80">
-                    Add at least one provider key from
-                    <code class="rounded bg-black/30 px-1.5 py-0.5"
-                        >.env.example</code
-                    >
-                    to the environment, then redeploy.
-                </p>
-            </div>
-
-            <ol v-else class="space-y-3" aria-label="Player slots">
-                <li
-                    v-for="(player, index) in players"
-                    :key="index"
-                    class="surface-panel px-4 py-3.5"
-                >
-                    <div class="flex items-start gap-4">
-                        <div
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-dark-tertiary text-sm font-semibold text-slate-300"
-                            aria-hidden="true"
+                        <p
+                            class="mt-1.5 max-w-xl text-xs text-stone-300/65 sm:text-sm"
                         >
-                            {{ index + 1 }}
+                            Seat the players, give each one a personality, then
+                            start the game.
+                        </p>
+                    </header>
+
+                    <GameTable
+                        :players="setupPlayers"
+                        phase="lobby"
+                        :round="0"
+                        :description="`${players.length} players at the table · 5–12 seats`"
+                        headline="New game"
+                        :selected-player-id="`slot-${selectedIndex}`"
+                        @select="selectSlot"
+                    >
+                        <template #center-action>
+                            <button
+                                v-if="hasProviders && players.length < 12"
+                                type="button"
+                                class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/25 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/55"
+                                @click="addPlayer"
+                            >
+                                + Add player
+                            </button>
+                            <p
+                                v-else-if="!hasProviders"
+                                class="text-xs text-amber-200/80"
+                            >
+                                Add a provider key to seat players.
+                            </p>
+                        </template>
+                    </GameTable>
+                </div>
+
+                <aside
+                    class="relative z-30 mx-4 mb-4 h-[42rem] xl:absolute xl:top-4 xl:right-4 xl:bottom-4 xl:mx-0 xl:mb-0 xl:h-auto xl:w-[24.5rem]"
+                >
+                    <div
+                        class="flex h-full flex-col overflow-hidden rounded-xl border border-amber-100/15 bg-[#11100e]"
+                    >
+                        <div
+                            class="flex items-center justify-between gap-3 border-b border-amber-100/10 px-4 py-3"
+                        >
+                            <div>
+                                <h2 class="text-sm font-semibold text-stone-100">
+                                    Table setup
+                                </h2>
+                                <p class="mt-0.5 text-[11px] text-stone-500">
+                                    {{ players.length }} / 12 players ·
+                                    {{ expensiveCount }}/{{
+                                        expensiveModelLimit < 0
+                                            ? '∞'
+                                            : expensiveModelLimit
+                                    }}
+                                    expensive
+                                </p>
+                            </div>
+                            <GameQuota :quota="quota" />
                         </div>
 
-                        <div class="min-w-0 flex-1 space-y-3">
-                            <div class="flex flex-wrap items-end gap-3">
-                                <div class="min-w-[12rem] flex-1">
-                                    <label
-                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
-                                        :for="`name-${index}`"
+                        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+                            <div
+                                v-if="!hasQuota"
+                                class="border border-amber-300/25 bg-[#1d1710] px-3 py-2.5 text-xs text-amber-100/90"
+                                role="alert"
+                            >
+                                You have used all {{ quota.limit }} games this
+                                month. Your quota resets on
+                                {{
+                                    new Date(
+                                        quota.resets_at,
+                                    ).toLocaleDateString('en-GB', {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        timeZone: 'UTC',
+                                    })
+                                }}.
+                            </div>
+
+                            <div
+                                v-if="serverError"
+                                class="border border-red-400/25 bg-[#1d1210] px-3 py-2.5 text-xs text-red-100/90"
+                                role="alert"
+                            >
+                                {{ serverError }}
+                            </div>
+
+                            <div
+                                v-if="!hasProviders"
+                                class="border border-amber-300/25 bg-[#1d1710] px-3 py-3 text-xs text-amber-100/85"
+                                role="alert"
+                            >
+                                <p class="font-semibold text-amber-100">
+                                    No providers configured
+                                </p>
+                                <p class="mt-1">
+                                    Add at least one provider key to
+                                    <code class="rounded bg-black/35 px-1 py-0.5"
+                                        >.env</code
                                     >
-                                        Name
-                                    </label>
-                                    <input
-                                        :id="`name-${index}`"
-                                        v-model="player.name"
-                                        type="text"
-                                        placeholder="Player name"
-                                        maxlength="30"
-                                        class="field-brand"
-                                    />
+                                    and redeploy.
+                                </p>
+                            </div>
+
+                            <template v-if="selectedSlot">
+                                <div
+                                    class="flex items-center justify-between gap-2"
+                                >
+                                    <p
+                                        class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                                    >
+                                        Seat {{ selectedIndex + 1 }} of
+                                        {{ players.length }}
+                                    </p>
+                                    <button
+                                        v-if="players.length > 5"
+                                        type="button"
+                                        class="rounded border border-red-300/20 px-2 py-1 text-[11px] font-medium text-red-200/80 transition hover:bg-red-950/30"
+                                        @click="removePlayer(selectedIndex)"
+                                    >
+                                        Remove seat
+                                    </button>
                                 </div>
-                                <div class="min-w-[11rem] flex-1">
-                                    <label
-                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
-                                        :for="`personality-${index}`"
+
+                                <label class="block">
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Name</span
                                     >
-                                        Personality
+                                    <input
+                                        v-model="selectedSlot.name"
+                                        type="text"
+                                        maxlength="30"
+                                        placeholder="Player name"
+                                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                                    />
+                                </label>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <label class="block">
+                                        <span
+                                            class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                            >Provider</span
+                                        >
+                                        <select
+                                            v-model="selectedSlot.provider"
+                                            class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-sm text-stone-100 focus:border-amber-200/50 focus:outline-none"
+                                            @change="
+                                                onProviderChange(selectedIndex)
+                                            "
+                                        >
+                                            <option
+                                                v-for="provider in availableProviders"
+                                                :key="provider.id"
+                                                :value="provider.id"
+                                            >
+                                                {{ provider.name }}
+                                            </option>
+                                        </select>
                                     </label>
+                                    <label class="block">
+                                        <span
+                                            class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                            >Model</span
+                                        >
+                                        <select
+                                            v-model="selectedSlot.model"
+                                            class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-sm text-stone-100 focus:border-amber-200/50 focus:outline-none"
+                                        >
+                                            <option
+                                                v-for="model in getModelsForProvider(
+                                                    selectedSlot.provider,
+                                                )"
+                                                :key="model.id"
+                                                :value="model.id"
+                                                :disabled="
+                                                    !canSelectExpensive(
+                                                        selectedSlot.provider,
+                                                        model.id,
+                                                        selectedSlot.provider,
+                                                        selectedSlot.model,
+                                                    )
+                                                "
+                                            >
+                                                {{ model.name
+                                                }}{{
+                                                    model.expensive
+                                                        ? ' (expensive)'
+                                                        : ''
+                                                }}
+                                            </option>
+                                        </select>
+                                    </label>
+                                </div>
+
+                                <label class="block">
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Personality</span
+                                    >
                                     <select
-                                        :id="`personality-${index}`"
-                                        v-model="player.personality"
-                                        class="field-brand"
+                                        v-model="selectedSlot.personality"
+                                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2.5 py-2 text-sm text-stone-100 focus:border-amber-200/50 focus:outline-none"
                                     >
                                         <option
                                             v-for="personality in availablePersonalities"
@@ -445,153 +614,94 @@ const roleBreakdown = computed(() => {
                                             :value="personality"
                                         >
                                             {{
-                                                personality.length > 48
-                                                    ? personality.slice(0, 48) +
-                                                      '…'
+                                                personality.length > 56
+                                                    ? personality.slice(
+                                                          0,
+                                                          56,
+                                                      ) + '…'
                                                     : personality
                                             }}
                                         </option>
                                     </select>
+                                    <p
+                                        class="mt-2 border-l-2 border-amber-100/15 pl-2.5 text-xs leading-relaxed text-stone-400 italic"
+                                    >
+                                        {{ selectedSlot.personality }}
+                                    </p>
+                                </label>
+                            </template>
+
+                            <div
+                                v-if="roleBreakdown.length > 0"
+                                class="border-t border-amber-100/10 pt-3"
+                            >
+                                <p
+                                    class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                                >
+                                    Role mix at {{ players.length }} players
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-1.5">
+                                    <RoleTooltip
+                                        v-for="role in roleBreakdown"
+                                        :key="role.name"
+                                        :role="role.name"
+                                    >
+                                        <span
+                                            :class="[
+                                                'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100',
+                                                role.bg,
+                                            ]"
+                                        >
+                                            <span
+                                                class="text-[10px] font-semibold text-stone-300/70"
+                                                aria-hidden="true"
+                                                >{{ role.icon }}</span
+                                            >
+                                            <span
+                                                >{{ role.count }}×
+                                                {{ role.name }}</span
+                                            >
+                                        </span>
+                                    </RoleTooltip>
                                 </div>
                             </div>
 
-                            <div class="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                    <label
-                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
-                                        :for="`provider-${index}`"
-                                    >
-                                        Provider
-                                    </label>
-                                    <select
-                                        :id="`provider-${index}`"
-                                        v-model="player.provider"
-                                        class="field-brand"
-                                        @change="onProviderChange(index)"
-                                    >
-                                        <option
-                                            v-for="provider in availableProviders"
-                                            :key="provider.id"
-                                            :value="provider.id"
-                                        >
-                                            {{ provider.name }}
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label
-                                        class="mb-1 block text-[10px] font-medium tracking-wide text-slate-500 uppercase"
-                                        :for="`model-${index}`"
-                                    >
-                                        Model
-                                    </label>
-                                    <select
-                                        :id="`model-${index}`"
-                                        v-model="player.model"
-                                        class="field-brand"
-                                    >
-                                        <option
-                                            v-for="model in getModelsForProvider(
-                                                player.provider,
-                                            )"
-                                            :key="model.id"
-                                            :value="model.id"
-                                            :disabled="
-                                                !canSelectExpensive(
-                                                    player.provider,
-                                                    model.id,
-                                                    player.provider,
-                                                    player.model,
-                                                )
-                                            "
-                                        >
-                                            {{ model.name
-                                            }}{{
-                                                model.expensive
-                                                    ? ' (expensive)'
-                                                    : ''
-                                            }}
-                                        </option>
-                                    </select>
-                                </div>
-                            </div>
+                            <p class="text-[11px] leading-relaxed text-stone-500">
+                                Games are public — anyone can watch live or
+                                read the replay. Player names will be visible,
+                                so don't use private information.
+                            </p>
                         </div>
 
-                        <button
-                            v-if="players.length > 5"
-                            type="button"
-                            class="mt-5 shrink-0 rounded-md p-2 text-slate-500 transition hover:bg-white/5 hover:text-red-400"
-                            :aria-label="`Remove player ${index + 1}`"
-                            @click="removePlayer(index)"
+                        <div
+                            class="space-y-2 border-t border-amber-100/10 p-4"
                         >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                class="h-4 w-4"
-                                viewBox="0 0 20 20"
-                                fill="currentColor"
-                                aria-hidden="true"
+                            <button
+                                type="button"
+                                class="btn-brand-solid w-full justify-center disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                :disabled="!canSubmit || submitting"
+                                @click="submit(true)"
                             >
-                                <path
-                                    fill-rule="evenodd"
-                                    d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                                    clip-rule="evenodd"
-                                />
-                            </svg>
-                        </button>
+                                {{ submitting ? 'Starting…' : 'Start game' }}
+                            </button>
+                            <button
+                                type="button"
+                                class="w-full rounded-md border border-amber-100/15 bg-transparent px-3 py-2 text-xs font-medium text-stone-300 transition hover:bg-black/30 disabled:cursor-not-allowed disabled:opacity-40"
+                                :disabled="!canSubmit || submitting"
+                                @click="submit(false)"
+                            >
+                                Save lobby for later
+                            </button>
+                        </div>
                     </div>
-                </li>
-            </ol>
-
-            <div v-if="hasProviders" class="mt-4">
-                <button
-                    v-if="players.length < 12"
-                    type="button"
-                    class="inline-flex items-center gap-2 rounded-md border border-dashed border-white/20 px-4 py-2.5 text-sm text-slate-400 transition hover:border-white/40 hover:text-slate-200"
-                    @click="addPlayer"
-                >
-                    + Add player
-                </button>
-            </div>
-
-            <div v-if="hasProviders" class="mt-8 border-t border-white/10 pt-6">
-                <div class="mb-5 flex flex-wrap items-center gap-2">
-                    <span
-                        class="mr-1 text-xs font-medium tracking-wide text-slate-500 uppercase"
-                        >{{ players.length }} players · role mix</span
-                    >
-                    <RoleTooltip
-                        v-for="role in roleBreakdown"
-                        :key="role.name"
-                        :role="role.name"
-                    >
-                        <span
-                            :class="[
-                                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-medium text-gray-100',
-                                role.bg,
-                            ]"
-                        >
-                            <span
-                                class="text-[10px] font-semibold text-slate-400"
-                                aria-hidden="true"
-                                >{{ role.icon }}</span
-                            >
-                            <span>{{ role.count }}× {{ role.name }}</span>
-                        </span>
-                    </RoleTooltip>
-                </div>
-                <div class="flex justify-end">
-                    <button
-                        type="button"
-                        class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
-                        :disabled="!canSubmit || submitting"
-                        @click="submit"
-                    >
-                        <span v-if="submitting">Creating…</span>
-                        <span v-else>Create game</span>
-                    </button>
-                </div>
+                </aside>
             </div>
         </div>
     </GameLayout>
 </template>
+
+<style scoped>
+.game-canvas {
+    background-color: #181612;
+}
+</style>
