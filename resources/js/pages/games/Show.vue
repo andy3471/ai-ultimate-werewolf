@@ -1660,8 +1660,7 @@ function pollUntilStarted(attempts = 0) {
                                 </h2>
                                 <p class="mt-0.5 text-[10px] text-stone-500">
                                     {{ game.visibility === 'private' ? 'Private' : 'Public' }} lobby ·
-                                    {{ game.observation_mode === 'public' ? 'Public watch' : game.observation_mode === 'watch_link' ? 'Watch link only' : 'Players only' }} ·
-                                    {{ game.setup_mode === 'keeper_choice' ? 'Keeper chooses roles' : 'Recommended roles' }}
+                                    {{ game.observation_mode === 'public' ? 'Public watch' : game.observation_mode === 'watch_link' ? 'Watch link only' : 'Players only' }}
                                 </p>
                             </div>
                             <div class="flex gap-1.5">

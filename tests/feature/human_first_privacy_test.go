@@ -46,9 +46,6 @@ func TestDefaultCreateIsHumanFirstPrivateLobby(t *testing.T) {
 		gameModel.KeeperMode != string(models.KeeperModeHuman) {
 		t.Fatalf("privacy defaults = visibility:%q observation:%q keeper:%q", gameModel.Visibility, gameModel.ObservationMode, gameModel.KeeperMode)
 	}
-	if gameModel.SetupMode != string(models.SetupModeRecommended) {
-		t.Fatalf("setup mode = %q, want recommended", gameModel.SetupMode)
-	}
 	if gameModel.KeeperUserID == nil || *gameModel.KeeperUserID != owner.ID {
 		t.Fatalf("keeper user = %v, want host %s", gameModel.KeeperUserID, owner.ID)
 	}
@@ -73,6 +70,9 @@ func TestDefaultCreateIsHumanFirstPrivateLobby(t *testing.T) {
 	for i := 1; i < len(seats); i++ {
 		if seats[i].UserID != nil {
 			t.Fatalf("seat %d should be open, got user %v", i, *seats[i].UserID)
+		}
+		if seats[i].Name != "Open seat" {
+			t.Fatalf("open human seat %d name = %q, want Open seat (client names are ignored)", i, seats[i].Name)
 		}
 	}
 
@@ -228,29 +228,4 @@ func TestShareLinkRedirectsToGame(t *testing.T) {
 	link := createShareLink(t, client.ActingAs(&owner), gameModel.ID, "join")
 	url, _ := url.Parse("/share/" + link.Token)
 	client.WithoutRedirects().Get(url.Path).AssertRedirectToRoute("games.show", gameModel.ID)
-}
-
-func TestKeeperChoiceSetupModePersists(t *testing.T) {
-	client := tests.New(t, laraveltest.Env(map[string]string{
-		"OPENAI_API_KEY":    "",
-		"ANTHROPIC_API_KEY": "",
-		"GEMINI_API_KEY":    "",
-	}))
-	owner := client.Create(factories.User)
-	payload := humanOnlyPayload("A", "B", "C", "D", "E")
-	payload["setup_mode"] = "keeper_choice"
-	client.ActingAs(&owner).WithoutRedirects().PostJSON("/games", payload).AssertStatus(302)
-	gameModel, err := model.Query[models.Game]().WhereEq("user_id", owner.ID).First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gameModel.SetupMode != string(models.SetupModeKeeperChoice) {
-		t.Fatalf("setup mode = %q, want keeper_choice", gameModel.SetupMode)
-	}
-
-	invalid := humanOnlyPayload("A", "B", "C", "D", "E")
-	invalid["setup_mode"] = "random"
-	client.ActingAs(&owner).From("/games/create").PostJSON("/games", invalid).
-		AssertStatus(422).
-		AssertInvalid("setup_mode")
 }

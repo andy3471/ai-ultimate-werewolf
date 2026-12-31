@@ -67,6 +67,54 @@ const playerNames = [
     'Bram',
     'Lena',
     'Casper',
+    'Rowan',
+    'Maeve',
+    'Aldric',
+    'Freya',
+    'Corwin',
+    'Elspeth',
+    'Gideon',
+    'Isolde',
+    'Jasper',
+    'Kestrel',
+    'Lyra',
+    'Magnus',
+    'Nessa',
+    'Orla',
+    'Percival',
+    'Quinn',
+    'Rosalind',
+    'Soren',
+    'Thea',
+    'Ulric',
+    'Vesper',
+    'Wren',
+    'Yarrow',
+    'Zeke',
+    'Astrid',
+    'Brannoc',
+    'Cora',
+    'Dax',
+    'Elowen',
+    'Fen',
+    'Greer',
+    'Hollis',
+    'Ines',
+    'Jory',
+    'Kael',
+    'Lark',
+    'Maren',
+    'Nolan',
+    'Odette',
+    'Pippa',
+    'Rhys',
+    'Sabine',
+    'Talon',
+    'Una',
+    'Varek',
+    'Wilhelmina',
+    'Ysolt',
+    'Zora',
 ];
 
 function nextName(existingNames: string[]): string {
@@ -101,18 +149,13 @@ function flattenModels(providers: ProviderOption[]): ModelChoice[] {
 }
 
 function buildDefaultHumanPlayers(): PlayerSlot[] {
-    const usedNames: string[] = [];
-    return Array.from({ length: 7 }, () => {
-        const name = nextName(usedNames);
-        usedNames.push(name);
-        return {
-            name,
-            controller: 'human',
-            provider: '',
-            model: '',
-            personality: '',
-        };
-    });
+    return Array.from({ length: 7 }, () => ({
+        name: '',
+        controller: 'human',
+        provider: '',
+        model: '',
+        personality: '',
+    }));
 }
 
 function buildDefaultAIPlayers(
@@ -188,7 +231,7 @@ function buildSourcePlayers(
         usedNames.push(name);
         if (controller === 'human') {
             return {
-                name,
+                name: '',
                 controller,
                 provider: '',
                 model: '',
@@ -239,7 +282,6 @@ const observationMode = ref<'participants' | 'watch_link' | 'public'>(
     hasInitialHumans ? 'participants' : 'public',
 );
 const keeperMode = ref<'human' | 'ai'>('human');
-const setupMode = ref<'recommended' | 'keeper_choice'>('recommended');
 const selectedIndex = ref(0);
 const hasProviders = computed(() =>
     props.availableProviders.some((provider) => provider.models.length > 0),
@@ -251,7 +293,10 @@ const selectedSlot = computed(() => players.value[selectedIndex.value] ?? null);
 const setupPlayers = computed<PlayerData[]>(() =>
     players.value.map((player, index) => ({
         id: `slot-${index}`,
-        name: player.name || `Player ${index + 1}`,
+        name:
+            player.controller === 'human'
+                ? 'Open seat'
+                : player.name || `Player ${index + 1}`,
         controller: player.controller,
         provider: player.provider,
         model: player.model,
@@ -318,7 +363,7 @@ function addPlayer() {
         return;
     }
     players.value.push({
-        name: nextName(players.value.map((p) => p.name)),
+        name: '',
         controller: 'human',
         provider: '',
         model: '',
@@ -351,6 +396,31 @@ function addAIPlayer() {
             ],
     });
     selectedIndex.value = players.value.length - 1;
+}
+
+function setController(index: number, controller: 'ai' | 'human') {
+    const slot = players.value[index];
+    if (!slot || slot.controller === controller) {
+        return;
+    }
+    slot.controller = controller;
+    if (controller === 'human') {
+        slot.name = '';
+        slot.provider = '';
+        slot.model = '';
+        slot.personality = '';
+        return;
+    }
+    slot.name = nextName(players.value.map((p) => p.name));
+    const provider = props.availableProviders[0];
+    const model =
+        provider?.models.find((option) => !option.expensive) ??
+        provider?.models[0];
+    if (provider && model) {
+        slot.provider = provider.id;
+        slot.model = model.id;
+        slot.personality = props.availablePersonalities[0] ?? '';
+    }
 }
 
 function switchToAIMode() {
@@ -411,7 +481,6 @@ function submit(start: boolean) {
             visibility: visibility.value,
             observation_mode: observationMode.value,
             keeper_mode: keeperMode.value,
-            setup_mode: setupMode.value,
         },
         {
             onFinish: () => {
@@ -645,9 +714,7 @@ const roleBreakdown = computed(() => {
                                                     ? 'bg-amber-100/15 text-stone-50'
                                                     : 'text-stone-400 hover:text-stone-200'
                                             "
-                                            @click="
-                                                selectedSlot.controller = 'ai'
-                                            "
+                                            @click="setController(selectedIndex, 'ai')"
                                         >
                                             AI player
                                         </button>
@@ -660,42 +727,60 @@ const roleBreakdown = computed(() => {
                                                     ? 'bg-amber-100/15 text-stone-50'
                                                     : 'text-stone-400 hover:text-stone-200'
                                             "
-                                            @click="
-                                                selectedSlot.controller =
-                                                    'human'
-                                            "
+                                            @click="setController(selectedIndex, 'human')"
                                         >
                                             Human seat
                                         </button>
                                     </div>
                                 </div>
 
-                                <label class="block">
-                                    <span
-                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
-                                        >Name</span
-                                    >
-                                    <input
-                                        v-model="selectedSlot.name"
-                                        type="text"
-                                        maxlength="30"
-                                        placeholder="Player name"
-                                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
-                                    />
-                                </label>
-
                                 <div
                                     v-if="selectedSlot.controller === 'human'"
                                     class="border border-sky-300/20 bg-[#111820] px-3 py-2.5 text-xs leading-relaxed text-sky-100/80"
                                 >
-                                    A human player claims this seat from the
-                                    lobby and readies up before the game starts.
-                                    Their account name replaces the seat label
-                                    when claimed.
+                                    Open human seat. A player claims this seat
+                                    from the lobby; their account name replaces
+                                    "Open seat" and they ready up before start.
                                 </div>
 
-                                <div
+                                <label
                                     v-else
+                                    class="block"
+                                >
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >AI name</span
+                                    >
+                                    <div class="flex gap-1.5">
+                                        <input
+                                            v-model="selectedSlot.name"
+                                            type="text"
+                                            maxlength="30"
+                                            placeholder="AI name"
+                                            class="min-w-0 flex-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            class="shrink-0 rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-2 text-[11px] font-medium text-stone-300 transition hover:bg-black/50"
+                                            @click="
+                                                selectedSlot.name = nextName(
+                                                    players
+                                                        .filter(
+                                                            (p) =>
+                                                                p !==
+                                                                selectedSlot,
+                                                        )
+                                                        .map((p) => p.name),
+                                                )
+                                            "
+                                        >
+                                            New name
+                                        </button>
+                                    </div>
+                                </label>
+
+                                <div
+                                    v-if="selectedSlot.controller === 'ai'"
                                     class="grid grid-cols-2 gap-3"
                                 >
                                     <label class="block">
@@ -830,48 +915,6 @@ const roleBreakdown = computed(() => {
                                             keeperMode === 'human'
                                                 ? 'You will run the game as Keeper.'
                                                 : 'AI Keeper is optional and will handle rules and rulings.'
-                                        }}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <span
-                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
-                                        >Role setup</span
-                                    >
-                                    <div
-                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
-                                            :class="
-                                                setupMode === 'recommended'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="setupMode = 'recommended'"
-                                        >
-                                            Recommended
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
-                                            :class="
-                                                setupMode === 'keeper_choice'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="setupMode = 'keeper_choice'"
-                                        >
-                                            Keeper chooses
-                                        </button>
-                                    </div>
-                                    <p class="mt-1 text-[11px] text-stone-500">
-                                        {{
-                                            setupMode === 'recommended'
-                                                ? 'Balanced cast picked automatically for the player count.'
-                                                : 'The Keeper picks the cast from legal options before roles are assigned.'
                                         }}
                                     </p>
                                 </div>

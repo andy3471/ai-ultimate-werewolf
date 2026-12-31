@@ -35,7 +35,7 @@ func (f *PlayerInput) Rules() validation.Rules {
 	isAI := f.Controller == string(models.PlayerControllerAI)
 
 	return validation.For(f,
-		rule.Field(&f.Name, rule.Required, rule.Max(30)),
+		rule.Field(&f.Name, rule.Max(30), rule.When(isAI, rule.Required)),
 		rule.Field(&f.Controller, rule.When(f.Controller != "", rule.In("ai", "human"))),
 		rule.Field(&f.Provider, rule.When(isAI, rule.Required)),
 		rule.Field(&f.Model, rule.When(isAI, rule.Required)),
@@ -49,7 +49,6 @@ type StoreGame struct {
 	Visibility      string        `json:"visibility"`
 	ObservationMode string        `json:"observation_mode"`
 	KeeperMode      string        `json:"keeper_mode"`
-	SetupMode       string        `json:"setup_mode"`
 }
 
 func (f *StoreGame) Rules() validation.Rules {
@@ -62,7 +61,6 @@ func (f *StoreGame) Rules() validation.Rules {
 			string(models.ObservationPublic),
 		))),
 		rule.Field(&f.KeeperMode, rule.When(f.KeeperMode != "", rule.In(string(models.KeeperModeHuman), string(models.KeeperModeAI)))),
-		rule.Field(&f.SetupMode, rule.When(f.SetupMode != "", rule.In(string(models.SetupModeRecommended), string(models.SetupModeKeeperChoice)))),
 	)
 }
 
@@ -218,10 +216,6 @@ func Store(r *web.Request) *web.Response {
 		id := user.ID
 		keeperUserID = &id
 	}
-	setupMode := form.SetupMode
-	if setupMode == "" {
-		setupMode = string(models.SetupModeRecommended)
-	}
 
 	engine := game.NewEngine()
 	gameModel, err := engine.Setup.CreatePendingGame(r, user, playerSlots(form.Players), game.GameSetupOptions{
@@ -232,7 +226,6 @@ func Store(r *web.Request) *web.Response {
 		ObservationMode: observationMode,
 		KeeperMode:      keeperMode,
 		KeeperUserID:    keeperUserID,
-		SetupMode:       setupMode,
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -302,10 +295,11 @@ func playerSlots(players []PlayerInput) []game.PlayerSlot {
 	for _, player := range players {
 		controller := normalizeController(player.Controller)
 		slot := game.PlayerSlot{
-			Name:       player.Name,
+			Name:       "Open seat",
 			Controller: controller,
 		}
 		if controller == models.PlayerControllerAI {
+			slot.Name = player.Name
 			slot.Provider = player.Provider
 			slot.Model = player.Model
 			slot.Personality = player.Personality

@@ -6,14 +6,11 @@ import (
 	"go.laravel.com/schema"
 )
 
-func addSetupFieldsToGamesTable(ctx context.Context) error {
+func addSetupRolesToGamesTable(ctx context.Context) error {
 	steps := []struct {
 		column string
 		add    func(*schema.Blueprint)
 	}{
-		{"setup_mode", func(table *schema.Blueprint) {
-			table.String("setup_mode").Default("recommended")
-		}},
 		{"setup_roles", func(table *schema.Blueprint) {
 			table.JSON("setup_roles").Nullable()
 		}},

@@ -237,19 +237,20 @@ We want strong visual identity without shipping unlicensed or unfinished art:
 
 ### Who chooses the roles?
 
-- The **Setting** defines the allowed cast, role copies/limits, team balance constraints, and
-  recommended setup tables by player count.
-- By default, the game uses the Setting's **recommended setup** for the table size, so
-  humans can start a fair game without needing a rules expert.
-- The **Keeper** (human or AI) may choose the exact cast from the Setting's legal setup
-  options. The host selects between `Recommended setup` (default) and
-  `Keeper's choice` in the lobby.
-- A human Keeper picks from the legal composition options in the Keeper console.
-- An AI Keeper uses the same legal options plus player count/balance context, records the
-  decision in the Keeper log, and never invents roles or composition rules outside the
-  Setting.
-- Role assignments to individual players are shuffled secretly; public lobby state never
-  exposes who has which role.
+- The **Setting** is public knowledge: it defines the full role pool, role copy limits,
+  team balance constraints, and legal composition rules by player count.
+- Players know the Setting and its possible roles, but **not which roles are actually in
+  play** in this game — that is the core uncertainty.
+- There is **no auto-picked/recommended cast**. The **Keeper** always chooses the exact
+  cast from the Setting's legal options before roles are assigned.
+- A **human Keeper** picks the cast in the Keeper console; the host cannot choose it
+  unless they are also the Keeper.
+- An **AI Keeper** picks from the same legal options using player count/state/balance,
+  records the decision in the Keeper log, and never invents roles or composition rules
+  outside the Setting.
+- The engine validates the chosen cast against the Setting rules and rejects illegal
+  compositions. Role assignments to individual players are shuffled secretly. The exact
+  cast is revealed only at game end (or to the Keeper).
 
 ### Setting key art (camp movie posters)
 
@@ -367,7 +368,10 @@ Human-first is a code default change, not only labeling:
 
 ### Create / Lobby
 
-- Host chooses Setting, total seats, and whether seats default to open human seats.
+- Host chooses Setting and total seats; the Keeper chooses the exact cast from the Setting pool.
+- Human seats have no name field: they display as `Open seat` until claimed, then use the
+  player's account name. AI seats are the only seats with generated names (from a broad
+  name pool, editable/rerollable).
 - Seats default to human; host can convert individual empty seats to AI seats.
 - Keeper selection: **human Keeper** (default when available) or **AI Keeper** (opt-in).
 - Host can host as Keeper, claim a player seat, or fill a seat and assign another Keeper.
