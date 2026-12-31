@@ -351,10 +351,19 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 			if actor := howlPlayerByID(state, humanEvent.ActorID); actor != nil {
 				humanName = actor.Name
 			}
+			targetedID, _ := humanEvent.Data["addressed_player_id"].(string)
+			ordered := make([]*table.Player, 0, len(state.Players))
 			for _, player := range state.Players {
-				if player.Controller != table.ControllerAI || !player.Alive || hasRepliedTo(state, player.ID, humanEvent.Sequence) {
+				if player.Controller != table.ControllerAI || hasRepliedTo(state, player.ID, humanEvent.Sequence) {
 					continue
 				}
+				if player.ID == targetedID {
+					ordered = append([]*table.Player{player}, ordered...)
+					continue
+				}
+				ordered = append(ordered, player)
+			}
+			for _, player := range ordered {
 				line, replyErr := aiGenerateReply(ctx, state, player, humanEvent.Message, humanName)
 				if replyErr != nil || strings.TrimSpace(line.Text) == "" {
 					if replyErr != nil {
@@ -891,10 +900,37 @@ func HowlNightSpeak(ctx context.Context, gameModel *models.Game, playerID, text 
 	if err != nil {
 		return err
 	}
-	if err := state.Speak(playerID, text); err != nil {
+	addressed := mentionedPlayerID(state, playerID, text)
+	if addressed != "" {
+		err = state.SpeakTo(playerID, text, addressed)
+	} else {
+		err = state.Speak(playerID, text)
+	}
+	if err != nil {
 		return err
 	}
 	return saveHowlNightState(ctx, gameModel, state)
+}
+
+func mentionedPlayerID(state *table.Game, speakerID, text string) string {
+	lowered := strings.ToLower(text)
+	bestID := ""
+	bestIndex := -1
+	for _, player := range state.Players {
+		if player.ID == speakerID || strings.TrimSpace(player.Name) == "" {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSpace(player.Name))
+		index := strings.Index(lowered, name)
+		if index < 0 {
+			continue
+		}
+		if bestIndex < 0 || index < bestIndex {
+			bestID = player.ID
+			bestIndex = index
+		}
+	}
+	return bestID
 }
 
 func OpenHowlNightCharge(ctx context.Context, gameModel *models.Game, accuserID, accusedID string) error {

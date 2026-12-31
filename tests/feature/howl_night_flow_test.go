@@ -389,8 +389,18 @@ func TestAIKeeperWaitsForHumanInsteadOfInstantCharge(t *testing.T) {
 	if len(state.Events) != beforePause {
 		t.Fatalf("AI seats jumped in before the addressed human replied: %d -> %d events", beforePause, len(state.Events))
 	}
-	// Replying clears the pause.
-	if err := actions.HowlNightSpeak(client.Context(), &gameModel, human.ID, "Mara is still my strongest village read."); err != nil {
+	// Replying clears the pause, and naming an AI seat targets that seat for the reply.
+	var targetedAI *table.Player
+	for _, player := range state.Players {
+		if player.Controller == table.ControllerAI {
+			targetedAI = player
+			break
+		}
+	}
+	if targetedAI == nil {
+		t.Fatal("no AI seat available")
+	}
+	if err := actions.HowlNightSpeak(client.Context(), &gameModel, human.ID, targetedAI.Name+", what do you think?"); err != nil {
 		t.Fatalf("human follow-up: %v", err)
 	}
 	client.Refresh(&gameModel)
@@ -409,6 +419,15 @@ func TestAIKeeperWaitsForHumanInsteadOfInstantCharge(t *testing.T) {
 	}
 	if len(state.Events) <= beforeReply {
 		t.Fatal("AI seats should resume after the human replies")
+	}
+	respondedByTarget := false
+	for _, event := range state.Events[beforeReply:] {
+		if event.Type == "discussion" && event.ActorID == targetedAI.ID {
+			respondedByTarget = true
+		}
+	}
+	if !respondedByTarget {
+		t.Fatalf("named AI seat %s should be the one to reply", targetedAI.Name)
 	}
 }
 
