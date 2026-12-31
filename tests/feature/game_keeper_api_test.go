@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/database/factories"
 	"app/models"
 	"app/settings"
@@ -107,9 +108,26 @@ func TestKeeperConsoleSetupStartAndActions(t *testing.T) {
 	client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
 		"type": "start_day",
 	}).AssertOK()
+	client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
+		"type": "keeper_say",
+		"text": "Welcome to Howl Night. Speak freely.",
+	}).AssertOK()
 	client.Refresh(&gameModel)
 	if gameModel.Phase != models.PhaseDayDiscussion {
 		t.Fatalf("phase = %s, want day", gameModel.Phase)
+	}
+	state, err := actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundKeeperSay := false
+	for _, event := range state.Events {
+		if event.Type == "keeper_say" && event.Message == "Welcome to Howl Night. Speak freely." {
+			foundKeeperSay = true
+		}
+	}
+	if !foundKeeperSay {
+		t.Fatal("keeper talk should be stored in the Howl Night event log")
 	}
 	if err := model.Save(client.Context(), &gameModel); err != nil {
 		t.Fatal(err)

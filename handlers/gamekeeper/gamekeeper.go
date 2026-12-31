@@ -141,6 +141,9 @@ func Action(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Invalid("keeper", err.Error())
 	}
+	if err := actions.AdvanceAIKeeper(r, &gameModel); err != nil {
+		return web.Fail(err)
+	}
 
 	state, err := actions.LoadHowlNightGame(r, &gameModel)
 	if err != nil {

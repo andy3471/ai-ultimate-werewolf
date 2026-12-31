@@ -105,7 +105,14 @@ const rules = [
                         "
                     >
                         <div class="flex items-center justify-between gap-2">
-                            <h3 class="text-sm font-semibold text-white">{{ role.name }}</h3>
+                            <div class="flex items-center gap-2.5">
+                                <img
+                                    :src="`/art/placeholders/roles/${role.id}.svg`"
+                                    :alt="`${role.name} placeholder icon`"
+                                    class="h-8 w-8 rounded-full border border-white/10 bg-black/25"
+                                />
+                                <h3 class="text-sm font-semibold text-white">{{ role.name }}</h3>
+                            </div>
                             <span
                                 class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase"
                                 :class="
@@ -126,6 +133,7 @@ const rules = [
                             </span>
                         </div>
                         <p class="mt-2 text-sm leading-relaxed text-slate-300">{{ role.summary }}</p>
+                        <p class="mt-1.5 text-[10px] text-slate-500/80">AI placeholder icon · replace before launch</p>
                     </article>
                 </div>
             </section>

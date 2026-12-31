@@ -14,10 +14,12 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/game"
 	"app/jobs"
 	"app/models"
 	"app/services"
+	"app/settings"
 )
 
 type VoiceInput struct {
@@ -140,6 +142,16 @@ func Store(r *web.Request) *web.Response {
 	text := transcript.Text
 	if text == "" {
 		return web.Invalid("voice", "I could not hear anything. Try again.")
+	}
+
+	if gameModel.SettingID == settings.StarterWerewolvesID && gameModel.DayState != nil {
+		if err := actions.HowlNightSpeak(r, &gameModel, seat.ID, text); err != nil {
+			return web.Invalid("voice", err.Error())
+		}
+		if err := actions.AdvanceAIKeeper(r, &gameModel); err != nil {
+			return web.Fail(err)
+		}
+		return web.Back()
 	}
 
 	err = game.SubmitHumanAction(r, &gameModel, &seat, game.HumanAction{

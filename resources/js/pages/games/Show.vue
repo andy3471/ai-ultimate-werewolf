@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GameBackdrop from '@/components/game/GameBackdrop.vue';
 import GameLog from '@/components/game/GameLog.vue';
 import GameTable from '@/components/game/GameTable.vue';
+import HowlActionPanel from '@/components/game/HowlActionPanel.vue';
 import HumanActionPanel from '@/components/game/HumanActionPanel.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import VoiceRoomControls from '@/components/game/VoiceRoomControls.vue';
@@ -28,54 +29,10 @@ import type {
     GameEventData,
     GameRole,
     GameTeam,
+    HowlState,
     PlayerData,
     SettingData,
 } from '@/types';
-
-type HowlPlayer = {
-    id: string;
-    name: string;
-    role: string;
-    perceived_role?: string;
-    alive: boolean;
-    final_vote_used: boolean;
-};
-
-type HowlEvent = {
-    sequence: number;
-    type: string;
-    message?: string;
-    actor_id?: string;
-    target_id?: string;
-};
-
-type HowlPrompt = {
-    player_id: string;
-    player_name: string;
-    role: string;
-    prompt: string;
-    can_skip: boolean;
-    target_ids: string[];
-};
-
-type HowlState = {
-    phase: string;
-    night: number;
-    day: number;
-    status: string;
-    winner?: string;
-    players: HowlPlayer[];
-    events: HowlEvent[];
-    active_charge?: {
-        sequence: number;
-        accuser_id: string;
-        accused_id: string;
-        votes: Record<string, { Yes: boolean; Kind: string; TokenSpent: boolean }>;
-    } | null;
-    pending_hunter_id?: string;
-    night_prompts?: HowlPrompt[];
-    night_prompt_index?: number;
-};
 
 type ShareLink = {
     id: string;
@@ -120,78 +77,26 @@ const currentUserId = computed(() => {
 const starting = ref(false);
 const ending = ref(false);
 const settingOpen = ref(false);
-const rightPanel = ref<'chat' | 'voice' | 'share' | 'keeper' | null>(null);
-const keeperState = ref<HowlState | null>(props.howlState ?? null);
-const keeperError = ref('');
-const keeperBusy = ref(false);
-const keeperTalk = ref('');
-const keeperAccuserId = ref('');
-const keeperAccusedId = ref('');
-const keeperVoterId = ref('');
-const keeperShotId = ref('');
+const rightPanel = ref<'chat' | 'voice' | 'share' | null>(null);
+const howlState = ref<HowlState | null>(props.howlState ?? null);
+const isHowlGame = computed(
+    () => currentGame.value.setting_id === 'starter-werewolves',
+);
 const isHowlKeeper = computed(
     () =>
-        !!keeperState.value &&
+        isHowlGame.value &&
         !!currentUserId.value &&
         currentGame.value.keeper_user_id === currentUserId.value,
 );
-const howlPrompt = computed<HowlPrompt | null>(() => {
-    const state = keeperState.value;
-    if (!state || state.phase !== 'night') return null;
-    const prompts = state.night_prompts ?? [];
-    const index = state.night_prompt_index ?? 0;
-    return prompts[index] ?? null;
-});
-const howlLiving = computed(() =>
-    (keeperState.value?.players ?? []).filter((player) => player.alive),
-);
-const howlPlayersById = computed(() => {
-    const map: Record<string, HowlPlayer> = {};
-    for (const player of keeperState.value?.players ?? []) map[player.id] = player;
-    return map;
-});
-const recentHowlEvents = computed(() =>
-    [...(keeperState.value?.events ?? [])].reverse().slice(0, 40),
-);
-function roleLabel(role: string): string {
-    return role.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+function updateHowlState(state: HowlState) {
+    howlState.value = state;
 }
-async function keeperAction(payload: Record<string, unknown>) {
-    if (keeperBusy.value) return;
-    keeperBusy.value = true;
-    keeperError.value = '';
-    try {
-        const response = await fetch(
-            `/api/games/${currentGame.value.id}/keeper/actions`,
-            {
-                method: 'POST',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken(),
-                },
-                body: JSON.stringify(payload),
-            },
-        );
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-            keeperError.value =
-                data?.errors?.keeper?.[0] ??
-                data?.errors?.vote?.[0] ??
-                data?.errors?.type?.[0] ??
-                'Keeper action failed.';
-            return;
-        }
-        if (data?.state) keeperState.value = data.state as HowlState;
-        if (payload.type === 'keeper_say' && keeperTalk.value.trim()) {
-            keeperTalk.value = '';
-        }
-    } catch {
-        keeperError.value = 'Keeper action failed.';
-    } finally {
-        keeperBusy.value = false;
-    }
-}
+watch(
+    () => props.howlState,
+    (value) => {
+        howlState.value = value ?? null;
+    },
+);
 const selectedRoles = ref<string[]>([...(props.keeperSetupRoles ?? [])]);
 const castError = ref('');
 const shareBusy = ref(false);
@@ -220,7 +125,7 @@ watch(
 );
 
 async function pollGameState() {
-    if (seatBusy.value || starting.value || keeperBusy.value) {
+    if (seatBusy.value || starting.value) {
         return;
     }
     try {
@@ -232,6 +137,9 @@ async function pollGameState() {
         }
         const data = (await response.json()) as GameData;
         polledGame.value = data;
+        if (data.howl_state !== undefined) {
+            howlState.value = data.howl_state ?? null;
+        }
         for (const event of data.events ?? []) {
             enqueueEventAudio(event);
         }
@@ -398,11 +306,26 @@ const round = computed(() => {
     }
     return currentRound.value || currentGame.value.round;
 });
-const description = computed(() =>
-    replayActive.value
-        ? defaultPhaseDescription(phase.value)
-        : phaseDescription.value || defaultPhaseDescription(phase.value),
-);
+const description = computed(() => {
+    if (replayActive.value) {
+        return defaultPhaseDescription(phase.value);
+    }
+    if (isHowlGame.value && howlState.value) {
+        switch (howlState.value.phase) {
+            case 'night':
+                return 'Night falls — the Keeper wakes roles in order.';
+            case 'dawn':
+                return 'Dawn breaks — resolve any dying shot and start the day.';
+            case 'day':
+                return 'Day discussion — speak freely, charge, and vote.';
+            case 'dusk':
+                return 'Dusk — finish any dying shot and end the day.';
+            case 'game_over':
+                return 'The game has ended.';
+        }
+    }
+    return phaseDescription.value || defaultPhaseDescription(phase.value);
+});
 const winner = computed(() => {
     if (replayActive.value) {
         for (const event of replayPrefixEvents.value ?? []) {
@@ -435,13 +358,13 @@ const logEvents = computed(
     () => replayPrefixEvents.value ?? allEvents.value,
 );
 const effectiveLogEvents = computed<GameEventData[]>(() => {
-    if (!isHowlKeeper.value || !keeperState.value) {
+    if (!isHowlGame.value || !howlState.value) {
         return logEvents.value;
     }
-    return keeperState.value.events.map((event) => ({
+    return howlState.value.events.map((event) => ({
         id: `howl-${event.sequence}`,
-        round: keeperState.value?.night ?? 0,
-        phase: keeperState.value?.phase ?? 'night',
+        round: event.night ?? howlState.value?.night ?? 0,
+        phase: event.phase ?? howlState.value?.phase ?? 'night',
         type: event.type,
         actor_player_id: event.actor_id ?? null,
         target_player_id: event.target_id ?? null,
@@ -488,7 +411,8 @@ const showHumanActions = computed(
     () =>
         isLive.value &&
         !!currentGame.value.viewer_player_id &&
-        !replayActive.value,
+        !replayActive.value &&
+        !isHowlGame.value,
 );
 const isFinished = computed(
     () =>
@@ -769,15 +693,15 @@ const seatPlayers = computed<PlayerData[]>(() => {
             };
         });
     }
-    if (isHowlKeeper.value && keeperState.value) {
+    if (isHowlGame.value && howlState.value) {
         return currentGame.value.players.map((player) => {
-            const howl = keeperState.value?.players.find(
+            const howl = howlState.value?.players.find(
                 (entry) => entry.id === player.id,
             );
             return {
                 ...player,
                 is_alive: howl?.alive ?? player.is_alive,
-                role: (howl?.role ?? player.role) as GameRole | null,
+                role: (howl?.role ?? null) as GameRole | null,
             };
         });
     }
@@ -920,6 +844,47 @@ const trialState = computed<TrialState | null>(() => {
     };
 });
 
+const howlTrial = computed<TrialState | null>(() => {
+    if (!isHowlGame.value || !howlState.value?.active_charge) {
+        return null;
+    }
+    const charge = howlState.value.active_charge;
+    const votes: Record<string, TableVote> = {};
+    let yes = 0;
+    let no = 0;
+    for (const [voterId, vote] of Object.entries(charge.votes ?? {})) {
+        const choice: TableVote = vote.yes ? 'yes' : 'no';
+        votes[voterId] = choice;
+        if (choice === 'yes') yes++;
+        else no++;
+    }
+    const living = howlState.value.players.filter(
+        (player) => player.alive,
+    ).length;
+    return {
+        nomineeId: charge.accused_id,
+        nomineeName:
+            howlState.value.players.find(
+                (player) => player.id === charge.accused_id,
+            )?.name ?? null,
+        nomineeLabel: 'Charged',
+        nominatorName:
+            howlState.value.players.find(
+                (player) => player.id === charge.accuser_id,
+            )?.name ?? null,
+        votes,
+        tally: {
+            yes,
+            no,
+            required: Math.floor(living / 2) + 1,
+            waiting: Math.max(0, living - yes - no),
+        },
+    };
+});
+const tableTrial = computed<TrialState | null>(() =>
+    isHowlGame.value ? howlTrial.value : trialState.value,
+);
+
 const activePlayerId = computed(() => {
     const event = displayedEvent.value;
     if (!event || event.type === 'narration') {
@@ -956,6 +921,19 @@ const addressedPlayerId = computed(() => {
 const roleEntries = computed(() =>
     buildRoleEntries(currentGame.value.role_distribution),
 );
+
+const keeperCastRoles = computed(() => {
+    if (!isHowlGame.value || !howlState.value || !(isHowlKeeper.value || howlState.value.status === 'finished')) {
+        return [];
+    }
+    const counts: Record<string, number> = {};
+    for (const player of howlState.value.players) {
+        if (player.role) {
+            counts[player.role] = (counts[player.role] ?? 0) + 1;
+        }
+    }
+    return buildRoleEntries(counts);
+});
 
 const NIGHT_ACTION_LABELS: Record<string, string> = {
     werewolf_kill: 'attacks',
@@ -1592,17 +1570,17 @@ function pollUntilStarted(attempts = 0) {
                         :narrator-active="narratorActive"
                         :addressed-player-id="addressedPlayerId"
                         :selected-player-id="selectedPlayerId"
-                        :nominee-id="trialState?.nomineeId ?? null"
-                        :nominee-label="trialState?.nomineeLabel ?? null"
-                        :nominee-name="trialState?.nomineeName ?? null"
-                        :nominator-name="trialState?.nominatorName ?? null"
-                        :votes="trialState?.votes ?? {}"
-                        :vote-tally="trialState?.tally ?? null"
+                        :nominee-id="tableTrial?.nomineeId ?? null"
+                        :nominee-label="tableTrial?.nomineeLabel ?? null"
+                        :nominee-name="tableTrial?.nomineeName ?? null"
+                        :nominator-name="tableTrial?.nominatorName ?? null"
+                        :votes="tableTrial?.votes ?? {}"
+                        :vote-tally="tableTrial?.tally ?? null"
                         :actions="tableActions"
                         :speech="latestSpeech"
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
-                        :center-action-active="isPending || showHumanActions || (isHowlKeeper && !!keeperState)"
+                        :center-action-active="isPending || showHumanActions || (isHowlGame && !!howlState)"
                         :my-player-id="mySeat?.id ?? null"
                         :pending-lobby="isPending"
                         @select="handleSeatSelect"
@@ -1717,43 +1695,18 @@ function pollUntilStarted(attempts = 0) {
                                 </p>
                                 </div>
                             </div>
-                            <template v-else-if="isHowlKeeper && keeperState">
-                                <section class="mx-auto w-full max-w-[18rem] rounded-xl border border-amber-100/15 bg-[#11100e]/95 px-3 py-2 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]">
-                                    <div class="mb-1.5 flex items-center justify-between text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
-                                        <span>Keeper · {{ keeperState.phase }}</span>
-                                        <span>Night {{ keeperState.night }} · Day {{ keeperState.day }}</span>
-                                    </div>
-                                    <p v-if="keeperError" class="mb-1.5 rounded border border-red-400/25 bg-red-950/20 px-2 py-1 text-[11px] text-red-200">{{ keeperError }}</p>
-                                    <template v-if="keeperState.phase === 'night'">
-                                        <template v-if="howlPrompt">
-                                            <p class="text-[11px] font-medium text-stone-200">{{ howlPrompt.player_name }} — {{ roleLabel(howlPrompt.role) }}</p>
-                                            <p class="mt-0.5 text-[10px] text-stone-400">{{ howlPrompt.prompt }}</p>
-                                            <div class="mt-1.5 grid grid-cols-2 gap-1">
-                                                <button v-for="targetId in howlPrompt.target_ids" :key="targetId" type="button" class="rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1 text-[10px] text-stone-200 hover:border-amber-200/50 hover:text-white disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'night_action', player_id: howlPrompt.player_id, target_id: targetId })">{{ howlPlayersById[targetId]?.name ?? targetId }}</button>
-                                                <button v-if="howlPrompt.can_skip" type="button" class="rounded-md border border-amber-100/15 bg-black/25 px-2 py-1 text-[10px] text-stone-300 hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'night_action', player_id: howlPrompt.player_id, skip: true })">Skip</button>
-                                            </div>
-                                        </template>
-                                        <button v-else type="button" class="btn-brand-solid w-full justify-center px-2 py-1.5 text-[11px] disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'resolve_night' })">Resolve night</button>
-                                    </template>
-                                    <template v-else-if="keeperState.phase === 'dawn'">
-                                        <template v-if="keeperState.pending_hunter_id">
-                                            <p class="text-[11px] text-stone-300">Hunter shot pending — choose a living target.</p>
-                                            <div class="mt-1.5 grid grid-cols-2 gap-1">
-                                                <button v-for="player in howlLiving" :key="player.id" type="button" class="rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1 text-[10px] text-stone-200 hover:border-amber-200/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'hunter_shot', target_id: player.id })">{{ player.name }}</button>
-                                            </div>
-                                        </template>
-                                        <button v-else type="button" class="btn-brand-solid w-full justify-center px-2 py-1.5 text-[11px] disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'start_day' })">Start day</button>
-                                    </template>
-                                    <template v-else-if="keeperState.phase === 'day' || keeperState.phase === 'dusk'">
-                                        <div class="flex flex-col gap-1.5">
-                                            <button v-if="keeperState.phase === 'day'" type="button" class="btn-brand-solid w-full justify-center px-2 py-1.5 text-[11px] disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'end_day' })">End day → next night</button>
-                                            <button type="button" class="rounded-md border border-sky-300/30 bg-sky-400/10 px-2 py-1.5 text-[11px] font-medium text-sky-100 hover:bg-sky-400/20" @click="rightPanel = 'keeper'">Open Keeper panel for charges & votes</button>
-                                        </div>
-                                    </template>
-                                    <template v-else>
-                                        <p class="text-[11px] text-stone-400">Game over<span v-if="keeperState.winner"> · {{ keeperState.winner }} wins</span></p>
-                                    </template>
-                                </section>
+                            <template v-else-if="isHowlGame && howlState">
+                                <HowlActionPanel
+                                    :game-id="currentGame.id"
+                                    :state="howlState"
+                                    :viewer-player-id="currentGame.viewer_player_id"
+                                    :is-keeper="isHowlKeeper"
+                                    :selected-target-id="actionTargetId"
+                                    :voice-enabled="voiceEnabled"
+                                    @targets="setActionTargets"
+                                    @clear-target="actionTargetId = null"
+                                    @update-state="updateHowlState"
+                                />
                             </template>
                             <template v-else>
                                 <button
@@ -1835,7 +1788,7 @@ function pollUntilStarted(attempts = 0) {
                         class="absolute inset-x-0 bottom-0 z-30 hidden flex-wrap items-end justify-between gap-3 p-4 sm:p-6 md:flex"
                     >
                         <div
-                            v-if="roleEntries.length > 0 && !isPending"
+                            v-if="roleEntries.length > 0 && !isPending && !isHowlGame"
                             class="flex max-w-[calc(100%-11rem)] flex-wrap items-center gap-1.5 rounded-xl border border-amber-100/15 bg-[#11100e] px-3 py-2"
                         >
                             <span
@@ -1866,7 +1819,7 @@ function pollUntilStarted(attempts = 0) {
                             </RoleTooltip>
                         </div>
                         <button
-                            v-if="!isPending && !isLive"
+                            v-if="!isPending && !isLive && !isHowlGame"
                             type="button"
                             class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
@@ -1884,7 +1837,7 @@ function pollUntilStarted(attempts = 0) {
                         class="relative z-30 flex flex-wrap items-center justify-between gap-3 px-4 pb-6 md:hidden"
                     >
                         <div
-                            v-if="roleEntries.length > 0 && !isPending"
+                            v-if="roleEntries.length > 0 && !isPending && !isHowlGame"
                             class="flex flex-wrap items-center gap-1.5"
                         >
                             <RoleTooltip
@@ -1911,7 +1864,7 @@ function pollUntilStarted(attempts = 0) {
                             </RoleTooltip>
                         </div>
                         <button
-                            v-if="!isPending && !isLive"
+                            v-if="!isPending && !isLive && !isHowlGame"
                             type="button"
                             class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
@@ -2026,10 +1979,10 @@ function pollUntilStarted(attempts = 0) {
                 v-if="setting && !settingOpen"
                 type="button"
                 class="fixed top-1/2 left-0 z-30 -translate-y-1/2 rounded-r-lg border border-l-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
-                aria-label="Open Setting"
+                aria-label="Open script"
                 @click="settingOpen = true"
             >
-                <span class="block rotate-180 [writing-mode:vertical-rl]">Setting</span>
+                <span class="block rotate-180 [writing-mode:vertical-rl]">Script</span>
             </button>
             <div
                 v-if="settingOpen"
@@ -2045,7 +1998,7 @@ function pollUntilStarted(attempts = 0) {
             >
                 <div class="flex items-center justify-between gap-3 border-b border-amber-100/10 px-4 py-3">
                     <div>
-                        <p class="text-[10px] font-medium tracking-[0.16em] text-amber-200/75 uppercase">Setting</p>
+                        <p class="text-[10px] font-medium tracking-[0.16em] text-amber-200/75 uppercase">Setting script</p>
                         <h2 class="mt-0.5 text-base font-semibold text-stone-100">
                             {{ setting?.name ?? 'Setting' }}
                             <span class="text-sm font-normal text-stone-400">— {{ setting?.monster }}</span>
@@ -2107,15 +2060,44 @@ function pollUntilStarted(attempts = 0) {
                         </div>
                         <p v-if="castError" class="mt-1.5 text-[10px] text-red-200">{{ castError }}</p>
                     </section>
+                    <section
+                        v-if="isHowlGame && keeperCastRoles.length > 0"
+                        class="mt-4 rounded-lg border border-sky-300/20 bg-sky-950/15 p-3"
+                    >
+                        <p class="text-[10px] font-medium tracking-[0.14em] text-sky-200/75 uppercase">
+                            {{ howlState?.status === 'finished' ? 'Roles in play — revealed' : 'Roles in play — Keeper only' }}
+                        </p>
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            <RoleTooltip v-for="entry in keeperCastRoles" :key="entry.role" :role="entry.role">
+                                <span :class="['inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10', entry.bg]">
+                                    <span class="text-[10px] font-semibold text-stone-300/70" aria-hidden="true">{{ entry.mark }}</span>
+                                    <span>{{ entry.count }}× {{ entry.label }}</span>
+                                </span>
+                            </RoleTooltip>
+                        </div>
+                    </section>
+                    <section class="mt-4 rounded-lg border border-amber-100/10 bg-black/20 p-3">
+                        <p class="text-[10px] font-medium tracking-[0.14em] text-amber-200/75 uppercase">How a Howl Night runs</p>
+                        <ul class="mt-2 space-y-1.5 text-[11px] leading-relaxed text-stone-400">
+                            <li><span class="text-stone-200">Night:</span> roles wake in Setting order; only deaths (or no deaths) are announced at dawn.</li>
+                            <li><span class="text-stone-200">Day:</span> living and dead players speak freely. Each living player may charge once per day.</li>
+                            <li><span class="text-stone-200">Vote:</span> strict majority of living players is needed to banish. Dead players keep one Final Vote token for the whole game.</li>
+                            <li><span class="text-stone-200">Win:</span> Village wins when the Pack is gone; the Pack wins when only two players remain.</li>
+                        </ul>
+                    </section>
                     <div class="mt-4 space-y-2">
                         <article v-for="role in setting.roles" :key="role.id" class="rounded-lg border px-3 py-2.5" :class="role.team === 'pack' ? 'border-red-300/20 bg-red-950/20' : role.category === 'misled' ? 'border-indigo-300/25 bg-indigo-950/25' : 'border-sky-300/15 bg-sky-950/15'">
                             <div class="flex items-center justify-between gap-2">
-                                <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
+                                <div class="flex items-center gap-2">
+                                    <img :src="`/art/placeholders/roles/${role.id}.svg`" :alt="`${role.name} placeholder icon`" class="h-7 w-7 rounded-full border border-white/10 bg-black/25" />
+                                    <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
+                                </div>
                                 <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : role.category === 'misled' ? 'border-indigo-300/35 text-indigo-200' : 'border-sky-300/30 text-sky-200'">
                                     {{ role.category === 'misled' ? 'Misled · Village' : role.team === 'pack' ? 'Pack' : 'Village' }}
                                 </span>
                             </div>
                             <p class="mt-1.5 text-xs leading-relaxed text-stone-400">{{ role.summary }}</p>
+                            <p class="mt-1 text-[11px] leading-relaxed text-stone-500"><span class="text-stone-400">Ability:</span> {{ role.ability }}</p>
                         </article>
                     </div>
                 </div>
@@ -2150,15 +2132,7 @@ function pollUntilStarted(attempts = 0) {
                 >
                     <span class="block [writing-mode:vertical-rl]">Share</span>
                 </button>
-                <button
-                    v-if="isHowlKeeper && keeperState"
-                    type="button"
-                    class="rounded-l-lg border border-r-0 border-sky-300/30 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-sky-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
-                    aria-label="Open Keeper panel"
-                    @click="rightPanel = 'keeper'"
-                >
-                    <span class="block [writing-mode:vertical-rl]">Keeper</span>
-                </button>
+
             </div>
             <div
                 v-if="rightPanel"
@@ -2319,147 +2293,6 @@ function pollUntilStarted(attempts = 0) {
                     </div>
                 </template>
             </aside>
-            <div
-                v-if="isHowlKeeper && keeperState && rightPanel === 'keeper'"
-                class="fixed inset-y-0 right-0 z-50 w-[min(96vw,38rem)] overflow-y-auto border-l border-amber-100/15 bg-[#0d0c0b] p-4 text-stone-100 shadow-[0_0_60px_rgba(0,0,0,0.55)]"
-            >
-                <div class="mx-auto max-w-6xl space-y-5">
-                    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100/10 pb-4">
-                        <div>
-                            <p class="text-[10px] font-medium tracking-[0.18em] text-amber-200/75 uppercase">Keeper console</p>
-                            <h1 class="mt-1 text-2xl font-semibold">{{ currentGame.name }}</h1>
-                            <p class="mt-1 text-sm text-stone-400">
-                                {{ keeperState.phase }} · Night {{ keeperState.night }} · Day {{ keeperState.day }}
-                                <span v-if="keeperState.winner"> · Winner: {{ keeperState.winner }}</span>
-                            </p>
-                        </div>
-                        <button type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-black/50" @click="rightPanel = null">
-                            Close
-                        </button>
-                    </header>
-
-                    <p v-if="keeperError" class="rounded border border-red-400/30 bg-red-950/25 px-3 py-2 text-sm text-red-100" role="alert">{{ keeperError }}</p>
-
-                    <div class="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-                        <div class="space-y-5">
-                            <section class="rounded-xl border border-amber-100/15 bg-[#11100e] p-4">
-                                <h2 class="text-sm font-semibold">Everyone's roles</h2>
-                                <ul class="mt-3 space-y-2">
-                                    <li v-for="player in keeperState.players" :key="player.id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2 text-sm">
-                                        <span class="font-medium">{{ player.name }} <span v-if="!player.alive" class="text-xs text-stone-500">(dead)</span></span>
-                                        <span class="text-xs" :class="player.role === 'werewolf' || player.role === 'alpha_wolf' ? 'text-red-200' : player.role === 'amnesiac' ? 'text-indigo-200' : 'text-sky-200'">
-                                            {{ roleLabel(player.role) }}
-                                            <template v-if="player.perceived_role"> · thinks {{ roleLabel(player.perceived_role) }}</template>
-                                            <template v-if="player.final_vote_used"> · final vote spent</template>
-                                        </span>
-                                    </li>
-                                </ul>
-                            </section>
-
-                            <section class="rounded-xl border border-amber-100/15 bg-[#11100e] p-4">
-                                <h2 class="text-sm font-semibold">Awake queue</h2>
-                                <div v-if="keeperState.phase === 'night' && howlPrompt" class="mt-3 space-y-3">
-                                    <p class="rounded-lg border border-sky-300/20 bg-sky-950/20 px-3 py-2 text-sm">
-                                        <strong>{{ howlPrompt.player_name }}</strong> — {{ roleLabel(howlPrompt.role) }}<br />
-                                        <span class="text-stone-400">{{ howlPrompt.prompt }}</span>
-                                    </p>
-                                    <div class="flex flex-wrap gap-2">
-                                        <button v-for="targetId in howlPrompt.target_ids" :key="targetId" type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'night_action', player_id: howlPrompt.player_id, target_id: targetId })">
-                                            {{ howlPlayersById[targetId]?.name ?? targetId }}
-                                        </button>
-                                        <button v-if="howlPrompt.can_skip" type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'night_action', player_id: howlPrompt.player_id, skip: true })">
-                                            Skip
-                                        </button>
-                                    </div>
-                                </div>
-                                <div v-else-if="keeperState.phase === 'night'" class="mt-3 flex flex-wrap gap-2">
-                                    <button type="button" class="btn-brand-solid text-xs disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'resolve_night' })">Resolve night</button>
-                                </div>
-                                <div v-else-if="keeperState.phase === 'dawn'" class="mt-3 space-y-3">
-                                    <div v-if="keeperState.pending_hunter_id" class="space-y-2">
-                                        <p class="text-sm">Hunter shot pending — choose a living target:</p>
-                                        <div class="flex flex-wrap gap-2">
-                                            <button v-for="player in howlLiving" :key="player.id" type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'hunter_shot', target_id: player.id })">{{ player.name }}</button>
-                                        </div>
-                                    </div>
-                                    <button v-else type="button" class="btn-brand-solid text-xs disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'start_day' })">Start day</button>
-                                </div>
-                                <div v-else-if="keeperState.phase === 'day' || keeperState.phase === 'dusk'" class="mt-3 flex flex-wrap gap-2">
-                                    <button v-if="keeperState.phase === 'day'" type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'end_day' })">End day → next night</button>
-                                </div>
-                                <p v-else class="mt-3 text-sm text-stone-400">Game over.</p>
-                            </section>
-
-                            <section class="rounded-xl border border-amber-100/15 bg-[#11100e] p-4">
-                                <h2 class="text-sm font-semibold">Day charges & votes</h2>
-                                <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                                    <label class="text-xs text-stone-400">Accuser
-                                        <select v-model="keeperAccuserId" class="mt-1 w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-sm text-stone-100">
-                                            <option value="">Choose…</option>
-                                            <option v-for="player in howlLiving" :key="player.id" :value="player.id">{{ player.name }}</option>
-                                        </select>
-                                    </label>
-                                    <label class="text-xs text-stone-400">Accused
-                                        <select v-model="keeperAccusedId" class="mt-1 w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-sm text-stone-100">
-                                            <option value="">Choose…</option>
-                                            <option v-for="player in howlLiving" :key="player.id" :value="player.id">{{ player.name }}</option>
-                                        </select>
-                                    </label>
-                                </div>
-                                <button type="button" class="mt-2 rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy || !keeperAccuserId || !keeperAccusedId" @click="keeperAction({ type: 'open_charge', accuser_id: keeperAccuserId, accused_id: keeperAccusedId })">Open charge</button>
-                                <div v-if="keeperState.active_charge" class="mt-3 rounded-lg border border-amber-100/15 bg-black/20 p-3 text-sm">
-                                    <p>
-                                        <strong>{{ howlPlayersById[keeperState.active_charge.accuser_id]?.name }}</strong> charged
-                                        <strong>{{ howlPlayersById[keeperState.active_charge.accused_id]?.name }}</strong>
-                                        · {{ Object.keys(keeperState.active_charge.votes ?? {}).length }} vote(s) cast
-                                    </p>
-                                    <ul class="mt-2 space-y-1 text-xs text-stone-400">
-                                        <li v-for="(vote, voterId) in keeperState.active_charge.votes" :key="voterId">
-                                            {{ howlPlayersById[voterId]?.name ?? voterId }}: {{ vote.Yes ? 'YES' : 'NO' }}
-                                        </li>
-                                    </ul>
-                                </div>
-                                <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                                    <label class="text-xs text-stone-400">Voter
-                                        <select v-model="keeperVoterId" class="mt-1 w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-sm text-stone-100">
-                                            <option value="">Choose…</option>
-                                            <option v-for="player in keeperState.players" :key="player.id" :value="player.id">{{ player.name }}{{ player.alive ? '' : ' (dead)' }}</option>
-                                        </select>
-                                    </label>
-                                    <div class="flex items-end gap-2">
-                                        <button type="button" class="flex-1 rounded-md border border-emerald-300/35 bg-emerald-400/10 px-2 py-1.5 text-xs text-emerald-100 disabled:opacity-50" :disabled="keeperBusy || !keeperVoterId" @click="keeperAction({ type: 'cast_vote', voter_id: keeperVoterId, vote: 'yes' })">YES</button>
-                                        <button type="button" class="flex-1 rounded-md border border-rose-300/35 bg-rose-400/10 px-2 py-1.5 text-xs text-rose-100 disabled:opacity-50" :disabled="keeperBusy || !keeperVoterId" @click="keeperAction({ type: 'cast_vote', voter_id: keeperVoterId, vote: 'no' })">NO</button>
-                                    </div>
-                                </div>
-                                <div class="mt-2 flex flex-wrap gap-2">
-                                    <button type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'resolve_charge' })">Resolve charge</button>
-                                    <button v-if="keeperState.pending_hunter_id" type="button" class="rounded-md border border-amber-100/20 bg-black/30 px-3 py-1.5 text-xs hover:bg-black/50 disabled:opacity-50" :disabled="keeperBusy" @click="keeperAction({ type: 'hunter_shot', target_id: keeperShotId || howlLiving[0]?.id })">Resolve hunter shot ({{ howlPlayersById[keeperShotId]?.name ?? howlLiving[0]?.name }})</button>
-                                </div>
-                            </section>
-                        </div>
-
-                        <div class="space-y-5">
-                            <section class="rounded-xl border border-amber-100/15 bg-[#11100e] p-4">
-                                <h2 class="text-sm font-semibold">Keeper talk</h2>
-                                <div class="mt-2 flex gap-2">
-                                    <input v-model="keeperTalk" type="text" maxlength="1000" placeholder="Announce something to the table..." class="min-w-0 flex-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600" @keyup.enter="keeperTalk.trim() && keeperAction({ type: 'keeper_say', text: keeperTalk })" />
-                                    <button type="button" class="btn-brand-solid shrink-0 px-3 py-2 text-xs disabled:opacity-50" :disabled="keeperBusy || !keeperTalk.trim()" @click="keeperAction({ type: 'keeper_say', text: keeperTalk })">Say</button>
-                                </div>
-                            </section>
-                            <section class="rounded-xl border border-amber-100/15 bg-[#11100e] p-4">
-                                <h2 class="text-sm font-semibold">Event log</h2>
-                                <ul class="mt-3 max-h-[28rem] space-y-1.5 overflow-y-auto text-xs text-stone-300">
-                                    <li v-for="event in recentHowlEvents" :key="event.sequence" class="rounded border border-amber-100/5 bg-black/20 px-2 py-1.5">
-                                        <span class="mr-1 text-[10px] text-stone-500 uppercase">{{ event.type }}</span>
-                                        {{ event.message }}
-                                    </li>
-                                    <li v-if="recentHowlEvents.length === 0" class="text-stone-500">No events yet.</li>
-                                </ul>
-                            </section>
-                        </div>
-                    </div>
-                </div>
-            </div>
             </Teleport>
 
 

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/queuetest"
 	"go.laravel.com/webtest"
 
+	"app/actions"
 	"app/database/factories"
 	"app/jobs"
 	"app/models"
@@ -167,4 +168,108 @@ func TestPushToTalkTranscribesAndSubmitsHumanDiscussion(t *testing.T) {
 
 func dbJSON(value any) db.JSON[map[string]any] {
 	return db.NewJSON(value.(map[string]any))
+}
+
+func TestPushToTalkTranscribesIntoHowlNightDiscussion(t *testing.T) {
+	client := tests.New(t, voiceEnv(), laraveltest.FakeDisk("public"))
+	owner := client.Create(factories.User)
+	human := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.SettingID = "starter-werewolves"
+		g.SettingVersion = "1"
+		g.RulesetVersion = "v1"
+		g.KeeperMode = string(models.KeeperModeHuman)
+		g.KeeperUserID = &owner.ID
+	})
+	var humanSeat models.Player
+	for i := 0; i < 5; i++ {
+		seat := client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)), func(p *models.Player) {
+			p.Controller = models.PlayerControllerHuman
+			p.Provider = ""
+			p.ModelName = ""
+			p.Personality = ""
+		})
+		if i == 0 {
+			seat.UserID = &human.ID
+			if err := model.Save(client.Context(), &seat); err != nil {
+				t.Fatal(err)
+			}
+			humanSeat = seat
+		}
+	}
+	roles := db.NewJSON([]string{"werewolf", "seer", "bodyguard", "tracker", "amnesiac"})
+	gameModel.SetupRoles = &roles
+	if err := model.Save(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+	state, err := actions.StartHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prompt := state.CurrentNightPrompt()
+		if prompt == nil {
+			break
+		}
+		target := ""
+		if prompt.Role == "werewolf" {
+			for _, candidate := range prompt.TargetIDs {
+				if candidate != humanSeat.ID {
+					target = candidate
+					break
+				}
+			}
+		} else if prompt.Role == "bodyguard" && prompt.PlayerID != humanSeat.ID {
+			target = humanSeat.ID
+		} else if len(prompt.TargetIDs) > 0 {
+			target = prompt.TargetIDs[0]
+		}
+		if target == "" {
+			if err := actions.SubmitHowlNightAction(client.Context(), &gameModel, prompt.PlayerID, "", true); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := actions.SubmitHowlNightAction(client.Context(), &gameModel, prompt.PlayerID, target, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := actions.ResolveHowlNightNight(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.StartHowlNightDay(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+
+	aitest.FakeTranscriptions(client).Respond("I heard something in the night.").PreventStray()
+	res := client.ActingAs(&human).WithoutRedirects().Upload(
+		"/games/"+gameModel.ID+"/voice",
+		url.Values{},
+		webtest.File{Field: "audio", Name: "speech.webm", Content: []byte("fake-audio-bytes")},
+	)
+	res.AssertStatus(302).AssertValid("voice")
+
+	client.Refresh(&gameModel)
+	state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, event := range state.Events {
+		if event.Type == "discussion" && event.ActorID == humanSeat.ID && event.Message == "I heard something in the night." {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("voice transcript should be recorded as a Howl Night discussion event: phase=%s humanAlive=%v events=%+v", state.Phase, func() bool {
+			for _, player := range state.Players {
+				if player.ID == humanSeat.ID {
+					return player.Alive
+				}
+			}
+			return false
+		}(), state.Events)
+	}
 }

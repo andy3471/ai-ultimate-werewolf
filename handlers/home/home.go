@@ -6,6 +6,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/settings"
 )
 
 func Show(r *web.Request) *web.Response {
@@ -33,5 +34,6 @@ func Show(r *web.Request) *web.Response {
 		"liveGames":     liveGames,
 		"recentGames":   recentGames,
 		"joinableGames": joinableGames,
+		"settings":      settings.AllPublic(),
 	})
 }

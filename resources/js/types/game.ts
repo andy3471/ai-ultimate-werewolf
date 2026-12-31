@@ -1,3 +1,5 @@
+import type { HowlState } from './howl';
+
 export type GameRole =
     | 'werewolf'
     | 'villager'
@@ -85,6 +87,7 @@ export type GameData = {
     keeper_mode: string;
     keeper_user_id: string | null;
     auto_fill_ai: boolean;
+    howl_state?: HowlState | null;
     created_at: string;
 };
 

@@ -137,7 +137,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         mark: 'W',
         icon: 'W',
         label: 'Werewolf',
-        team: 'Werewolf',
+        team: 'Pack',
         teamColor: 'text-red-300',
         bg: 'bg-red-950/60',
         short: "Wakes each night to choose a victim with the pack. On Night 1, werewolves only learn each other's identities.",
@@ -147,8 +147,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'S',
         label: 'Seer',
         team: 'Village',
-        teamColor: 'text-blue-300',
-        bg: 'bg-blue-950/60',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
         short: 'Investigates one player each night to learn if they are a werewolf.',
     },
     bodyguard: {
@@ -156,8 +156,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'B',
         label: 'Bodyguard',
         team: 'Village',
-        teamColor: 'text-blue-300',
-        bg: 'bg-blue-950/60',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
         short: 'Protects one player each night from werewolf attack. Cannot guard the same player twice in a row.',
     },
     hunter: {
@@ -165,8 +165,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'H',
         label: 'Hunter',
         team: 'Village',
-        teamColor: 'text-blue-300',
-        bg: 'bg-blue-950/60',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
         short: 'When eliminated (day or night), takes one other player down with them.',
     },
     villager: {
@@ -174,8 +174,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         icon: 'V',
         label: 'Villager',
         team: 'Village',
-        teamColor: 'text-blue-300',
-        bg: 'bg-blue-950/60',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
         short: 'No special ability. Uses discussion and logic to find the werewolves.',
     },
     tracker: {
@@ -206,8 +206,8 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         short: 'Believes they are a different Village role and receives plausible false results.',
     },
     alpha_wolf: {
-        mark: 'A',
-        icon: 'A',
+        mark: 'α',
+        icon: 'α',
         label: 'Alpha Wolf',
         team: 'Pack',
         teamColor: 'text-red-300',
@@ -232,6 +232,10 @@ const DISPLAY_NAME_TO_ROLE: Record<string, GameRole> = {
     Hunter: 'hunter',
     Villager: 'villager',
     Tanner: 'tanner',
+    Tracker: 'tracker',
+    Medium: 'medium',
+    Amnesiac: 'amnesiac',
+    'Alpha Wolf': 'alpha_wolf',
 };
 
 export function normalizeRoleKey(role: string): GameRole | null {

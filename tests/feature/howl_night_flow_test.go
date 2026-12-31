@@ -36,7 +36,12 @@ func TestHowlNightFlowPersistsThroughKeeperActions(t *testing.T) {
 		g.KeeperUserID = &owner.ID
 	})
 	for i := 0; i < 5; i++ {
-		client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)))
+		client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)), func(p *models.Player) {
+			p.Controller = models.PlayerControllerHuman
+			p.Provider = ""
+			p.ModelName = ""
+			p.Personality = ""
+		})
 	}
 	roles := db.NewJSON([]string{
 		string(settings.RoleWerewolf),
@@ -177,7 +182,7 @@ func TestHowlNightRejectsIllegalKeeperChosenSetup(t *testing.T) {
 	}
 }
 
-func TestAIKeeperAutoAdvancesNightToDay(t *testing.T) {
+func TestAIKeeperRunsFullModerationLoop(t *testing.T) {
 	client := tests.New(t)
 	owner := client.Create(factories.User)
 	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
@@ -190,14 +195,47 @@ func TestAIKeeperAutoAdvancesNightToDay(t *testing.T) {
 			p.Controller = models.PlayerControllerAI
 		})
 	}
+	roles := db.NewJSON([]string{
+		string(settings.RoleWerewolf),
+		string(settings.RoleSeer),
+		string(settings.RoleBodyguard),
+		string(settings.RoleTracker),
+		string(settings.RoleAmnesiac),
+	})
+	gameModel.SetupRoles = &roles
+	if err := model.Save(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
 	state, err := actions.StartHowlNightGame(client.Context(), &gameModel)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	if state.Phase != table.PhaseDay {
-		t.Fatalf("phase = %s, want day after AI keeper resolves night", state.Phase)
+	if state.Status != table.StatusFinished || state.Phase != table.PhaseGameOver {
+		t.Fatalf("phase = %s status = %s, want complete AI moderated game", state.Phase, state.Status)
 	}
-	if gameModel.Phase != models.PhaseDayDiscussion {
-		t.Fatalf("persisted phase = %s, want day_discussion", gameModel.Phase)
+	if gameModel.Status != models.StatusFinished {
+		t.Fatalf("persisted status = %s, want finished", gameModel.Status)
+	}
+	if state.Winner == "" {
+		t.Fatal("finished game should have a winner")
+	}
+	seen := map[string]bool{}
+	for _, event := range state.Events {
+		seen[event.Type] = true
+	}
+	for _, eventType := range []string{"night_started", "day_started", "discussion", "charge_opened", "vote_cast", "charge_result"} {
+		if !seen[eventType] {
+			t.Errorf("expected AI moderated loop to emit %s; events=%v", eventType, seen)
+		}
+	}
+	persisted, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "discussion").
+		Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted == 0 {
+		t.Fatal("expected howl events to be persisted for the log")
 	}
 }

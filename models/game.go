@@ -245,6 +245,7 @@ type GameData struct {
 	KeeperMode       string          `json:"keeper_mode"`
 	KeeperUserID     *string         `json:"keeper_user_id"`
 	AutoFillAI       bool            `json:"auto_fill_ai"`
+	HowlState        any             `json:"howl_state,omitempty"`
 	CreatedAt        string          `json:"created_at"`
 }
 

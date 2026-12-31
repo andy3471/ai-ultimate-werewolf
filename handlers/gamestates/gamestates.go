@@ -34,5 +34,13 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	return web.JSON(loaded.ToDataFor(user))
+	data := loaded.ToDataFor(user)
+	howlState, err := actions.HowlNightViewerState(r, loaded, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if howlState != nil {
+		data.HowlState = howlState
+	}
+	return web.JSON(data)
 }

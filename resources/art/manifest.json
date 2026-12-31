@@ -46,15 +46,6 @@
       "notes": "Generated placeholder icon \u2014 replace with original final art."
     },
     {
-      "path": "public/art/placeholders/roles/villager.svg",
-      "setting_id": "starter-werewolves",
-      "kind": "role_icon",
-      "status": "ai-placeholder",
-      "ai_generated": true,
-      "replacement_required": true,
-      "notes": "Generated placeholder icon \u2014 replace with original final art."
-    },
-    {
       "path": "public/art/placeholders/roles/amnesiac.svg",
       "setting_id": "starter-werewolves",
       "kind": "role_icon",

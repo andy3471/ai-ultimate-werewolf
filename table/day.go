@@ -9,16 +9,16 @@ import (
 )
 
 type Vote struct {
-	Yes        bool
-	Kind       string
-	TokenSpent bool
+	Yes        bool   `json:"yes"`
+	Kind       string `json:"kind"`
+	TokenSpent bool   `json:"token_spent"`
 }
 
 type Charge struct {
-	Sequence  int
-	AccuserID string
-	AccusedID string
-	Votes     map[string]Vote
+	Sequence  int             `json:"sequence"`
+	AccuserID string          `json:"accuser_id"`
+	AccusedID string          `json:"accused_id"`
+	Votes     map[string]Vote `json:"votes"`
 }
 
 type ChargeResult struct {

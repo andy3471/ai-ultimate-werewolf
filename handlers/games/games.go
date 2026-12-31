@@ -354,8 +354,16 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	gameData := loaded.ToDataFor(user)
+	howlState, err := actions.HowlNightViewerState(r, loaded, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if howlState != nil {
+		gameData.HowlState = howlState
+	}
 	props := inertia.Props{
-		"game":         loaded.ToDataFor(user),
+		"game":         gameData,
 		"canStart":     false,
 		"canEnd":       false,
 		"canManage":    canManage,
@@ -363,6 +371,9 @@ func Show(r *web.Request) *web.Response {
 		"shareLinks":   []models.GameShareLink{},
 		"keeperName":   "",
 		"voiceEnabled": services.From(r).Voice.Enabled,
+	}
+	if howlState != nil {
+		props["howlState"] = howlState
 	}
 	if loaded.KeeperUserID != nil {
 		if keeper, err := model.Find[models.User](r, *loaded.KeeperUserID); err == nil {
@@ -378,11 +389,6 @@ func Show(r *web.Request) *web.Response {
 	}
 	if publicSetting, ok := settings.Public(loaded.SettingID); ok {
 		props["setting"] = publicSetting
-	}
-	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID && loaded.DayState != nil {
-		if howl, err := actions.LoadHowlNightGame(r, loaded); err == nil {
-			props["howlState"] = howl.Snapshot()
-		}
 	}
 	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID {
 		if loaded.SetupRoles != nil {
