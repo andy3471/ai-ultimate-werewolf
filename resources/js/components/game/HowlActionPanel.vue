@@ -11,6 +11,7 @@ const props = defineProps<{
     state: HowlState;
     viewerPlayerId?: string | null;
     isKeeper?: boolean;
+    readonlyKeeper?: boolean;
     selectedTargetId?: string | null;
     voiceEnabled?: boolean;
     keeperMode?: string;
@@ -362,7 +363,7 @@ function csrfToken(): string {
 }
 
 async function keeperAction(payload: Record<string, unknown>): Promise<boolean> {
-    if (busy.value) {
+    if (busy.value || props.readonlyKeeper) {
         return false;
     }
     busy.value = true;
@@ -694,7 +695,7 @@ const keeperAccuserName = computed(
             class="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-medium tracking-[0.14em] text-gray-500 uppercase"
         >
             <span>
-                {{ isKeeper ? 'Keeper' : 'Your table' }} · {{ phaseText(state.phase) }}
+                {{ isKeeper ? 'Keeper' : readonlyKeeper ? 'Keeper (read-only)' : 'Your table' }} · {{ phaseText(state.phase) }}
             </span>
             <span class="inline-flex items-center gap-1.5">
                 <span>Night {{ state.night }} · Day {{ state.day }}</span>
@@ -731,7 +732,7 @@ const keeperAccuserName = computed(
         </div>
 
         <div
-            v-if="!isKeeper && allResults.length"
+            v-if="!isKeeper && !readonlyKeeper && allResults.length"
             class="mb-2 rounded-lg border border-sky-300/30 bg-sky-950/35 px-2.5 py-2 text-left text-sky-50"
         >
             <p class="text-[9px] font-semibold tracking-[0.16em] text-sky-200/80 uppercase">
@@ -766,7 +767,17 @@ const keeperAccuserName = computed(
         </div>
 
         <!-- Keeper controls -->
-        <template v-if="isKeeper">
+        <template v-if="isKeeper || readonlyKeeper">
+            <p
+                v-if="readonlyKeeper"
+                class="mb-2 rounded-md border border-white/10 bg-black/25 px-2 py-1 text-[10px] text-gray-400"
+            >
+                Read-only Keeper view — you are spectating.
+            </p>
+            <fieldset
+                :disabled="readonlyKeeper"
+                class="m-0 min-w-0 border-0 p-0 [&_button:disabled]:cursor-default [&_button:disabled]:opacity-60"
+            >
             <div
                 v-if="keeperWakeLog.length"
                 class="mb-2 rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-left text-[10px] text-gray-300"
@@ -897,6 +908,12 @@ const keeperAccuserName = computed(
                         </button>
                     </template>
                     <template v-else>
+                    <blockquote
+                        v-if="latestDefense"
+                        class="mb-1.5 line-clamp-3 rounded border-l-2 border-amber-300/50 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300 italic"
+                    >
+                        “{{ latestDefense }}”
+                    </blockquote>
                     <p class="mt-0.5 text-[10px] text-gray-400">
                         {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
                         {{ requiredVotes }} needed to banish
@@ -1111,6 +1128,7 @@ const keeperAccuserName = computed(
                     Say
                 </button>
             </div>
+            </fieldset>
         </template>
 
         <!-- Player controls -->
@@ -1477,7 +1495,56 @@ const keeperAccuserName = computed(
         </template>
 
         <template v-else>
-            <p class="text-[11px] text-gray-400">
+            <template v-if="charge">
+                <p class="text-[11px] font-medium text-gray-100">
+                    {{ chargeAccuserName }} charged {{ chargeAccusedName }}
+                </p>
+                <template v-if="!charge.defended">
+                    <p class="mt-1 text-[10px] text-amber-100/80">
+                        Waiting for {{ chargeAccusedName }} to defend themselves…
+                    </p>
+                </template>
+                <template v-else>
+                    <blockquote
+                        v-if="latestDefense"
+                        class="mt-1.5 line-clamp-3 rounded border-l-2 border-amber-300/50 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300 italic"
+                    >
+                        “{{ latestDefense }}”
+                    </blockquote>
+                    <p class="mt-1 text-[10px] text-gray-400">
+                        {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
+                        {{ requiredVotes }} needed to banish
+                    </p>
+                    <div
+                        class="mt-1.5 rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300"
+                    >
+                        <div
+                            v-for="player in state.players"
+                            :key="player.id"
+                            class="flex items-center justify-between gap-2 py-0.5"
+                        >
+                            <span :class="player.alive ? '' : 'text-gray-500'">
+                                {{ player.name }}{{ player.alive ? '' : ' (out)' }}
+                            </span>
+                            <span
+                                v-if="charge.votes?.[player.id]"
+                                :class="
+                                    charge.votes[player.id].yes
+                                        ? 'font-semibold text-emerald-300'
+                                        : 'font-semibold text-rose-300'
+                                "
+                            >
+                                {{ charge.votes[player.id].yes ? 'YES' : 'NO' }}
+                                <template v-if="charge.votes[player.id].token_spent">
+                                    · final
+                                </template>
+                            </span>
+                            <span v-else class="text-gray-600">—</span>
+                        </div>
+                    </div>
+                </template>
+            </template>
+            <p v-else class="text-[11px] text-gray-400">
                 {{
                     state.status === 'finished'
                         ? `Game over${state.winner ? ` · ${winnerText(state.winner)}` : ''}`

@@ -856,7 +856,25 @@ func HowlNightViewerState(ctx context.Context, gameModel *models.Game, viewer *m
 	if err != nil {
 		return nil, err
 	}
-	snapshot := state.ViewerSnapshot(viewerPlayerID, keeper)
+	readonlyKeeper := false
+	if !keeper {
+		if viewer != nil && gameModel.UserID == viewer.ID {
+			readonlyKeeper = true
+		}
+		if state.Status == table.StatusFinished || gameModel.Status == models.StatusEnded || gameModel.Status == models.StatusFailed {
+			readonlyKeeper = true
+		}
+		if gameModel.KeeperMode == string(models.KeeperModeAI) {
+			humanSeats, err := model.Query[models.Player]().
+				WhereEq("game_id", gameModel.ID).
+				WhereEq("controller", string(models.PlayerControllerHuman)).
+				Count(ctx)
+			if err == nil && humanSeats == 0 {
+				readonlyKeeper = true
+			}
+		}
+	}
+	snapshot := state.ViewerSnapshotWithKeeperReadonly(viewerPlayerID, keeper, readonlyKeeper)
 	if gameModel.Status == models.StatusEnded || gameModel.Status == models.StatusFailed {
 		snapshot.Status = table.StatusFinished
 		snapshot.Phase = table.PhaseGameOver

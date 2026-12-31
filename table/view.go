@@ -161,3 +161,29 @@ func (g *Game) CategoryCounts() map[string]int {
 	}
 	return counts
 }
+
+func (g *Game) ViewerSnapshotWithKeeperReadonly(viewerPlayerID string, keeper, readonly bool) ViewerState {
+	state := g.ViewerSnapshot(viewerPlayerID, keeper)
+	if keeper || !readonly {
+		return state
+	}
+	state.Decisions = append([]KeeperDecision(nil), g.Decisions...)
+	state.KeeperEvents = append([]Event(nil), g.keeperEvents...)
+	state.CurrentPrompt = g.CurrentNightPrompt()
+	state.NightPrompts = append([]NightPrompt(nil), g.nightPrompts...)
+	state.NightPromptIndex = g.nightPromptIndex
+	state.PendingHunterID = g.PendingHunterID
+	for _, result := range g.privateResults {
+		state.MyResults = append(state.MyResults, ViewerResult{
+			PlayerID: result.PlayerID,
+			Role:     result.Role,
+			TargetID: result.TargetID,
+			Kind:     result.Kind,
+			Value:    result.Value,
+			Label:    result.Label,
+			False:    result.False,
+			Night:    result.Night,
+		})
+	}
+	return state
+}

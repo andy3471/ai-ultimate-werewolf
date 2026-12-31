@@ -543,6 +543,16 @@ const mySeat = computed(() => {
         ) ?? null
     );
 });
+const spectatorKeeperView = computed(
+    () =>
+        isHowlGame.value &&
+        !isHowlKeeper.value &&
+        !myHowlPlayer.value &&
+        !!howlState.value &&
+        (!!howlState.value.keeper_events?.length ||
+            !!howlState.value.current_prompt ||
+            !!howlState.value.night_prompts?.length),
+);
 const compositionCounts = computed<Record<string, number> | null>(() => {
     if (!isHowlGame.value) {
         return null;
@@ -2190,6 +2200,7 @@ function pollUntilStarted(attempts = 0) {
                             :state="howlState"
                             :viewer-player-id="currentGame.viewer_player_id"
                             :is-keeper="isHowlKeeper"
+                            :readonly-keeper="spectatorKeeperView"
                             :selected-target-id="actionTargetId"
                             :voice-enabled="voiceEnabled"
                             :keeper-mode="currentGame.keeper_mode"
