@@ -760,21 +760,30 @@ const roleBreakdown = computed(() => {
                             <button
                                 type="button"
                                 class="btn-brand-solid w-full justify-center disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
-                                :disabled="
-                                    !canSubmit || submitting || hasHumanSeats
-                                "
-                                @click="submit(true)"
+                                :disabled="!canSubmit || submitting"
+                                @click="submit(!hasHumanSeats)"
                             >
-                                {{ submitting ? 'Starting…' : 'Start game' }}
+                                {{
+                                    submitting
+                                        ? hasHumanSeats
+                                            ? 'Creating lobby…'
+                                            : 'Starting…'
+                                        : hasHumanSeats
+                                          ? 'Create lobby'
+                                          : 'Start game'
+                                }}
                             </button>
                             <p
                                 v-if="hasHumanSeats"
                                 class="text-[11px] leading-relaxed text-stone-500"
                             >
-                                Save this lobby to claim and ready human seats.
-                                Starting human-seat games comes next.
+                                Creates the lobby and seats you in the first
+                                human seat. Share the game link so other humans
+                                can claim a seat; everyone readies up, then the
+                                host starts.
                             </p>
                             <button
+                                v-else
                                 type="button"
                                 class="w-full rounded-md border border-amber-100/15 bg-transparent px-3 py-2 text-xs font-medium text-stone-300 transition hover:bg-black/30 disabled:cursor-not-allowed disabled:opacity-40"
                                 :disabled="!canSubmit || submitting"

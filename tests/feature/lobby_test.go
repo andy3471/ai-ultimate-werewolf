@@ -71,11 +71,12 @@ func TestCreateLobbyWithHumanSeats(t *testing.T) {
 		AssertOK().
 		AssertInertia("games/Show").
 		AssertProp("game.players.0.controller", "human").
-		AssertProp("game.players.0.user_id", nil).
+		AssertProp("game.players.0.user_id", user.ID).
+		AssertProp("game.players.1.user_id", nil).
 		AssertProp("game.players.2.controller", "ai")
 }
 
-func TestCreateLobbyCannotStartHumanSeatsYet(t *testing.T) {
+func TestCreateLobbyWithHumanSeatsIgnoresStartAndSeatsHost(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
 		"OPENAI_API_KEY":    "test-openai-key",
 		"ANTHROPIC_API_KEY": "",
@@ -94,16 +95,25 @@ func TestCreateLobbyCannotStartHumanSeatsYet(t *testing.T) {
 		})
 	}
 
-	client.ActingAs(&user).From("/games/create").
+	client.ActingAs(&user).WithoutRedirects().
 		PostJSON("/games", map[string]any{"players": players, "start": true}).
-		AssertStatus(422).
-		AssertInvalid("players")
-	count, err := model.Query[models.Game]().WhereEq("user_id", user.ID).Count(client.Context())
+		AssertStatus(302)
+	gameModel, err := model.Query[models.Game]().WhereEq("user_id", user.ID).First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != 0 {
-		t.Fatalf("games created = %d, want 0", count)
+	if gameModel.Status != models.StatusPending {
+		t.Fatalf("status = %s, want pending lobby", gameModel.Status)
+	}
+	seat, err := model.Query[models.Player]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("controller", string(models.PlayerControllerHuman)).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seat.UserID == nil || *seat.UserID != user.ID {
+		t.Fatalf("host seat user = %v, want %s", seat.UserID, user.ID)
 	}
 }
 

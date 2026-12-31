@@ -839,6 +839,34 @@ func findAliveTarget(ctx context.Context, game *models.Game, targetID, excludeID
 	return target, nil
 }
 
+func ClaimFirstHumanSeat(ctx context.Context, gameID string, user *models.User) error {
+	seat, err := model.Query[models.Player]().
+		WhereEq("game_id", gameID).
+		WhereEq("controller", string(models.PlayerControllerHuman)).
+		WhereNull("user_id").
+		OrderBy("order").
+		First(ctx)
+	if err != nil {
+		if isNotFound(err) {
+			return nil
+		}
+		return err
+	}
+
+	name := strings.TrimSpace(user.Name)
+	if name == "" {
+		name = "Player"
+	}
+	if runes := []rune(name); len(runes) > 30 {
+		name = string(runes[:30])
+	}
+	seat.UserID = &user.ID
+	seat.Name = name
+	seat.ReadyAt = nil
+
+	return model.Save(ctx, &seat)
+}
+
 func SubmitHumanActionTimeout(ctx context.Context, game *models.Game, player *models.Player, action string) error {
 	switch action {
 	case "discussion":

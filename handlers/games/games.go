@@ -174,13 +174,18 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("players", fmt.Sprintf("You can use at most %d expensive model(s) per game.", expensiveLimit))
 	}
 	if form.Start && hasHumanSeats(form.Players) {
-		return web.Invalid("players", "Save human-seat games as a lobby so players can claim and ready their seats first.")
+		form.Start = false
 	}
 
 	engine := game.NewEngine()
 	gameModel, err := engine.Setup.CreatePendingGame(r, user, playerSlots(form.Players))
 	if err != nil {
 		return web.Fail(err)
+	}
+	if hasHumanSeats(form.Players) {
+		if err := game.ClaimFirstHumanSeat(r, gameModel.ID, user); err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	if form.Start {
