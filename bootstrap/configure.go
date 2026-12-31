@@ -57,24 +57,57 @@ func configure(cfg *config.Config, env *config.Env) {
 }
 
 func configureFilesystems(cfg *config.Config, env *config.Env) {
-	selected := env.String("AUDIO_DISK", "")
-	if selected == "" {
-		if disk, ok := cfg.Filesystems.Disks["s3"].(config.S3Disk); ok && disk.URL != "" {
-			selected = "s3"
-		} else if disk, ok := cfg.Filesystems.Disks["public"].(config.CloudDisk); ok && disk.URL != "" {
-			selected = "public"
-		} else {
-			selected = "public"
+	if env.String("AWS_BUCKET", "") != "" {
+		cfg.Filesystems.Disks["public"] = config.S3Disk{
+			Bucket:      env.String("AWS_BUCKET", ""),
+			Region:      env.String("AWS_DEFAULT_REGION", "auto"),
+			Endpoint:    env.String("AWS_ENDPOINT", ""),
+			PathStyle:   env.Bool("AWS_USE_PATH_STYLE_ENDPOINT", false),
+			URL:         env.String("AWS_URL", ""),
+			Credentials: awsCredentials(env, "AWS_"),
+		}
+	} else {
+		cfg.Filesystems.Disks["public"] = config.LocalDisk{
+			Root:   "storage/app/public",
+			Mount:  "/storage",
+			Public: true,
 		}
 	}
-	disk, ok := cfg.Filesystems.Disks[selected]
-	if !ok {
-		return
+
+	privateBucket := env.String("AWS_PRIVATE_BUCKET", "")
+	if privateBucket != "" {
+		cfg.Filesystems.Disks["private"] = config.S3Disk{
+			Bucket:      privateBucket,
+			Region:      firstNonEmpty(env.String("AWS_PRIVATE_DEFAULT_REGION", ""), env.String("AWS_DEFAULT_REGION", ""), "auto"),
+			Endpoint:    firstNonEmpty(env.String("AWS_PRIVATE_ENDPOINT", ""), env.String("AWS_ENDPOINT", "")),
+			PathStyle:   env.Bool("AWS_PRIVATE_USE_PATH_STYLE_ENDPOINT", env.Bool("AWS_USE_PATH_STYLE_ENDPOINT", false)),
+			URL:         env.String("AWS_PRIVATE_URL", ""),
+			Credentials: awsCredentials(env, "AWS_PRIVATE_"),
+		}
+	} else {
+		cfg.Filesystems.Disks["private"] = config.LocalDisk{
+			Root:  "storage/app/private",
+			Mount: "/storage/private",
+		}
 	}
-	if _, local := disk.(config.LocalDisk); local {
-		return
+}
+
+func awsCredentials(env *config.Env, prefix string) config.AWSCredentials {
+	return config.AWSCredentials{
+		AccessKeyID:     firstNonEmpty(env.String(prefix+"ACCESS_KEY_ID", ""), env.String("AWS_ACCESS_KEY_ID", "")),
+		SecretAccessKey: firstNonEmpty(env.String(prefix+"SECRET_ACCESS_KEY", ""), env.String("AWS_SECRET_ACCESS_KEY", "")),
+		SessionToken:    env.String("AWS_SESSION_TOKEN", ""),
 	}
-	cfg.Filesystems.Disks["audio"] = disk
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+
+	return ""
 }
 
 // configureDatabase accepts the DB_CONNECTION / DB_HOST / DB_PORT / ...

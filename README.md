@@ -95,7 +95,7 @@ npm run build
 
 Docker builds are also supported via the multi-stage `Dockerfile`.
 
-Generated TTS audio is stored on the local `public` disk by default, which is wiped on redeploy. For persistent replay audio, configure S3-compatible storage (`AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and the public `AWS_URL` base for your bucket/CDN); audio then automatically uses the `s3` disk. Set `AUDIO_DISK` to choose another configured disk explicitly.
+Storage follows the same public/private bucket pattern as the other apps: configure `AWS_BUCKET` + `AWS_URL` (plus `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, optional `AWS_ENDPOINT` / `AWS_USE_PATH_STYLE_ENDPOINT`) for the public bucket used by generated TTS audio and other public files, and `AWS_PRIVATE_BUCKET` (with optional `AWS_PRIVATE_*` overrides) for the private bucket. When bucket variables are empty, both disks fall back to local storage for development. Without a configured public bucket, generated audio is lost on redeploy.
 
 Set `APP_ENV=production`, `APP_DEBUG=false`, a strong `APP_KEY`, and either `DATABASE_URL` or the original Laravel `DB_CONNECTION` / `DB_HOST` / `DB_PORT` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` variables (the Go build translates the legacy variables at runtime). Postgres is recommended; if using SQLite keep the database file on a persistent volume.
 

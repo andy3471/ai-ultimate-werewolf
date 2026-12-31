@@ -182,17 +182,11 @@ func playerSpeechInstructions(personality string) string {
 }
 
 func (s *VoiceService) storeGeneratedAudio(ctx context.Context, audio *ai.AudioResponse, directory, filename string) (string, float64, error) {
-	diskName := "public"
-	if cfg := config.From(ctx); cfg != nil {
-		if _, ok := cfg.Filesystems.Disks["audio"]; ok {
-			diskName = "audio"
-		}
-	}
-	path, err := audio.StoreAs(ctx, directory, filename, ai.Disk(diskName))
+	path, err := audio.StoreAs(ctx, directory, filename, ai.Disk("public"))
 	if err != nil {
 		return "", 0, err
 	}
-	url, err := storage.Use(diskName).URL(ctx, path)
+	url, err := storage.Use("public").URL(ctx, path)
 	if err != nil {
 		return "", 0, err
 	}

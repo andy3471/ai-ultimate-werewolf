@@ -66,31 +66,79 @@ func TestNormalizeLogChannelsHandlesLegacyLaravelChannels(t *testing.T) {
 	}
 }
 
-func TestConfigureFilesystemsSelectsS3AudioDisk(t *testing.T) {
+func TestConfigureFilesystemsConfiguresPublicAndPrivateBuckets(t *testing.T) {
 	env := config.NewEnv(map[string]string{
-		"AWS_BUCKET":            "audio-bucket",
-		"AWS_URL":               "https://media.example.com",
-		"AWS_ACCESS_KEY_ID":     "key",
-		"AWS_SECRET_ACCESS_KEY": "secret",
+		"AWS_ACCESS_KEY_ID":                   "public-key",
+		"AWS_SECRET_ACCESS_KEY":               "public-secret",
+		"AWS_BUCKET":                          "public-bucket",
+		"AWS_URL":                             "https://media.example.com",
+		"AWS_ENDPOINT":                        "https://s3.example.com",
+		"AWS_USE_PATH_STYLE_ENDPOINT":         "true",
+		"AWS_PRIVATE_BUCKET":                  "private-bucket",
+		"AWS_PRIVATE_ACCESS_KEY_ID":           "private-key",
+		"AWS_PRIVATE_SECRET_ACCESS_KEY":       "private-secret",
+		"AWS_PRIVATE_DEFAULT_REGION":          "eu-west-1",
+		"AWS_PRIVATE_USE_PATH_STYLE_ENDPOINT": "true",
 	})
 	cfg := config.FromEnv(env)
 	configureFilesystems(cfg, env)
 
-	disk, ok := cfg.Filesystems.Disks["audio"].(config.S3Disk)
+	publicDisk, ok := cfg.Filesystems.Disks["public"].(config.S3Disk)
 	if !ok {
-		t.Fatalf("audio disk = %T, want config.S3Disk", cfg.Filesystems.Disks["audio"])
+		t.Fatalf("public disk = %T, want config.S3Disk", cfg.Filesystems.Disks["public"])
 	}
-	if disk.Bucket != "audio-bucket" || disk.URL != "https://media.example.com" {
-		t.Fatalf("audio disk = %+v", disk)
+	if publicDisk.Bucket != "public-bucket" || publicDisk.URL != "https://media.example.com" || !publicDisk.PathStyle {
+		t.Fatalf("public disk = %+v", publicDisk)
+	}
+	if publicDisk.Credentials.AccessKeyID != "public-key" {
+		t.Fatalf("public credentials = %+v", publicDisk.Credentials)
+	}
+
+	privateDisk, ok := cfg.Filesystems.Disks["private"].(config.S3Disk)
+	if !ok {
+		t.Fatalf("private disk = %T, want config.S3Disk", cfg.Filesystems.Disks["private"])
+	}
+	if privateDisk.Bucket != "private-bucket" || privateDisk.Region != "eu-west-1" || !privateDisk.PathStyle {
+		t.Fatalf("private disk = %+v", privateDisk)
+	}
+	if privateDisk.Credentials.AccessKeyID != "private-key" {
+		t.Fatalf("private credentials = %+v", privateDisk.Credentials)
 	}
 }
 
-func TestConfigureFilesystemsFallsBackToPublicAudioDisk(t *testing.T) {
+func TestConfigureFilesystemsUsesPrivateCredentialsFallback(t *testing.T) {
+	env := config.NewEnv(map[string]string{
+		"AWS_ACCESS_KEY_ID":     "shared-key",
+		"AWS_SECRET_ACCESS_KEY": "shared-secret",
+		"AWS_DEFAULT_REGION":    "us-east-1",
+		"AWS_ENDPOINT":          "https://s3.example.com",
+		"AWS_BUCKET":            "public-bucket",
+		"AWS_URL":               "https://media.example.com",
+		"AWS_PRIVATE_BUCKET":    "private-bucket",
+	})
+	cfg := config.FromEnv(env)
+	configureFilesystems(cfg, env)
+
+	privateDisk, ok := cfg.Filesystems.Disks["private"].(config.S3Disk)
+	if !ok {
+		t.Fatalf("private disk = %T, want config.S3Disk", cfg.Filesystems.Disks["private"])
+	}
+	if privateDisk.Credentials.AccessKeyID != "shared-key" || privateDisk.Region != "us-east-1" || privateDisk.Endpoint != "https://s3.example.com" {
+		t.Fatalf("private disk did not inherit public AWS settings: %+v", privateDisk)
+	}
+}
+
+func TestConfigureFilesystemsFallsBackToLocalDisks(t *testing.T) {
 	env := config.NewEnv(map[string]string{})
 	cfg := config.FromEnv(env)
 	configureFilesystems(cfg, env)
 
-	if _, ok := cfg.Filesystems.Disks["audio"]; ok {
-		t.Fatal("expected audio disk to fall back to public without aliasing")
+	publicDisk, ok := cfg.Filesystems.Disks["public"].(config.LocalDisk)
+	if !ok || !publicDisk.Public || publicDisk.Mount != "/storage" {
+		t.Fatalf("public disk = %#v", cfg.Filesystems.Disks["public"])
+	}
+	privateDisk, ok := cfg.Filesystems.Disks["private"].(config.LocalDisk)
+	if !ok || privateDisk.Root != "storage/app/private" {
+		t.Fatalf("private disk = %#v", cfg.Filesystems.Disks["private"])
 	}
 }
