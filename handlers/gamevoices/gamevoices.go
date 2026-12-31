@@ -143,8 +143,9 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = game.SubmitHumanAction(r, &gameModel, &seat, game.HumanAction{
-		Type:    "discussion",
-		Message: text,
+		Type:      "discussion",
+		Message:   text,
+		Interrupt: true,
 	})
 	var actionErr *game.ActionError
 	if errors.As(err, &actionErr) {

@@ -46,11 +46,17 @@ func (e PlayerActed) BroadcastOn() []broadcast.Channel {
 
 func (PlayerActed) BroadcastAs() string { return "player.acted" }
 func (PlayerActed) BroadcastNow() bool  { return true }
+func (e PlayerActed) BroadcastWhen() bool {
+	return e.Event.IsPublic
+}
 
 func (e PlayerActed) BroadcastWith() any {
+	eventData := e.Event
+	eventData.Thinking = nil
+
 	return map[string]any{
 		"gameId": e.GameID,
-		"event":  e.Event,
+		"event":  eventData,
 	}
 }
 

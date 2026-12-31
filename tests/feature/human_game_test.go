@@ -411,3 +411,73 @@ func TestHumanTurnTimeoutProducesSafeFallbackAction(t *testing.T) {
 		t.Fatalf("event type = %s", pass.Type)
 	}
 }
+
+func TestHumanDiscussionIsFreeFlowAndPassRemainsTurnBased(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	humanUser := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.Status = models.StatusRunning
+		g.Phase = models.PhaseDayDiscussion
+		g.Round = 1
+		g.PhaseStep = 0
+	})
+	role := models.RoleVillager
+	human := client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(0)), func(p *models.Player) {
+		p.Controller = models.PlayerControllerHuman
+		p.UserID = &humanUser.ID
+		p.Role = &role
+		p.Provider = ""
+		p.ModelName = ""
+		p.Personality = ""
+	})
+	ai := client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(1)), func(p *models.Player) {
+		p.Role = &role
+	})
+	planData := db.NewJSON(map[string]any{"opening_order": []string{ai.ID}, "total_budget": 4})
+	plan := models.GameEvent{
+		GameID:   gameModel.ID,
+		Round:    1,
+		Phase:    "day_discussion",
+		Type:     "discussion_plan",
+		Data:     &planData,
+		IsPublic: false,
+	}
+	if err := model.Create(client.Context(), &plan); err != nil {
+		t.Fatal(err)
+	}
+
+	// Passing out of turn is still rejected.
+	err := game.SubmitHumanAction(client.Context(), &gameModel, &human, game.HumanAction{
+		Type: "discussion",
+		Pass: true,
+	})
+	if err == nil {
+		t.Fatal("expected out-of-turn pass to be rejected")
+	}
+
+	// Speaking is free-flowing even while an AI is expected to speak.
+	err = game.SubmitHumanAction(client.Context(), &gameModel, &human, game.HumanAction{
+		Type:      "discussion",
+		Message:   "Wait, I want to interrupt that point.",
+		Interrupt: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Refresh(&gameModel)
+	if gameModel.PhaseStep != 1 {
+		t.Fatalf("phase step = %d, want 1", gameModel.PhaseStep)
+	}
+	event, err := model.Query[models.GameEvent]().
+		WhereEq("game_id", gameModel.ID).
+		WhereEq("type", "discussion").
+		WhereEq("actor_player_id", human.ID).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Values()["message"] != "Wait, I want to interrupt that point." {
+		t.Fatalf("message = %v", event.Values()["message"])
+	}
+}

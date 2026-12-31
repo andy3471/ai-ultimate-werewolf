@@ -71,6 +71,9 @@ export function useGameChannel(
         });
 
         gameChannel.listen('.player.acted', (data: PlayerActedEvent) => {
+            if (!data.event.is_public) {
+                return;
+            }
             narrating.value = false;
             events.value.push(data.event);
             options.onEvent?.(data.event);

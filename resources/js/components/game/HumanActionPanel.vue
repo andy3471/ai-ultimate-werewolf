@@ -223,6 +223,7 @@ async function startRecording() {
         return;
     }
     localError.value = '';
+    window.dispatchEvent(new Event('werewolf:barge-in'));
     try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
             audio: true,
@@ -249,7 +250,6 @@ async function startRecording() {
         };
         mediaRecorder.start();
         recording.value = true;
-        window.dispatchEvent(new Event('werewolf:barge-in'));
     } catch {
         stopTracks();
         recording.value = false;

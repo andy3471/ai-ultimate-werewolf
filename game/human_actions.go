@@ -21,12 +21,13 @@ type ActionError struct {
 func (e *ActionError) Error() string { return e.Message }
 
 type HumanAction struct {
-	Type     string
-	Message  string
-	TargetID string
-	Vote     string
-	Pass     bool
-	Skip     bool
+	Type      string
+	Message   string
+	TargetID  string
+	Vote      string
+	Pass      bool
+	Skip      bool
+	Interrupt bool
 }
 
 func SubmitHumanAction(ctx context.Context, game *models.Game, player *models.Player, action HumanAction) error {
@@ -112,18 +113,23 @@ func submitHumanDiscussion(ctx context.Context, engine *Engine, game *models.Gam
 		return actionError("It is not the discussion phase.")
 	}
 
-	expected, err := engine.expectedDiscussionSpeaker(ctx, game)
-	if err != nil {
-		return err
-	}
-	if expected == nil || expected.ID != player.ID {
-		return actionError("It is not your turn to speak.")
+	if action.Pass {
+		expected, err := engine.expectedDiscussionSpeaker(ctx, game)
+		if err != nil {
+			return err
+		}
+		if expected == nil || expected.ID != player.ID {
+			return actionError("You can only pass when it is your turn.")
+		}
 	}
 	acted, err := hasHumanActionAtStep(ctx, game, player.ID, game.PhaseStep, "discussion", "discussion_pass")
 	if err != nil {
 		return err
 	}
-	if acted {
+	if acted && !action.Interrupt {
+		return actionError("You have already acted for this turn.")
+	}
+	if acted && action.Pass {
 		return actionError("You have already acted for this turn.")
 	}
 
