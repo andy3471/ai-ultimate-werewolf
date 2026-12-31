@@ -201,6 +201,45 @@ func GamesByStatus(ctx context.Context, viewer *models.User, status string, limi
 	return data, nil
 }
 
+func JoinableGames(ctx context.Context, viewer *models.User, limit int) ([]models.GameData, error) {
+	games, err := model.Query[models.Game]().
+		WhereEq("status", string(models.StatusPending)).
+		With("players").
+		OrderByDesc("created_at").
+		OrderByDesc("id").
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	data := make([]models.GameData, 0)
+	for i := range games {
+		gameModel := &games[i]
+		if !gameModel.HasHumanPlayers() {
+			continue
+		}
+		open := false
+		for _, player := range gameModel.Players {
+			if player.IsHuman() && player.UserID == nil {
+				open = true
+				break
+			}
+		}
+		if !open {
+			continue
+		}
+		sort.SliceStable(gameModel.Players, func(a, b int) bool {
+			return gameModel.Players[a].Order < gameModel.Players[b].Order
+		})
+		data = append(data, gameModel.ToDataFor(viewer))
+		if len(data) >= limit {
+			break
+		}
+	}
+
+	return data, nil
+}
+
 func percent(part, total int) float64 {
 	if total == 0 {
 		return 0

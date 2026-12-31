@@ -37,6 +37,7 @@ const props = withDefaults(
         stats?: HomeStats;
         liveGames?: GameData[];
         recentGames?: GameData[];
+        joinableGames?: GameData[];
     }>(),
     {
         canRegister: true,
@@ -49,13 +50,17 @@ const props = withDefaults(
         }),
         liveGames: () => [],
         recentGames: () => [],
+        joinableGames: () => [],
     },
 );
 
 const page = usePage();
 const authed = computed(() => Boolean(page.props.auth?.user));
 const hasGames = computed(
-    () => props.liveGames.length > 0 || props.recentGames.length > 0,
+    () =>
+        props.joinableGames.length > 0 ||
+        props.liveGames.length > 0 ||
+        props.recentGames.length > 0,
 );
 
 const teamStyles: Record<
@@ -350,7 +355,35 @@ function modelName(stat: ModelStat): string {
                     v-if="hasGames"
                     class="mx-auto w-full max-w-6xl px-4 pb-12 sm:px-6 lg:px-8"
                 >
-                    <div v-if="liveGames.length > 0">
+                    <div v-if="joinableGames.length > 0">
+                        <div
+                            class="mb-3 flex items-center justify-between gap-3"
+                        >
+                            <h2
+                                class="text-sm font-semibold tracking-wide text-slate-300 uppercase"
+                            >
+                                Join a game
+                            </h2>
+                            <span
+                                class="inline-flex items-center gap-1.5 text-xs text-amber-200/90"
+                            >
+                                <span
+                                    class="h-1.5 w-1.5 rounded-full bg-amber-300"
+                                />
+                                {{ joinableGames.length }} open
+                            </span>
+                        </div>
+                        <ul class="grid gap-2.5 md:grid-cols-2" role="list">
+                            <li v-for="game in joinableGames" :key="game.id">
+                                <GameCard :game="game" />
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div
+                        v-if="liveGames.length > 0"
+                        :class="joinableGames.length > 0 ? 'mt-9' : ''"
+                    >
                         <div
                             class="mb-3 flex items-center justify-between gap-3"
                         >

@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/queuetest"
 
 	"app/database/factories"
+	"app/game"
 	"app/jobs"
 	"app/models"
 	"app/tests"
@@ -221,4 +222,54 @@ func TestHumansCanJoinReadyAndLeaveLobbySeats(t *testing.T) {
 		AssertRedirect("/games/" + gameModel.ID).
 		AssertInvalid("players")
 	queued.AssertNotPushed[jobs.RunGame]()
+}
+
+func TestHomepageListsJoinableHumanLobbies(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	openLobby := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.Status = models.StatusPending
+		g.Phase = models.PhaseLobby
+	})
+	client.Create(factories.Player.For(openLobby), func(p *models.Player) {
+		p.Controller = models.PlayerControllerHuman
+		p.Provider = ""
+		p.ModelName = ""
+		p.Personality = ""
+	})
+	aiOnly := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.Status = models.StatusPending
+		g.Phase = models.PhaseLobby
+	})
+	client.Create(factories.Player.For(aiOnly))
+
+	client.Get("/").
+		AssertOK().
+		AssertInertia("Welcome").
+		AssertPropCount("joinableGames", 1).
+		AssertProp("joinableGames.0.id", openLobby.ID)
+
+	// Once the only human seat is claimed there is nothing to join.
+	claimant := client.Create(factories.User)
+	client.Create(factories.Player.For(openLobby), func(p *models.Player) {
+		p.Controller = models.PlayerControllerAI
+	})
+	seat, err := model.Query[models.Player]().
+		WhereEq("game_id", openLobby.ID).
+		WhereEq("controller", string(models.PlayerControllerHuman)).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := game.ClaimFirstHumanSeat(client.Context(), openLobby.ID, &claimant); err != nil {
+		t.Fatal(err)
+	}
+	client.Refresh(&seat)
+	if seat.UserID == nil || *seat.UserID != claimant.ID || seat.ReadyAt == nil {
+		t.Fatalf("claimed seat = %+v", seat)
+	}
+	client.Get("/").
+		AssertOK().
+		AssertInertia("Welcome").
+		AssertPropCount("joinableGames", 0)
 }

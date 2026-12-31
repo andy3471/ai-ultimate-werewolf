@@ -287,9 +287,7 @@ const playerMap = computed(() => {
     return map;
 });
 
-const isPending = computed(
-    () => currentGame.value.status === 'pending' && !currentPhase.value,
-);
+const isPending = computed(() => currentGame.value.status === 'pending');
 const showStartButton = computed(
     () => isPending.value && props.canStart && humansReadyToStart.value,
 );

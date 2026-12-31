@@ -22,11 +22,16 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	joinableGames, err := actions.JoinableGames(r, viewer, 6)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	return inertia.Render("Welcome", inertia.Props{
-		"canRegister": true,
-		"stats":       stats,
-		"liveGames":   liveGames,
-		"recentGames": recentGames,
+		"canRegister":   true,
+		"stats":         stats,
+		"liveGames":     liveGames,
+		"recentGames":   recentGames,
+		"joinableGames": joinableGames,
 	})
 }

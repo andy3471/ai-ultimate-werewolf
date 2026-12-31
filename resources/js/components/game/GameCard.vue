@@ -15,6 +15,12 @@ const props = defineProps<{
 
 const statusMeta = computed(() => gameListStatusMeta(props.game.status));
 const winner = computed(() => winnerDisplay(props.game.winner));
+const openHumanSeats = computed(
+    () =>
+        props.game.players.filter(
+            (player) => player.controller === 'human' && !player.user_id,
+        ).length,
+);
 
 function statusAccent(status: string): string {
     switch (status) {
@@ -80,6 +86,13 @@ function avatarTone(name: string): string {
                     class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
                 >
                     <span>{{ game.players.length }} players</span>
+                    <span
+                        v-if="openHumanSeats > 0"
+                        class="font-medium text-amber-200"
+                    >
+                        {{ openHumanSeats }} open
+                        {{ openHumanSeats === 1 ? 'seat' : 'seats' }}
+                    </span>
                     <span v-if="game.round > 0">Round {{ game.round }}</span>
                     <span>{{ formatDateTime(game.created_at) }}</span>
                     <span

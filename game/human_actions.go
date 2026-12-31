@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/event"
 	"go.laravel.com/model"
 
@@ -862,7 +863,8 @@ func ClaimFirstHumanSeat(ctx context.Context, gameID string, user *models.User) 
 	}
 	seat.UserID = &user.ID
 	seat.Name = name
-	seat.ReadyAt = nil
+	now := date.Now(ctx).UTC()
+	seat.ReadyAt = &now
 
 	return model.Save(ctx, &seat)
 }

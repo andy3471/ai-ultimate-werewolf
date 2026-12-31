@@ -341,7 +341,7 @@ export function gameStatusMeta(state: {
     isAbandoned: boolean;
 }): GameStatusMeta {
     if (state.isPending) {
-        return statusMeta('Lobby', 'amber');
+        return statusMeta('Waiting', 'amber');
     }
     if (state.isEnded && !state.hasWinner) {
         return statusMeta('Ended', 'amber');
@@ -359,7 +359,7 @@ export function gameStatusMeta(state: {
 export function gameListStatusMeta(status: string): GameStatusMeta {
     switch (status) {
         case 'pending':
-            return statusMeta('Lobby', 'amber');
+            return statusMeta('Waiting', 'amber');
         case 'running':
             return statusMeta('Live', 'emerald');
         case 'finished':
