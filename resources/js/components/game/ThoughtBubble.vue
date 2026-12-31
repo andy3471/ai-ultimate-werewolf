@@ -19,7 +19,7 @@ function toggle() {
     <div v-if="thinking" class="mt-2">
         <button
             type="button"
-            class="flex items-center gap-1.5 text-xs text-slate-500 transition hover:text-slate-300"
+            class="flex items-center gap-1.5 text-xs text-gray-500 transition hover:text-gray-300"
             @click="toggle()"
         >
             <svg
@@ -49,10 +49,10 @@ function toggle() {
                 v-if="expanded"
                 class="mt-2 overflow-hidden border border-white/10 bg-dark-primary/70 px-3 py-2.5"
             >
-                <div class="mb-1 text-xs font-medium text-slate-500">
+                <div class="mb-1 text-xs font-medium text-gray-500">
                     {{ playerName ? `${playerName}'s thinking` : 'Internal thinking' }}
                 </div>
-                <p class="whitespace-pre-wrap text-sm leading-relaxed text-slate-400 italic">{{ thinking }}</p>
+                <p class="whitespace-pre-wrap text-sm leading-relaxed text-gray-400 italic">{{ thinking }}</p>
             </div>
         </Transition>
     </div>

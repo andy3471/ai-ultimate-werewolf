@@ -11,6 +11,8 @@ type ViewerPlayer struct {
 	Alive            bool            `json:"alive"`
 	FinalVoteUsed    bool            `json:"final_vote_used"`
 	ChargesUsedToday int             `json:"charges_used_today"`
+	MarksmanUsed     bool            `json:"marksman_used"`
+	Effects          []Effect        `json:"effects,omitempty"`
 }
 
 type ViewerResult struct {
@@ -44,6 +46,7 @@ type ViewerState struct {
 	NightPromptIndex    int              `json:"night_prompt_index,omitempty"`
 	MyResults           []ViewerResult   `json:"my_results,omitempty"`
 	Decisions           []KeeperDecision `json:"decisions,omitempty"`
+	KeeperEvents        []Event          `json:"keeper_events,omitempty"`
 	ChargeSequence      int              `json:"charge_sequence"`
 }
 
@@ -58,11 +61,13 @@ func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
 			Alive:            player.Alive,
 			FinalVoteUsed:    player.FinalVoteUsed,
 			ChargesUsedToday: player.ChargesUsedToday,
+			MarksmanUsed:     player.MarksmanUsed,
 		}
 		switch {
 		case fullReveal:
 			viewerPlayer.Role = player.Role
 			viewerPlayer.PerceivedRole = player.PerceivedRole
+			viewerPlayer.Effects = append([]Effect(nil), player.Effects...)
 		case viewerPlayerID != "" && player.ID == viewerPlayerID:
 			viewerPlayer.Role = player.EffectiveRole()
 		}
@@ -114,6 +119,7 @@ func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
 	}
 	if keeper {
 		state.Decisions = append([]KeeperDecision(nil), g.Decisions...)
+		state.KeeperEvents = append([]Event(nil), g.keeperEvents...)
 		state.CurrentPrompt = g.CurrentNightPrompt()
 		state.NightPrompts = append([]NightPrompt(nil), g.nightPrompts...)
 		state.NightPromptIndex = g.nightPromptIndex

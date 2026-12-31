@@ -10,7 +10,14 @@ export type GameRole =
     | 'tracker'
     | 'medium'
     | 'amnesiac'
-    | 'alpha_wolf';
+    | 'alpha_wolf'
+    | 'venomfang'
+    | 'brewer'
+    | 'empath'
+    | 'marksman'
+    | 'wretch'
+    | 'outcast'
+    | 'saint';
 export type GameTeam = 'village' | 'werewolves' | 'neutral';
 export type GameEventType =
     | 'werewolf_kill'
@@ -50,6 +57,13 @@ export type PlayerData = {
     order: number;
     user_id: string | null;
     ready_at: string | null;
+    marksman_used?: boolean;
+    effects?: {
+        kind: string;
+        source_id?: string;
+        permanent?: boolean;
+        expires_night?: number;
+    }[];
 };
 
 export type GameEventData = {

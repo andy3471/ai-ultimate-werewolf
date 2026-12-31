@@ -30,15 +30,15 @@ const resetsOn = computed(() =>
             'inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border px-3 py-1.5 text-xs',
             exhausted
                 ? 'border-accent-yellow/30 bg-accent-yellow/5 text-accent-yellow'
-                : 'border-white/10 bg-white/[0.03] text-slate-400',
+                : 'border-white/10 bg-white/[0.03] text-gray-400',
         ]"
         :title="`Monthly game quota resets on ${resetsOn}`"
     >
-        <span class="font-medium text-slate-200">
+        <span class="font-medium text-gray-200">
             {{ quota.remaining }} of {{ quota.limit }}
         </span>
         <span>games left</span>
-        <span class="text-slate-600">·</span>
+        <span class="text-gray-600">·</span>
         <span>resets {{ resetsOn }}</span>
     </div>
 </template>

@@ -11,17 +11,17 @@ const props = withDefaults(
 );
 
 const phaseColors: Record<string, string> = {
-    lobby: '#1c1914',
-    night: '#11151c',
-    dawn: '#211a13',
-    day_discussion: '#161f1d',
-    day_voting: '#211614',
-    dusk: '#1f1914',
-    game_over: '#1b1914',
+    lobby: '#14110d',
+    night: '#100f13',
+    dawn: '#1d1710',
+    day_discussion: '#12130f',
+    day_voting: '#1b1411',
+    dusk: '#19140f',
+    game_over: '#14110d',
 };
 
 const backgroundColor = computed(
-    () => phaseColors[props.phase] ?? '#181612',
+    () => phaseColors[props.phase] ?? '#1a1712',
 );
 </script>
 

@@ -39,12 +39,12 @@ const mineHref = `${routes.games.index}?filter=mine`;
             >
                 <div>
                     <p
-                        class="text-[11px] font-medium tracking-[0.18em] text-slate-500 uppercase"
+                        class="text-[11px] font-medium tracking-[0.18em] text-gray-500 uppercase"
                     >
                         Tables
                     </p>
                     <h1 class="mt-1.5 page-title">Games</h1>
-                    <p class="mt-2 max-w-xl text-sm text-slate-400">
+                    <p class="mt-2 max-w-xl text-sm text-gray-400">
                         Open public lobbies, shared live tables and public
                         replays. Private games stay unlisted and are joined by
                         share link.
@@ -76,8 +76,8 @@ const mineHref = `${routes.games.index}?filter=mine`;
                     class="border-b-2 px-3 py-2 text-sm font-medium transition"
                     :class="
                         filter === 'public'
-                            ? 'border-amber-200/80 text-white'
-                            : 'border-transparent text-slate-400 hover:text-slate-200'
+                            ? 'border-accent-cyan/80 text-white'
+                            : 'border-transparent text-gray-400 hover:text-gray-200'
                     "
                 >
                     Public games
@@ -88,8 +88,8 @@ const mineHref = `${routes.games.index}?filter=mine`;
                     class="border-b-2 px-3 py-2 text-sm font-medium transition"
                     :class="
                         filter === 'mine'
-                            ? 'border-amber-200/80 text-white'
-                            : 'border-transparent text-slate-400 hover:text-slate-200'
+                            ? 'border-accent-cyan/80 text-white'
+                            : 'border-transparent text-gray-400 hover:text-gray-200'
                     "
                 >
                     My games
@@ -98,10 +98,10 @@ const mineHref = `${routes.games.index}?filter=mine`;
 
             <div
                 v-if="games.length === 0"
-                class="relative overflow-hidden border border-dashed border-white/15 bg-dark-secondary/25 px-6 py-16 text-center"
+                class="relative overflow-hidden border border-dashed border-white/15 bg-[#14110d]/60 px-6 py-16 text-center"
             >
                 <div
-                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-dark-tertiary text-slate-400"
+                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-dark-tertiary text-gray-400"
                 >
                     <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -131,7 +131,7 @@ const mineHref = `${routes.games.index}?filter=mine`;
                             : 'No tables yet'
                     }}
                 </h2>
-                <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">
+                <p class="mx-auto mt-2 max-w-md text-sm text-gray-400">
                     Start a lobby, share the link with friends, and let the
                     night begin.
                 </p>
@@ -149,7 +149,7 @@ const mineHref = `${routes.games.index}?filter=mine`;
 
             <template v-else>
                 <div
-                    class="mb-3 flex items-center justify-between gap-3 text-xs text-slate-500"
+                    class="mb-3 flex items-center justify-between gap-3 text-xs text-gray-500"
                 >
                     <span
                         >{{ games.length }}

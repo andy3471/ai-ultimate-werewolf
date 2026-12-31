@@ -34,6 +34,7 @@ type NightResult struct {
 }
 
 func (g *Game) beginNight() {
+	g.clearExpiredEffects()
 	g.nightPrompts = nil
 	g.nightPromptIndex = 0
 	g.nightChoices = map[string]nightChoice{}
@@ -55,7 +56,7 @@ func (g *Game) beginNight() {
 			if roleID == settings.RoleMedium && len(targetIDs) == 0 {
 				continue
 			}
-			canSkip := roleID == settings.RoleMedium || roleID == settings.RoleAlphaWolf || len(targetIDs) == 0
+			canSkip := roleID == settings.RoleMedium || roleID == settings.RoleAlphaWolf || roleID == settings.RoleEmpath || len(targetIDs) == 0
 			g.nightPrompts = append(g.nightPrompts, NightPrompt{
 				PlayerID:   player.ID,
 				PlayerName: player.Name,
@@ -71,6 +72,9 @@ func (g *Game) beginNight() {
 }
 
 func (g *Game) nightTargetIDs(player *Player, roleID settings.RoleID) []string {
+	if roleID == settings.RoleEmpath {
+		return nil
+	}
 	if roleID == settings.RoleMedium {
 		ids := make([]string, 0)
 		for _, other := range g.sortedPlayers() {
@@ -108,6 +112,12 @@ func nightPromptText(roleID settings.RoleID) string {
 		return "Choose a living player to kill."
 	case settings.RoleAlphaWolf:
 		return "Choose a living player to curse, or skip."
+	case settings.RoleVenomfang:
+		return "Choose a living player to poison tonight."
+	case settings.RoleBrewer:
+		return "Choose a living player to make drunk tonight."
+	case settings.RoleEmpath:
+		return "Wake and sense how many of your living neighbours are Pack."
 	default:
 		return "Choose a target."
 	}
@@ -146,6 +156,11 @@ func (g *Game) SubmitNightAction(playerID, targetID string) error {
 		if prompt.Role == settings.RoleAlphaWolf {
 			player.AlphaUsed = true
 		}
+		targetName := targetID
+		if target := g.findPlayer(targetID); target != nil {
+			targetName = target.Name
+		}
+		g.addKeeperEvent("keeper_action", playerID, targetID, fmt.Sprintf("%s woke as %s and chose %s.", player.Name, g.roleName(prompt.Role), targetName), map[string]any{"role": string(prompt.Role)})
 	}
 	g.nightPromptIndex++
 	return nil
@@ -167,6 +182,9 @@ func (g *Game) SkipNightAction(playerID string) error {
 	}
 
 	g.nightChoices[playerID] = nightChoice{Skipped: true}
+	if player := g.findPlayer(playerID); player != nil {
+		g.addKeeperEvent("keeper_action", playerID, "", fmt.Sprintf("%s woke as %s and did not act.", player.Name, g.roleName(prompt.Role)), map[string]any{"role": string(prompt.Role)})
+	}
 	g.nightPromptIndex++
 	return nil
 }
@@ -183,14 +201,42 @@ func (g *Game) ResolveNight(ctx context.Context) (NightResult, error) {
 		return NightResult{}, fmt.Errorf("night actions are still pending")
 	}
 
-	blocked := map[string]bool{}
+	blockedNow := map[string]bool{}
 	for _, player := range g.sortedPlayers() {
-		if player.Role != settings.RoleAlphaWolf {
+		if g.playerHasActiveEffect(player) {
+			blockedNow[player.ID] = true
+		}
+	}
+	blocked := map[string]bool{}
+	for _, prompt := range g.nightPrompts {
+		actor := g.findPlayer(prompt.PlayerID)
+		if actor == nil {
 			continue
 		}
-		choice := g.nightChoices[player.ID]
-		if !choice.Skipped && choice.TargetID != "" {
-			blocked[choice.TargetID] = true
+		if blockedNow[actor.ID] {
+			blocked[actor.ID] = true
+			continue
+		}
+		choice := g.nightChoices[actor.ID]
+		if choice.Skipped || choice.TargetID == "" {
+			continue
+		}
+		target := g.findPlayer(choice.TargetID)
+		if target == nil {
+			continue
+		}
+		switch actor.Role {
+		case settings.RoleAlphaWolf:
+			blockedNow[target.ID] = true
+			g.addKeeperEvent("keeper_effect", actor.ID, target.ID, fmt.Sprintf("%s cursed %s.", actor.Name, target.Name), map[string]any{"effect": "cursed"})
+		case settings.RoleVenomfang:
+			g.applyEffect(target, EffectPoisoned, actor.ID, false)
+			blockedNow[target.ID] = true
+			g.addKeeperEvent("keeper_effect", actor.ID, target.ID, fmt.Sprintf("%s poisoned %s.", actor.Name, target.Name), map[string]any{"effect": string(EffectPoisoned)})
+		case settings.RoleBrewer:
+			g.applyEffect(target, EffectDrunk, actor.ID, false)
+			blockedNow[target.ID] = true
+			g.addKeeperEvent("keeper_effect", actor.ID, target.ID, fmt.Sprintf("%s made %s Drunk.", actor.Name, target.Name), map[string]any{"effect": string(EffectDrunk)})
 		}
 	}
 
@@ -223,15 +269,20 @@ func (g *Game) ResolveNight(ctx context.Context) (NightResult, error) {
 
 	infoResults := make([]InfoResult, 0)
 	for _, player := range g.sortedPlayers() {
-		choice := g.nightChoices[player.ID]
-		if choice.Skipped || choice.TargetID == "" {
-			continue
-		}
 		roleID := player.EffectiveRole()
-		if roleID != settings.RoleSeer && roleID != settings.RoleTracker && roleID != settings.RoleMedium {
+		targetID := ""
+		switch roleID {
+		case settings.RoleSeer, settings.RoleTracker, settings.RoleMedium:
+			choice := g.nightChoices[player.ID]
+			if choice.Skipped || choice.TargetID == "" {
+				continue
+			}
+			targetID = choice.TargetID
+		case settings.RoleEmpath:
+		default:
 			continue
 		}
-		result, err := g.resolveInfoResult(ctx, player, roleID, choice.TargetID, blocked[player.ID])
+		result, err := g.resolveInfoResult(ctx, player, roleID, targetID, blocked[player.ID])
 		if err != nil {
 			return NightResult{}, err
 		}
@@ -250,6 +301,9 @@ func (g *Game) ResolveNight(ctx context.Context) (NightResult, error) {
 	}
 	if len(deaths) == 0 {
 		g.addEvent("no_death", "", "", "Dawn breaks with no deaths.", nil)
+	}
+	for _, deathID := range deaths {
+		g.applyWretchCurse(g.findPlayer(deathID))
 	}
 
 	g.Phase = PhaseDawn
@@ -287,18 +341,25 @@ func (g *Game) resolveInfoResult(ctx context.Context, player *Player, roleID set
 				return InfoResult{}, err
 			}
 			value := "village"
-			label := "Village-aligned"
-			if g.teamFor(target.Role) == settings.TeamPack {
+			label := "No shadow clings to them"
+			if g.hasShadowReading(target) {
 				value = "pack"
-				label = "Pack-aligned"
+				label = "A shadow hangs over them"
 			}
 			return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "seer", Value: value, Label: label, Night: g.Night}, nil
 		case settings.RoleTracker:
+			target, err := g.requirePlayer(targetID)
+			if err != nil {
+				return InfoResult{}, err
+			}
+			if g.unclearTrail(target) {
+				return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "tracker", Value: "unclear", Label: "The trail is hard to read", Night: g.Night}, nil
+			}
 			value := "did_not_wake"
-			label := "Did not wake during the night"
+			label := "They did not stir"
 			if g.nightWoke[targetID] {
 				value = "woke"
-				label = "Woke during the night"
+				label = "They left tracks in the night"
 			}
 			return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "tracker", Value: value, Label: label, Night: g.Night}, nil
 		case settings.RoleMedium:
@@ -306,7 +367,21 @@ func (g *Game) resolveInfoResult(ctx context.Context, player *Player, roleID set
 			if err != nil {
 				return InfoResult{}, err
 			}
-			return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "medium", Value: string(target.Role), Label: g.roleName(target.Role), Night: g.Night}, nil
+			value := "quiet"
+			label := "They rested quietly"
+			if g.roleActsAtNight(target.EffectiveRole()) {
+				value = "walked"
+				label = "They walked in the night"
+			}
+			return InfoResult{PlayerID: player.ID, Role: roleID, TargetID: targetID, Kind: "medium", Value: value, Label: label, Night: g.Night}, nil
+		case settings.RoleEmpath:
+			value := "clear"
+			label := "Your neighbours seem clear"
+			if g.empathHasShadowNeighbour(player) {
+				value = "shadow"
+				label = "A shadow touches your neighbours"
+			}
+			return InfoResult{PlayerID: player.ID, Role: roleID, Kind: "empath", Value: value, Label: label, Night: g.Night}, nil
 		}
 	}
 
@@ -339,20 +414,28 @@ func (g *Game) infoOptions(roleID settings.RoleID) []RulingOption {
 	switch roleID {
 	case settings.RoleSeer:
 		return []RulingOption{
-			{Key: "pack", Label: "Pack-aligned"},
-			{Key: "village", Label: "Village-aligned"},
+			{Key: "pack", Label: "A shadow hangs over them"},
+			{Key: "village", Label: "No shadow clings to them"},
+			{Key: "unclear", Label: "The omen is clouded"},
 		}
 	case settings.RoleTracker:
 		return []RulingOption{
-			{Key: "woke", Label: "Woke during the night"},
-			{Key: "did_not_wake", Label: "Did not wake during the night"},
+			{Key: "woke", Label: "They left tracks in the night"},
+			{Key: "did_not_wake", Label: "They did not stir"},
+			{Key: "unclear", Label: "The trail is hard to read"},
 		}
 	case settings.RoleMedium:
-		options := make([]RulingOption, 0, len(g.Setting.Roles))
-		for _, role := range g.Setting.Roles {
-			options = append(options, RulingOption{Key: string(role.ID), Label: role.Name})
+		return []RulingOption{
+			{Key: "walked", Label: "They walked in the night"},
+			{Key: "quiet", Label: "They rested quietly"},
+			{Key: "silent", Label: "The grave gives no answer"},
 		}
-		return options
+	case settings.RoleEmpath:
+		return []RulingOption{
+			{Key: "shadow", Label: "A shadow touches your neighbours"},
+			{Key: "clear", Label: "Your neighbours seem clear"},
+			{Key: "unclear", Label: "The sense is clouded"},
+		}
 	default:
 		return nil
 	}

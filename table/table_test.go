@@ -365,8 +365,8 @@ func TestTrackerAndMediumActions(t *testing.T) {
 	}
 	results := game.PrivateResultsFor("p3")
 	last := results[len(results)-1]
-	if last.Value != string(testPassiveRole) || last.Label != "Tester" {
-		t.Fatalf("medium result = %+v", last)
+	if last.Value != "quiet" || last.Label != "They rested quietly" {
+		t.Fatalf("medium hint = %+v", last)
 	}
 	trackerNight2 := game.PrivateResultsFor("p2")
 	if len(trackerNight2) != 2 || trackerNight2[1].Value != "woke" {
@@ -566,5 +566,224 @@ func TestPackWinsWhenTwoPlayersRemain(t *testing.T) {
 	}
 	if game.Status != StatusFinished || game.Phase != PhaseGameOver || game.Winner != settings.TeamPack {
 		t.Fatalf("game state = %s %s %s", game.Status, game.Phase, game.Winner)
+	}
+}
+
+func TestBrewerDrunkBlocksInformationWithKeeperRuling(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		settings.RoleBrewer,
+		settings.RoleOutcast,
+	}
+	keeperCalls := 0
+	keeper := KeeperFunc(func(_ context.Context, ruling Ruling) (string, error) {
+		if ruling.Kind == "info_result" {
+			keeperCalls++
+			return "pack", nil
+		}
+		return ruling.Options[0].Key, nil
+	})
+	game, players := newTestGame(t, roles, keeper)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "p3",
+		"p3": "p5",
+		"p4": "p2",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	if !game.playerHasActiveEffect(players["p2"]) {
+		t.Fatal("brewer target should be drunk")
+	}
+	if len(players["p2"].Effects) != 1 || players["p2"].Effects[0].Kind != EffectDrunk || players["p2"].Effects[0].Permanent {
+		t.Fatalf("seer effects = %+v", players["p2"].Effects)
+	}
+	results := game.PrivateResultsFor("p2")
+	if len(results) != 1 || !results[0].False || results[0].Kind != "seer" {
+		t.Fatalf("drunk seer result = %+v", results)
+	}
+	if keeperCalls != 1 {
+		t.Fatalf("keeper calls = %d, want 1", keeperCalls)
+	}
+}
+
+func TestVenomfangPoisonBlocksBodyguardAndBrewerStacks(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleVenomfang,
+		settings.RoleBodyguard,
+		settings.RoleBrewer,
+		settings.RoleSeer,
+	}
+	game, players := newTestGame(t, roles, nil)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "p3",
+		"p3": "p4",
+		"p4": "p5",
+		"p5": "p1",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	if !game.playerHasActiveEffect(players["p3"]) {
+		t.Fatal("bodyguard should be poisoned")
+	}
+	if players["p4"].Alive {
+		t.Fatal("poisoned bodyguard should not save the brewer")
+	}
+	if players["p5"].Effects[0].Kind != EffectDrunk {
+		t.Fatalf("seer effects = %+v", players["p5"].Effects)
+	}
+}
+
+func TestWretchDeathSecretlyCursesOneLivingPlayerPermanently(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		settings.RoleWretch,
+		settings.RoleHunter,
+	}
+	game, players := newTestGame(t, roles, nil)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "p1",
+		"p3": "p2",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	if players["p4"].Alive {
+		t.Fatal("wretch should be dead")
+	}
+	cursed := 0
+	for id, player := range players {
+		if id == "p4" || !player.Alive {
+			continue
+		}
+		if len(player.Effects) == 0 {
+			continue
+		}
+		cursed++
+		if player.Effects[0].Kind != EffectDrunk || !player.Effects[0].Permanent {
+			t.Fatalf("curse effects on %s = %+v", id, player.Effects)
+		}
+	}
+	if cursed != 1 {
+		t.Fatalf("cursed living players = %d, want exactly 1 secret target", cursed)
+	}
+}
+
+func TestAmbiguousSeerTrackerEmpathHints(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSeer,
+		settings.RoleTracker,
+		settings.RoleEmpath,
+		settings.RoleOutcast,
+	}
+	game, players := newTestGame(t, roles, nil)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "p5",
+		"p3": "p5",
+		"p4": "",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	seer := game.PrivateResultsFor("p2")
+	if len(seer) != 1 || seer[0].Value != "pack" || seer[0].Label != "A shadow hangs over them" {
+		t.Fatalf("seer outcast hint = %+v", seer)
+	}
+	tracker := game.PrivateResultsFor("p3")
+	if len(tracker) != 1 || tracker[0].Value != "unclear" || tracker[0].Label != "The trail is hard to read" {
+		t.Fatalf("tracker outcast hint = %+v", tracker)
+	}
+	if !game.hasShadowReading(players["p5"]) {
+		t.Fatal("outcast should register as shadow")
+	}
+}
+
+func TestMarksmanShotMissesVillageOncePerGame(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleMarksman,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		settings.RoleWretch,
+	}
+	game, players := newTestGame(t, roles, nil)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "",
+		"p3": "p1",
+		"p4": "p1",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	if game.PendingHunterID != "" {
+		t.Fatalf("unexpected pending hunter %q", game.PendingHunterID)
+	}
+	if err := game.StartDay(context.Background()); err != nil {
+		t.Fatalf("StartDay: %v", err)
+	}
+	if err := game.MarksmanShot(context.Background(), "p2", "p3"); err != nil {
+		t.Fatalf("MarksmanShot miss: %v", err)
+	}
+	if !players["p2"].MarksmanUsed {
+		t.Fatal("shot should be spent")
+	}
+	if !players["p3"].Alive {
+		t.Fatal("village target should survive the miss")
+	}
+	if err := game.MarksmanShot(context.Background(), "p2", "p1"); err == nil {
+		t.Fatal("second marksman shot should fail")
+	}
+}
+
+func TestSaintBanishedHandsPackWin(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSaint,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		settings.RoleWretch,
+	}
+	game, _ := newTestGame(t, roles, nil)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "",
+		"p3": "p1",
+		"p4": "p1",
+	})
+	if _, err := game.ResolveNight(context.Background()); err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	if err := game.StartDay(context.Background()); err != nil {
+		t.Fatalf("StartDay: %v", err)
+	}
+	if err := game.OpenCharge(context.Background(), "p3", "p2"); err != nil {
+		t.Fatalf("OpenCharge: %v", err)
+	}
+	for _, voter := range []string{"p1", "p3", "p5"} {
+		if err := game.CastVote(context.Background(), voter, true); err != nil {
+			t.Fatalf("CastVote: %v", err)
+		}
+	}
+	result, err := game.ResolveCharge(context.Background())
+	if err != nil {
+		t.Fatalf("ResolveCharge: %v", err)
+	}
+	if !result.Passed || result.Winner != settings.TeamPack || !result.GameOver {
+		t.Fatalf("saint result = %+v", result)
+	}
+	if game.Status != StatusFinished || game.Phase != PhaseGameOver || game.Winner != settings.TeamPack {
+		t.Fatalf("state = %s/%s/%s", game.Status, game.Phase, game.Winner)
 	}
 }

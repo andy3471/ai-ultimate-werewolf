@@ -25,7 +25,7 @@ const info = computed(() => roleMeta(props.role));
         >
             <div class="mb-1 flex items-center gap-2">
                 <span
-                    class="text-xs font-semibold text-slate-400"
+                    class="text-xs font-semibold text-gray-400"
                     aria-hidden="true"
                     >{{ info.mark }}</span
                 >
@@ -34,7 +34,7 @@ const info = computed(() => roleMeta(props.role));
                     info.team
                 }}</span>
             </div>
-            <p class="text-xs leading-relaxed text-slate-400">
+            <p class="text-xs leading-relaxed text-gray-400">
                 {{ info.short }}
             </p>
         </div>

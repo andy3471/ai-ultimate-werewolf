@@ -21,6 +21,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/settings"
 )
 
 func Options() laravel.Options {
@@ -70,5 +71,6 @@ func share(r *web.Request) (inertia.Props, error) {
 		"auth.user":   models.CurrentUser(r),
 		"status":      r.Session().Get("status"),
 		"sidebarOpen": sidebarOpen,
+		"settings":    settings.AllPublic(),
 	}, nil
 }

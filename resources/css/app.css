@@ -12,19 +12,20 @@
     --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
     --font-marker: 'Permanent Marker', cursive;
 
-    --color-dark-primary: #06060b;
-    --color-dark-secondary: #12101a;
-    --color-dark-tertiary: #1c1826;
+    --color-dark-primary: #0b0a08;
+    --color-dark-secondary: #14110d;
+    --color-dark-tertiary: #1e1913;
 
-    --color-moon: #d7e0ef;
-    --color-ember: #c45c26;
-    --color-blood: #c41e3a;
-    --color-mist: #8b93a7;
+    --color-moon: #f2e7d3;
+    --color-ember: #c98c3f;
+    --color-blood: #c2473a;
+    --color-mist: #a79e91;
 
-    --color-accent-blue: #7b93c9;
-    --color-accent-cyan: #8aa4c7;
-    --color-accent-orange: #c45c26;
-    --color-accent-pink: #9b1d3a;
+    --color-accent-blue: #8aa4c7;
+    --color-accent-cyan: #d6b270;
+    --color-accent-purple: #8b5cf6;
+    --color-accent-orange: #c98c3f;
+    --color-accent-pink: #c2473a;
     --color-accent-yellow: #e8c47a;
 
     --radius-lg: var(--radius);
@@ -123,39 +124,39 @@
 }
 
 .dark {
-    --background: #06060b;
-    --foreground: #e8ecf4;
-    --card: #12101a;
-    --card-foreground: #e8ecf4;
-    --popover: #12101a;
-    --popover-foreground: #e8ecf4;
-    --primary: #e8ecf4;
-    --primary-foreground: #06060b;
-    --secondary: #1c1826;
-    --secondary-foreground: #e8ecf4;
-    --muted: #1c1826;
-    --muted-foreground: #8b93a7;
-    --accent: #1c1826;
-    --accent-foreground: #e8ecf4;
-    --destructive: #b91c1c;
+    --background: #0b0a08;
+    --foreground: #f2e7d3;
+    --card: #14110d;
+    --card-foreground: #f2e7d3;
+    --popover: #14110d;
+    --popover-foreground: #f2e7d3;
+    --primary: #f2e7d3;
+    --primary-foreground: #0b0a08;
+    --secondary: #1e1913;
+    --secondary-foreground: #f2e7d3;
+    --muted: #1e1913;
+    --muted-foreground: #a79e91;
+    --accent: #1e1913;
+    --accent-foreground: #f2e7d3;
+    --destructive: #b9473b;
     --destructive-foreground: #ffffff;
-    --border: rgba(215, 224, 239, 0.12);
-    --input: rgba(215, 224, 239, 0.14);
-    --ring: #7b93c9;
+    --border: rgba(232, 212, 180, 0.14);
+    --input: rgba(232, 212, 180, 0.16);
+    --ring: #d6b270;
     --chart-1: #3b82f6;
     --chart-2: #06b6d4;
     --chart-3: #f2059f;
     --chart-4: #f2e205;
     --chart-5: #f97316;
-    --sidebar-background: #0a0a0f;
-    --sidebar-foreground: #f3f4f6;
-    --sidebar-primary: #06b6d4;
-    --sidebar-primary-foreground: #0a0a0f;
-    --sidebar-accent: #1e293b;
-    --sidebar-accent-foreground: #f3f4f6;
-    --sidebar-border: rgba(255, 255, 255, 0.1);
-    --sidebar-ring: #7b93c9;
-    --sidebar: #06060b;
+    --sidebar-background: #0d0c0a;
+    --sidebar-foreground: #f2e7d3;
+    --sidebar-primary: #d6b270;
+    --sidebar-primary-foreground: #1b1610;
+    --sidebar-accent: #1e1913;
+    --sidebar-accent-foreground: #f2e7d3;
+    --sidebar-border: rgba(232, 212, 180, 0.12);
+    --sidebar-ring: #d6b270;
+    --sidebar: #0b0a08;
 }
 
 @utility page-title {
@@ -167,26 +168,26 @@
 }
 
 @utility btn-brand {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-white/25 px-4 py-2.5 text-sm font-medium text-gray-100 transition-colors duration-200;
-    @apply hover:border-white/50 hover:bg-white/5;
-    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blood;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-accent-cyan/60 px-4 py-2.5 text-sm font-medium text-accent-cyan transition-colors duration-200;
+    @apply hover:border-accent-cyan hover:bg-accent-cyan hover:text-[#1b1610];
+    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan;
 }
 
 @utility btn-brand-solid {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-white bg-white px-4 py-2.5 text-sm font-medium text-dark-primary transition-colors duration-200;
-    @apply hover:bg-gray-100;
-    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blood;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-accent-cyan bg-accent-cyan px-4 py-2.5 text-sm font-medium text-[#1b1610] transition-colors duration-200;
+    @apply hover:bg-accent-cyan/90;
+    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan;
 }
 
 @utility btn-brand-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium text-slate-300 transition-colors duration-200;
-    @apply hover:text-white;
-    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blood;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium text-gray-300 transition-colors duration-200;
+    @apply hover:text-accent-cyan;
+    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan;
 }
 
 @utility field-brand {
-    @apply w-full rounded-md border border-white/10 bg-dark-tertiary/80 px-3 py-2 text-sm text-gray-100 placeholder:text-slate-500;
-    @apply focus:border-white/25 focus:outline-none focus:ring-1 focus:ring-blood/40;
+    @apply w-full rounded-md border border-white/10 bg-dark-tertiary/80 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500;
+    @apply focus:border-accent-cyan/50 focus:outline-none focus:ring-1 focus:ring-accent-cyan/40;
 }
 
 @utility surface-panel {
@@ -194,7 +195,7 @@
 }
 
 @utility link-quiet {
-    @apply text-slate-300 underline-offset-4 transition hover:text-white hover:underline;
+    @apply text-gray-300 underline-offset-4 transition hover:text-accent-cyan hover:underline;
 }
 
 @layer base {
@@ -208,14 +209,14 @@
     }
 
     :focus-visible {
-        outline: 2px solid var(--color-blood);
+        outline: 2px solid var(--color-accent-cyan);
         outline-offset: 2px;
     }
 }
 
 @layer components {
     .brand-logo {
-        @apply inline-block font-marker text-blood;
+        @apply inline-block font-marker text-accent-pink;
         line-height: 1.2;
         padding-block: 0.12em;
         overflow: visible;
@@ -272,8 +273,8 @@
         top: 0.75rem;
         z-index: 200;
         border-radius: 0.375rem;
-        background: #c41e3a;
-        color: #f3f4f6;
+        background: #d6b270;
+        color: #1b1610;
         padding: 0.5rem 1rem;
         font-weight: 600;
     }
@@ -298,14 +299,14 @@
 }
 
 ::-webkit-scrollbar-track {
-    background: #06060b;
+    background: #0b0a08;
 }
 
 ::-webkit-scrollbar-thumb {
     border-radius: 8px;
-    background: rgba(148, 163, 184, 0.35);
+    background: rgba(214, 178, 112, 0.3);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(148, 163, 184, 0.55);
+    background: rgba(214, 178, 112, 0.5);
 }

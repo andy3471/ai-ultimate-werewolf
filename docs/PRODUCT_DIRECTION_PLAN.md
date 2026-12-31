@@ -3,7 +3,7 @@
 ## Current product
 - Name: **Werewolves & Other Monsters**.
 - First Setting: **Howl Night — Werewolves** (`starter-werewolves`).
-- Tone: camp movie-poster social deduction; human-first tables with optional AI seats, AI Keeper, privacy links and spectator/watch modes.
+- Tone: camp movie-poster social deduction with friends; optional AI fill is a small bonus feature, alongside privacy links and spectator/watch modes.
 - Avoid BOTC/Bezier-specific names and wording. Rules, roles and Setting names stay original/generic.
 
 ## Role and cast pillars
@@ -11,10 +11,12 @@
 - **No duplicate roles**: each role has at most one copy in a legal cast.
 - **Public script, hidden cast**: the full Setting roster is visible to everyone; only the Keeper knows and chooses which legal cast is in play.
 - **Keeper-chosen cast**: human Keepers pick from legal role options grouped as Pack, Village and Misled with recommended type counts; AI Keepers may choose a legal cast themselves.
-- **Howl Night roster (5–8 players)**:
-  - Pack: Werewolf, Alpha Wolf.
-  - Village: Seer, Bodyguard, Tracker, Medium, Hunter.
-  - Misled: Amnesiac (Village-aligned, receives plausible false results).
+- **Howl Night roster (5–10 players)**:
+  - Pack: Werewolf, Alpha Wolf, Venomfang.
+  - Village: Seer, Bodyguard, Tracker, Medium, Hunter, Brewer, Empath, Marksman.
+  - Misled: Amnesiac, Wretch, Outcast, Saint.
+- **Effects**: Drunk and Poisoned make abilities fail and give plausible false information; Keeper sees effects, players usually do not. Brewer and Venomfang hand out timed effects; Wretch lets the Keeper secretly make one living player permanently Drunk when dying; Alpha Wolf curses a single night.
+- **Ambiguous information**: Seer gets a shadow/clear omen rather than an exact alignment check; Tracker can get unclear trails; Medium only learns whether a dead player had a night action; Empath only learns whether a neighbour carries a shadow; Outcast misregisters as Pack.
 - **Role families**: Pack red, Village sky blue, Misled indigo-blue.
 
 ## Current Howl Night rules
@@ -47,9 +49,9 @@
 - Howl events are persisted as game events and broadcast like classic events so log/replay/voice transcript stay consistent.
 
 ## Art and branding
-- Homepage uses the Werewolves & Other Monsters brand, Howl Night featured Setting, placeholder poster and watermarked role icons.
-- Every generated SVG/poster is visibly watermarked `AI PLACEHOLDER` / `PLACEHOLDER`, carries `data-asset-status="ai-placeholder"` where applicable, and is tracked in `resources/art/manifest.json` with `status: ai-placeholder`, `ai_generated: true`, `replacement_required: true`.
-- Placeholder assets must be replaced before launch; tests verify watermark and manifest tracking.
+- Homepage uses the Werewolves & Other Monsters red-marker brand with a warm camp-film palette (red brand, yellow/gold accents, dark warm panels) and a CSS typographic Howl Night poster.
+- Visible AI-placeholder labels, watermarked placeholder files and the old art manifest were removed so the UI does not read as AI-generated; role marks use monogram badges instead of generated icon files.
+- If generated art is ever reintroduced, it must be visibly watermarked as a replaceable AI placeholder and tracked for replacement before launch.
 
 ## Verification checklist
 - Go unit/feature tests for table engine, Howl Keeper API, player action endpoints, viewer filtering, AI Keeper full loop, voice transcription into Howl, homepage branding and watermark manifest.

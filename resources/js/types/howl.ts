@@ -1,5 +1,12 @@
 import type { GameRole } from './game';
 
+export type HowlEffect = {
+    kind: 'drunk' | 'poisoned' | string;
+    source_id?: string;
+    permanent?: boolean;
+    expires_night?: number;
+};
+
 export type HowlPlayer = {
     id: string;
     name: string;
@@ -9,6 +16,8 @@ export type HowlPlayer = {
     alive: boolean;
     final_vote_used: boolean;
     charges_used_today: number;
+    marksman_used: boolean;
+    effects?: HowlEffect[];
 };
 
 export type HowlEvent = {
@@ -67,6 +76,7 @@ export type HowlState = {
     winner?: string;
     players: HowlPlayer[];
     events: HowlEvent[];
+    keeper_events?: HowlEvent[];
     active_charge?: HowlCharge | null;
     banishment_used_today: boolean;
     pending_hunter: boolean;

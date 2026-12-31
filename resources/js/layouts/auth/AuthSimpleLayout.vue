@@ -33,7 +33,7 @@ defineProps<{
                     </div>
                 </div>
                 <div
-                    class="text-gray-100 [&_.text-muted-foreground]:text-mist [&_a]:text-moon [&_a]:underline [&_a]:underline-offset-4 [&_label]:text-slate-300"
+                    class="text-gray-100 [&_.text-muted-foreground]:text-mist [&_a]:text-moon [&_a]:underline [&_a]:underline-offset-4 [&_label]:text-gray-300"
                 >
                     <slot />
                 </div>

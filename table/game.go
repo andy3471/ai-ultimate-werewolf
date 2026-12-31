@@ -50,6 +50,8 @@ type Player struct {
 	AlphaUsed           bool            `json:"alpha_used"`
 	MediumUsed          bool            `json:"medium_used"`
 	BodyguardLastTarget string          `json:"bodyguard_last_target,omitempty"`
+	MarksmanUsed        bool            `json:"marksman_used,omitempty"`
+	Effects             []Effect        `json:"effects,omitempty"`
 }
 
 func (p *Player) EffectiveRole() settings.RoleID {
@@ -114,6 +116,7 @@ type Game struct {
 	nightPromptIndex int
 	nightChoices     map[string]nightChoice
 	nightWoke        map[string]bool
+	keeperEvents     []Event
 	eventSequence    int
 }
 
@@ -315,6 +318,21 @@ func (g *Game) RoleReveal() []RoleRevealEntry {
 func (g *Game) addEvent(eventType, actorID, targetID, message string, data map[string]any) {
 	g.eventSequence++
 	g.Events = append(g.Events, Event{
+		Sequence: g.eventSequence,
+		Phase:    g.Phase,
+		Night:    g.Night,
+		Day:      g.Day,
+		Type:     eventType,
+		ActorID:  actorID,
+		TargetID: targetID,
+		Message:  message,
+		Data:     data,
+	})
+}
+
+func (g *Game) addKeeperEvent(eventType, actorID, targetID, message string, data map[string]any) {
+	g.eventSequence++
+	g.keeperEvents = append(g.keeperEvents, Event{
 		Sequence: g.eventSequence,
 		Phase:    g.Phase,
 		Night:    g.Night,

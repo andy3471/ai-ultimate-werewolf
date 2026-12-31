@@ -17,7 +17,7 @@ export function providerLabel(provider: string): string {
 }
 
 export function providerColor(provider: string): string {
-    return providerColors[provider] ?? 'text-slate-500';
+    return providerColors[provider] ?? 'text-gray-500';
 }
 
 function titleWord(word: string): string {
@@ -62,7 +62,7 @@ export const PHASE_META: Record<string, PhaseMeta> = {
     lobby: {
         label: 'Lobby',
         mark: 'Lobby',
-        bg: 'bg-[#1c1914]',
+        bg: 'bg-[#1a1712]',
         description: 'Waiting for game to start...',
     },
     night: {
@@ -98,7 +98,7 @@ export const PHASE_META: Record<string, PhaseMeta> = {
     game_over: {
         label: 'Game Over',
         mark: 'End',
-        bg: 'bg-[#1b1914]',
+        bg: 'bg-[#1a1712]',
         description: 'The game has ended.',
     },
 };
@@ -108,7 +108,7 @@ export function phaseMeta(phase: string): PhaseMeta {
         PHASE_META[phase] ?? {
             label: phase,
             mark: '?',
-            bg: 'bg-[#181612]',
+            bg: 'bg-[#1a1712]',
             description: '',
         }
     );
@@ -149,7 +149,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         team: 'Village',
         teamColor: 'text-sky-300',
         bg: 'bg-sky-950/60',
-        short: 'Investigates one player each night to learn if they are a werewolf.',
+        short: 'Each night learns a vague omen: a shadow means Pack, Misled, or affected — not a hard check.',
     },
     bodyguard: {
         mark: 'B',
@@ -185,7 +185,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         team: 'Village',
         teamColor: 'text-sky-300',
         bg: 'bg-sky-950/60',
-        short: 'Learns whether a player woke during the night.',
+        short: 'Learns a small hint about whether a player stirred; Misled or affected players give an unclear trail.',
     },
     medium: {
         mark: 'M',
@@ -194,7 +194,7 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         team: 'Village',
         teamColor: 'text-sky-300',
         bg: 'bg-sky-950/60',
-        short: 'Once per game, learns the true role of a dead player.',
+        short: 'Once per game, learns only whether a dead player had a night action — never their exact role.',
     },
     amnesiac: {
         mark: 'A',
@@ -214,13 +214,76 @@ const ROLE_META_BY_ENUM: Record<GameRole, RoleMeta> = {
         bg: 'bg-red-950/60',
         short: 'Knows the Werewolf. Once per game, curses a player so their ability fails that night.',
     },
+    venomfang: {
+        mark: 'Vf',
+        icon: 'Vf',
+        label: 'Venomfang',
+        team: 'Pack',
+        teamColor: 'text-red-300',
+        bg: 'bg-red-950/60',
+        short: 'Each night poisons a player: ability fails and information may be false tonight and through the next day.',
+    },
+    brewer: {
+        mark: 'Br',
+        icon: 'Br',
+        label: 'Brewer',
+        team: 'Village',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
+        short: 'Each night makes a player Drunk: ability fails and information may be false tonight and through the next day.',
+    },
+    empath: {
+        mark: 'E',
+        icon: 'E',
+        label: 'Empath',
+        team: 'Village',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
+        short: 'Learns only whether at least one living neighbour carries a shadow — not who or how many.',
+    },
+    marksman: {
+        mark: 'Mk',
+        icon: 'Mk',
+        label: 'Marksman',
+        team: 'Village',
+        teamColor: 'text-sky-300',
+        bg: 'bg-sky-950/60',
+        short: 'Once per game by day, takes a public shot at a player. If they are Pack they die; otherwise nothing happens.',
+    },
+    wretch: {
+        mark: 'Wr',
+        icon: 'Wr',
+        label: 'Wretch',
+        team: 'Village',
+        teamColor: 'text-indigo-300',
+        bg: 'bg-indigo-950/60',
+        short: 'Village-aligned. When you die, the Keeper secretly makes one living player permanently Drunk.',
+    },
+    outcast: {
+        mark: 'O',
+        icon: 'O',
+        label: 'Outcast',
+        team: 'Village',
+        teamColor: 'text-indigo-300',
+        bg: 'bg-indigo-950/60',
+        short: 'Village-aligned, but Seer and Empath register you as Pack-aligned.',
+    },
+    saint: {
+        mark: 'St',
+        icon: 'St',
+        label: 'Saint',
+        team: 'Village',
+        teamColor: 'text-indigo-300',
+        bg: 'bg-indigo-950/60',
+        short: 'Village-aligned. If banished by a day charge while not affected, the Pack wins immediately.',
+    },
     tanner: {
         mark: 'T',
         icon: 'T',
         label: 'Tanner',
         team: 'Neutral',
-        teamColor: 'text-amber-300',
-        bg: 'bg-amber-950/60',
+        teamColor: 'text-accent-cyan',
+        bg: 'bg-cyan-950/60',
         short: 'Wins alone if eliminated by the village during the day vote. Tries to act suspicious.',
     },
 };
@@ -236,6 +299,13 @@ const DISPLAY_NAME_TO_ROLE: Record<string, GameRole> = {
     Medium: 'medium',
     Amnesiac: 'amnesiac',
     'Alpha Wolf': 'alpha_wolf',
+    Venomfang: 'venomfang',
+    Brewer: 'brewer',
+    Empath: 'empath',
+    Marksman: 'marksman',
+    Wretch: 'wretch',
+    Outcast: 'outcast',
+    Saint: 'saint',
 };
 
 export function normalizeRoleKey(role: string): GameRole | null {
@@ -352,16 +422,16 @@ type StatusTone = 'amber' | 'emerald' | 'slate' | 'red';
 
 const STATUS_TONES: Record<StatusTone, Omit<GameStatusMeta, 'label'>> = {
     amber: {
-        pill: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-        dot: 'bg-amber-300',
+        pill: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        dot: 'bg-accent-cyan',
     },
     emerald: {
         pill: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300',
         dot: 'bg-emerald-400',
     },
     slate: {
-        pill: 'border-white/10 bg-white/[0.04] text-slate-400',
-        dot: 'bg-slate-500',
+        pill: 'border-white/10 bg-white/[0.04] text-gray-400',
+        dot: 'bg-gray-500',
     },
     red: {
         pill: 'border-red-400/20 bg-red-400/10 text-red-300',

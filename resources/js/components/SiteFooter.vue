@@ -6,9 +6,9 @@ const year = new Date().getFullYear();
     <footer class="relative z-10 mt-auto border-t border-white/10 bg-dark-primary">
         <div class="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
             <p class="text-xs leading-relaxed text-mist">
-                <span class="font-medium text-stone-200">Werewolves &amp; Other Monsters</span>
+                <span class="font-medium text-gray-200">Werewolves &amp; Other Monsters</span>
                 <span class="mx-1.5 text-white/25">·</span>
-                Social deduction for humans, with optional AI players and Keeper.
+                Scripted social deduction with friends · optional AI fill.
             </p>
             <p class="text-sm text-mist">
                 Built by

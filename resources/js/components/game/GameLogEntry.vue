@@ -68,9 +68,9 @@ type EventTypeMeta = {
 
 const DEFAULT_EVENT_META: EventTypeMeta = {
     label: '',
-    chip: 'border-amber-100/10 bg-[#1b1914] text-stone-400',
-    bar: 'border-amber-100/15',
-    surface: 'bg-[#15130f]',
+    chip: 'border-white/10 bg-[#1a1712] text-gray-400',
+    bar: 'border-white/15',
+    surface: 'bg-[#12110f]',
 };
 
 const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
@@ -94,7 +94,7 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
     },
     discussion: {
         label: 'Talk',
-        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        chip: 'border-white/10 bg-white/[0.04] text-gray-300',
         bar: 'border-white/15',
         surface: 'bg-dark-secondary/35',
     },
@@ -106,15 +106,15 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
     },
     day_started: {
         label: 'Day',
-        chip: 'border-amber-300/20 bg-amber-300/10 text-amber-200',
-        bar: 'border-amber-300/40',
-        surface: 'bg-amber-950/10',
+        chip: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/40',
+        surface: 'bg-cyan-950/10',
     },
     keeper_say: {
         label: 'Keeper',
-        chip: 'border-amber-200/25 bg-amber-200/10 text-amber-100',
-        bar: 'border-amber-200/50',
-        surface: 'bg-amber-950/15',
+        chip: 'border-accent-cyan/25 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/50',
+        surface: 'bg-cyan-950/15',
     },
     charge_opened: {
         label: 'Charge',
@@ -124,9 +124,9 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
     },
     vote_cast: {
         label: 'Vote',
-        chip: 'border-amber-300/20 bg-amber-300/10 text-amber-200',
-        bar: 'border-amber-300/40',
-        surface: 'bg-amber-950/10',
+        chip: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/40',
+        surface: 'bg-cyan-950/10',
     },
     charge_result: {
         label: 'Result',
@@ -146,6 +146,36 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
         bar: 'border-sky-400/50',
         surface: 'bg-sky-950/10',
     },
+    keeper_action: {
+        label: 'Keeper',
+        chip: 'border-accent-cyan/25 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/50',
+        surface: 'bg-cyan-950/15',
+    },
+    keeper_effect: {
+        label: 'Effect',
+        chip: 'border-lime-300/25 bg-lime-400/10 text-lime-100',
+        bar: 'border-lime-300/50',
+        surface: 'bg-lime-950/15',
+    },
+    marksman_shot: {
+        label: 'Shot',
+        chip: 'border-sky-400/20 bg-sky-400/10 text-sky-200',
+        bar: 'border-sky-400/50',
+        surface: 'bg-sky-950/10',
+    },
+    wretch_curse: {
+        label: 'Haze',
+        chip: 'border-indigo-300/25 bg-indigo-400/10 text-indigo-200',
+        bar: 'border-indigo-300/50',
+        surface: 'bg-indigo-950/15',
+    },
+    saint_banished: {
+        label: 'Saint',
+        chip: 'border-red-400/25 bg-red-400/10 text-red-200',
+        bar: 'border-red-400/55',
+        surface: 'bg-red-950/20',
+    },
     dying_speech: {
         label: 'Last words',
         chip: 'border-red-400/20 bg-red-400/10 text-red-200',
@@ -154,20 +184,20 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
     },
     nomination: {
         label: 'Nominate',
-        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-        bar: 'border-amber-400/40',
+        chip: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/40',
         surface: 'bg-dark-secondary/35',
     },
     nomination_result: {
         label: 'Trial',
-        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-        bar: 'border-amber-400/40',
+        chip: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/40',
         surface: 'bg-dark-secondary/35',
     },
     nomination_second: {
         label: 'Second',
-        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-        bar: 'border-amber-400/40',
+        chip: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/40',
         surface: 'bg-dark-secondary/35',
     },
     defense_speech: {
@@ -178,8 +208,8 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
     },
     vote: {
         label: 'Vote',
-        chip: 'border-amber-400/20 bg-amber-400/10 text-amber-200',
-        bar: 'border-amber-400/40',
+        chip: 'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
+        bar: 'border-accent-cyan/40',
         surface: 'bg-dark-secondary/35',
     },
     death: {
@@ -208,25 +238,25 @@ const EVENT_TYPE_META: Record<string, EventTypeMeta> = {
     },
     no_death: {
         label: 'Safe night',
-        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        chip: 'border-white/10 bg-white/[0.04] text-gray-300',
         bar: 'border-white/15',
         surface: 'bg-dark-secondary/35',
     },
     vote_tally: {
         label: 'Tally',
-        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        chip: 'border-white/10 bg-white/[0.04] text-gray-300',
         bar: 'border-white/15',
         surface: 'bg-dark-secondary/35',
     },
     vote_tie: {
         label: 'Tie',
-        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        chip: 'border-white/10 bg-white/[0.04] text-gray-300',
         bar: 'border-white/15',
         surface: 'bg-dark-secondary/35',
     },
     no_elimination: {
         label: 'Spared',
-        chip: 'border-white/10 bg-white/[0.04] text-slate-300',
+        chip: 'border-white/10 bg-white/[0.04] text-gray-300',
         bar: 'border-white/15',
         surface: 'bg-dark-secondary/35',
     },
@@ -295,17 +325,17 @@ const isSpeech = computed(() =>
 <template>
     <article
         v-if="event.type === 'narration'"
-        class="relative border-l border-amber-100/20 px-3 py-2"
+        class="relative border-l border-white/20 px-3 py-2"
     >
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
                 <div
-                    class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                    class="text-[10px] font-medium tracking-[0.16em] text-gray-500 uppercase"
                 >
                     Narrator
                 </div>
                 <p
-                    class="mt-1 font-serif text-sm leading-relaxed text-stone-300 italic"
+                    class="mt-1 font-serif text-sm leading-relaxed text-gray-300 italic"
                 >
                     {{ displayText }}
                 </p>
@@ -319,7 +349,7 @@ const isSpeech = computed(() =>
         class="flex items-start gap-2.5 px-1 py-1.5"
     >
         <div
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-100/15 bg-[#1c1914] text-xs font-semibold text-stone-200"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#1a1712] text-xs font-semibold text-gray-200"
             aria-hidden="true"
         >
             {{ actorInitial }}
@@ -328,31 +358,31 @@ const isSpeech = computed(() =>
             <div
                 class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5"
             >
-                <span class="text-xs font-semibold text-stone-100">
+                <span class="text-xs font-semibold text-gray-100">
                     {{ actorName ?? 'Unknown' }}
                 </span>
                 <span
                     v-if="actorModel"
                     :class="[
                         'text-[10px] font-medium opacity-75',
-                        actor ? providerColor(actor.provider) : 'text-stone-500',
+                        actor ? providerColor(actor.provider) : 'text-gray-500',
                     ]"
                 >
                     {{ actorModel }}
                 </span>
                 <span
                     v-if="event.type !== 'discussion'"
-                    class="text-[10px] font-medium tracking-wide text-stone-500 uppercase"
+                    class="text-[10px] font-medium tracking-wide text-gray-500 uppercase"
                 >
                     {{ typeMeta.label }}
                 </span>
             </div>
 
             <div
-                class="relative mt-1 rounded-lg rounded-tl-none border border-amber-100/10 bg-[#191713] px-3 py-2"
+                class="relative mt-1 rounded-lg rounded-tl-none border border-white/10 bg-[#17140f] px-3 py-2"
             >
                 <span
-                    class="absolute top-2 -left-1.5 h-3 w-3 rotate-45 border-b border-l border-amber-100/10 bg-[#191713]"
+                    class="absolute top-2 -left-1.5 h-3 w-3 rotate-45 border-b border-l border-white/10 bg-[#17140f]"
                     aria-hidden="true"
                 />
                 <div
@@ -363,7 +393,7 @@ const isSpeech = computed(() =>
                     <span>to {{ addressedName }}</span>
                 </div>
                 <div class="flex items-start justify-between gap-2">
-                    <p class="text-sm leading-relaxed text-stone-200">
+                    <p class="text-sm leading-relaxed text-gray-200">
                         {{ displayText }}
                     </p>
                     <AudioPlayButton :url="event.audio_url" />
@@ -401,7 +431,7 @@ const isSpeech = computed(() =>
                     </span>
                     <span
                         v-if="actorName"
-                        class="font-semibold text-stone-100"
+                        class="font-semibold text-gray-100"
                         >{{ actorName }}</span
                     >
                     <span
@@ -410,11 +440,11 @@ const isSpeech = computed(() =>
                             'rounded bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium',
                             actor
                                 ? providerColor(actor.provider)
-                                : 'text-stone-500',
+                                : 'text-gray-500',
                         ]"
                         >{{ actorModel }}</span
                     >
-                    <span class="text-stone-300">{{ displayText }}</span>
+                    <span class="text-gray-300">{{ displayText }}</span>
                 </div>
 
                 <ThoughtBubble

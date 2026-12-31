@@ -57,7 +57,7 @@ func Show(r *web.Request) *web.Response {
 	}
 	return web.JSON(map[string]any{
 		"started":        true,
-		"state":          state.Snapshot(),
+		"state":          state.ViewerSnapshot("", true),
 		"current_prompt": state.CurrentNightPrompt(),
 	})
 }
@@ -150,7 +150,7 @@ func Action(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	response := map[string]any{
-		"state":          state.Snapshot(),
+		"state":          state.ViewerSnapshot("", true),
 		"current_prompt": state.CurrentNightPrompt(),
 	}
 	if result != nil {

@@ -237,11 +237,16 @@ func (g *Game) ResolveCharge(ctx context.Context) (ChargeResult, error) {
 	g.BanishmentUsedToday = true
 	g.Phase = PhaseDusk
 	g.addEvent("banishment", "", accused.ID, fmt.Sprintf("%s was banished.", accused.Name), nil)
+	g.applyWretchCurse(accused)
 	result.PendingHunterID = ""
-	if accused.Role == settings.RoleHunter && len(g.alivePlayers()) > 0 {
+	switch {
+	case accused.Role == settings.RoleHunter && len(g.alivePlayers()) > 0:
 		g.PendingHunterID = accused.ID
 		result.PendingHunterID = accused.ID
-	} else {
+	case accused.Role == settings.RoleSaint && !g.playerHasActiveEffect(accused):
+		g.addEvent("saint_banished", "", accused.ID, fmt.Sprintf("%s was the Saint. The Pack wins.", accused.Name), nil)
+		g.finish(settings.TeamPack)
+	default:
 		g.checkWin()
 	}
 	result.Winner = g.Winner
@@ -253,8 +258,8 @@ func (g *Game) ResolveHunterShot(ctx context.Context, targetID string) error {
 	if g.PendingHunterID == "" {
 		return fmt.Errorf("there is no pending dying shot")
 	}
-	if g.Phase != PhaseDawn && g.Phase != PhaseDusk {
-		return fmt.Errorf("a dying shot can only be resolved during dawn or dusk")
+	if g.Phase != PhaseDawn && g.Phase != PhaseDusk && g.Phase != PhaseDay {
+		return fmt.Errorf("a dying shot can only be resolved during dawn, day or dusk")
 	}
 	target, err := g.requirePlayer(targetID)
 	if err != nil {
@@ -270,8 +275,60 @@ func (g *Game) ResolveHunterShot(ctx context.Context, targetID string) error {
 	hunterID := g.PendingHunterID
 	g.PendingHunterID = ""
 	target.Alive = false
+	g.addKeeperEvent("keeper_action", hunterID, target.ID, fmt.Sprintf("The dying shot struck %s.", target.Name), map[string]any{"role": string(settings.RoleHunter)})
 	g.addEvent("dying_shot", hunterID, target.ID, fmt.Sprintf("%s was struck down by a dying shot.", target.Name), nil)
+	g.applyWretchCurse(target)
 	g.checkWin()
+	return nil
+}
+
+func (g *Game) MarksmanShot(ctx context.Context, playerID, targetID string) error {
+	if g.Status != StatusRunning || g.Phase != PhaseDay {
+		return fmt.Errorf("the marksman can only shoot during the day")
+	}
+	if g.PendingHunterID != "" {
+		return fmt.Errorf("resolve the dying shot before another shot")
+	}
+	actor, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	if actor.Role != settings.RoleMarksman {
+		return fmt.Errorf("%s is not the Marksman", actor.Name)
+	}
+	if !actor.Alive {
+		return fmt.Errorf("dead players cannot shoot")
+	}
+	if actor.MarksmanUsed {
+		return fmt.Errorf("%s has already used their shot", actor.Name)
+	}
+	target, err := g.requirePlayer(targetID)
+	if err != nil {
+		return err
+	}
+	if !target.Alive {
+		return fmt.Errorf("the shot must target a living player")
+	}
+	if target.ID == actor.ID {
+		return fmt.Errorf("the Marksman cannot shoot themselves")
+	}
+	actor.MarksmanUsed = true
+	if g.playerHasActiveEffect(actor) {
+		g.addEvent("marksman_shot", actor.ID, target.ID, fmt.Sprintf("%s took a shot at %s — nothing happened.", actor.Name, target.Name), map[string]any{"hit": false, "blocked": true})
+		return nil
+	}
+	if g.teamFor(target.Role) == settings.TeamPack {
+		target.Alive = false
+		g.addEvent("marksman_shot", actor.ID, target.ID, fmt.Sprintf("%s struck down %s with a once-per-game shot.", actor.Name, target.Name), map[string]any{"hit": true})
+		g.applyWretchCurse(target)
+		if target.Role == settings.RoleHunter && len(g.alivePlayers()) > 0 {
+			g.PendingHunterID = target.ID
+		} else {
+			g.checkWin()
+		}
+		return nil
+	}
+	g.addEvent("marksman_shot", actor.ID, target.ID, fmt.Sprintf("%s took a shot at %s — nothing happened.", actor.Name, target.Name), map[string]any{"hit": false})
 	return nil
 }
 

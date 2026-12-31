@@ -60,13 +60,13 @@ const latestResult = computed(() => {
     return results.length > 0 ? results[results.length - 1] : null;
 });
 const resultTargetName = computed(() => {
-    if (!latestResult.value) {
+    if (!latestResult.value?.target_id) {
         return '';
     }
     return (
         props.state.players.find(
             (player) => player.id === latestResult.value?.target_id,
-        )?.name ?? 'a player'
+        )?.name ?? ''
     );
 });
 
@@ -107,6 +107,25 @@ const canPlayerVote = computed(
         !myVote.value &&
         (me.value.alive || !me.value.final_vote_used),
 );
+const canMarksmanShot = computed(
+    () =>
+        !props.isKeeper &&
+        !!me.value &&
+        props.state.phase === 'day' &&
+        me.value.role === 'marksman' &&
+        !me.value.marksman_used &&
+        me.value.alive &&
+        !props.state.pending_hunter_id &&
+        !props.state.pending_hunter,
+);
+const canKeeperCharge = computed(
+    () =>
+        props.isKeeper &&
+        props.state.phase === 'day' &&
+        !charge.value &&
+        !props.state.pending_hunter &&
+        !props.state.pending_hunter_id,
+);
 const eligibleVoters = computed(() => {
     if (!charge.value) {
         return [];
@@ -125,7 +144,9 @@ const targetableIds = computed<string[]>(() => {
             return props.state.current_prompt.target_ids ?? [];
         }
         if (
-            (props.state.phase === 'dawn' || props.state.phase === 'dusk') &&
+            (props.state.phase === 'dawn' ||
+                props.state.phase === 'day' ||
+                props.state.phase === 'dusk') &&
             props.state.pending_hunter_id
         ) {
             return living.value
@@ -161,7 +182,12 @@ const targetableIds = computed<string[]>(() => {
             .filter((player) => player.id !== props.viewerPlayerId)
             .map((player) => player.id);
     }
-    if (canPlayerCharge.value && me.value) {
+    if (
+        (canPlayerCharge.value || canMarksmanShot.value) &&
+        me.value &&
+        !props.state.pending_hunter &&
+        !props.state.pending_hunter_id
+    ) {
         return living.value
             .filter((player) => player.id !== me.value?.id)
             .map((player) => player.id);
@@ -338,6 +364,15 @@ function openCharge() {
 }
 function castVote(vote: 'yes' | 'no') {
     playerAction({ type: 'cast_vote', vote });
+}
+function submitMarksmanShot() {
+    if (!selectedTarget.value) {
+        return;
+    }
+    playerAction({
+        type: 'marksman_shot',
+        target_id: selectedTarget.value.id,
+    });
 }
 
 function keeperNightAction(targetId?: string) {
@@ -523,11 +558,11 @@ const keeperAccuserName = computed(
 
 <template>
     <section
-        class="pointer-events-auto mx-auto w-full max-w-[20rem] rounded-xl border border-amber-100/15 bg-[#11100e]/95 px-3 py-2.5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+        class="pointer-events-auto mx-auto w-full max-w-[20rem] rounded-xl border border-white/15 bg-[#11100e]/95 px-3 py-2.5 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
         aria-label="Your actions"
     >
         <div
-            class="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+            class="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-medium tracking-[0.14em] text-gray-500 uppercase"
         >
             <span>
                 {{ isKeeper ? 'Keeper' : 'Your table' }} · {{ phaseText(state.phase) }}
@@ -544,7 +579,7 @@ const keeperAccuserName = computed(
         </p>
 
         <div v-if="me && !isKeeper" class="mb-1.5 flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
-            <span class="rounded-sm border border-amber-100/15 bg-black/30 px-1.5 py-0.5 font-medium text-stone-200">
+            <span class="rounded-sm border border-white/15 bg-black/30 px-1.5 py-0.5 font-medium text-gray-200">
                 You are {{ displayRole(me.role) }}
             </span>
             <span v-if="!me.alive" class="text-red-200/80">
@@ -558,21 +593,26 @@ const keeperAccuserName = computed(
             v-if="!isKeeper && latestResult"
             class="mb-1.5 rounded border border-sky-300/20 bg-sky-950/20 px-2 py-1 text-[10px] text-sky-100"
         >
-            Night {{ latestResult.night }}: {{ resultTargetName }} — {{ latestResult.label }}
+            Night {{ latestResult.night }}:
+            <template v-if="resultTargetName">{{ resultTargetName }} — </template>
+            {{ latestResult.label }}
         </p>
 
         <!-- Keeper controls -->
         <template v-if="isKeeper">
             <template v-if="state.phase === 'night'">
                 <template v-if="state.current_prompt">
-                    <p class="text-[11px] font-medium text-stone-100">
+                    <p class="text-[9px] font-medium tracking-[0.14em] text-gray-500 uppercase">
+                        Wake {{ (state.night_prompt_index ?? 0) + 1 }} of {{ state.night_prompts?.length ?? 1 }}
+                    </p>
+                    <p class="text-[11px] font-medium text-gray-100">
                         Wake {{ state.current_prompt.player_name }} —
                         {{ displayRole(state.current_prompt.role) }}
                     </p>
-                    <p class="mt-0.5 text-[10px] text-stone-400">
+                    <p class="mt-0.5 text-[10px] text-gray-400">
                         {{ state.current_prompt.prompt }}
                     </p>
-                    <p class="mt-1.5 text-[10px] text-stone-300">
+                    <p class="mt-1.5 text-[10px] text-gray-300">
                         {{
                             selectedTarget
                                 ? `Target: ${selectedTarget.name}?`
@@ -581,6 +621,7 @@ const keeperAccuserName = computed(
                     </p>
                     <div class="mt-1.5 flex justify-center gap-1.5">
                         <button
+                            v-if="(state.current_prompt.target_ids ?? []).length > 0"
                             type="button"
                             class="btn-brand-solid px-2.5 py-1 text-[10px] disabled:opacity-50"
                             :disabled="busy || !selectedTarget"
@@ -591,11 +632,19 @@ const keeperAccuserName = computed(
                         <button
                             v-if="state.current_prompt.can_skip"
                             type="button"
-                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 hover:bg-black/50 disabled:opacity-50"
+                            :class="
+                                (state.current_prompt.target_ids ?? []).length > 0
+                                    ? 'rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50'
+                                    : 'btn-brand-solid px-2.5 py-1 text-[10px] disabled:opacity-50'
+                            "
                             :disabled="busy"
                             @click="keeperSkipNight"
                         >
-                            Skip
+                            {{
+                                (state.current_prompt.target_ids ?? []).length > 0
+                                    ? 'Skip'
+                                    : 'Continue'
+                            }}
                         </button>
                     </div>
                 </template>
@@ -612,7 +661,7 @@ const keeperAccuserName = computed(
 
             <template v-else-if="state.phase === 'dawn'">
                 <template v-if="state.pending_hunter_id">
-                    <p class="text-[11px] font-medium text-stone-200">
+                    <p class="text-[11px] font-medium text-gray-200">
                         Dying shot pending —
                         {{
                             state.players.find(
@@ -620,7 +669,7 @@ const keeperAccuserName = computed(
                             )?.name
                         }}
                     </p>
-                    <p class="mt-1 text-[10px] text-stone-400">
+                    <p class="mt-1 text-[10px] text-gray-400">
                         {{
                             selectedTarget
                                 ? `Shoot ${selectedTarget.name}?`
@@ -648,23 +697,49 @@ const keeperAccuserName = computed(
             </template>
 
             <template v-else-if="state.phase === 'day'">
-                <template v-if="charge">
-                    <p class="text-[11px] font-medium text-stone-100">
+                <template v-if="state.pending_hunter_id">
+                    <p class="text-[11px] font-medium text-gray-200">
+                        Dying shot pending —
+                        {{
+                            state.players.find(
+                                (player) => player.id === state.pending_hunter_id,
+                            )?.name
+                        }}
+                    </p>
+                    <p class="mt-1 text-[10px] text-gray-400">
+                        {{
+                            selectedTarget
+                                ? `Shoot ${selectedTarget.name}?`
+                                : 'Click a living seat to resolve the shot.'
+                        }}
+                    </p>
+                    <button
+                        type="button"
+                        class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[11px] disabled:opacity-50"
+                        :disabled="busy || !selectedTarget"
+                        @click="keeperHunterShot"
+                    >
+                        Resolve shot
+                    </button>
+                </template>
+
+                <template v-else-if="charge">
+                    <p class="text-[11px] font-medium text-gray-100">
                         {{ state.players.find((p) => p.id === charge?.accuser_id)?.name }}
                         charged
                         {{ state.players.find((p) => p.id === charge?.accused_id)?.name }}
                     </p>
-                    <p class="mt-0.5 text-[10px] text-stone-400">
+                    <p class="mt-0.5 text-[10px] text-gray-400">
                         {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
                         {{ requiredVotes }} needed to banish
                     </p>
-                    <div class="mt-1.5 rounded-lg border border-amber-100/10 bg-black/20 px-2 py-1.5 text-left text-[10px] text-stone-300">
+                    <div class="mt-1.5 rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-left text-[10px] text-gray-300">
                         <div
                             v-for="player in state.players"
                             :key="player.id"
                             class="flex items-center justify-between gap-2 py-0.5"
                         >
-                            <span :class="player.alive ? '' : 'text-stone-500'">
+                            <span :class="player.alive ? '' : 'text-gray-500'">
                                 {{ player.name }}{{ player.alive ? '' : ' (out)' }}
                             </span>
                             <span
@@ -680,10 +755,10 @@ const keeperAccuserName = computed(
                                     · final
                                 </template>
                             </span>
-                            <span v-else class="text-stone-600">—</span>
+                            <span v-else class="text-gray-600">—</span>
                         </div>
                     </div>
-                    <p class="mt-1.5 text-[10px] text-stone-300">
+                    <p class="mt-1.5 text-[10px] text-gray-300">
                         {{
                             selectedTarget
                                 ? `Vote as ${selectedTarget.name}?`
@@ -710,7 +785,7 @@ const keeperAccuserName = computed(
                     </div>
                     <button
                         type="button"
-                        class="mt-1.5 w-full rounded-md border border-amber-100/20 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 hover:bg-black/50 disabled:opacity-50"
+                        class="mt-1.5 w-full rounded-md border border-white/20 bg-black/30 px-2 py-1 text-[10px] font-medium text-gray-200 hover:bg-black/50 disabled:opacity-50"
                         :disabled="busy"
                         @click="keeperAction({ type: 'resolve_charge' })"
                     >
@@ -718,8 +793,14 @@ const keeperAccuserName = computed(
                     </button>
                 </template>
 
+                <template v-else-if="!canKeeperCharge">
+                    <p class="text-[10px] text-gray-500">
+                        Resolve the pending shot before charges.
+                    </p>
+                </template>
+
                 <template v-else-if="keeperChargeStep === 'accuser'">
-                    <p class="text-[11px] font-medium text-stone-200">
+                    <p class="text-[11px] font-medium text-gray-200">
                         {{
                             selectedTarget && selectedTarget.alive
                                 ? `Accuser: ${selectedTarget.name}?`
@@ -737,7 +818,7 @@ const keeperAccuserName = computed(
                         </button>
                         <button
                             type="button"
-                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] text-stone-300 hover:bg-black/50"
+                            class="rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] text-gray-300 hover:bg-black/50"
                             @click="cancelKeeperCharge"
                         >
                             Cancel
@@ -746,7 +827,7 @@ const keeperAccuserName = computed(
                 </template>
 
                 <template v-else-if="keeperChargeStep === 'accused'">
-                    <p class="text-[11px] font-medium text-stone-200">
+                    <p class="text-[11px] font-medium text-gray-200">
                         {{ keeperAccuserName }} charges
                         {{
                             selectedTarget
@@ -770,7 +851,7 @@ const keeperAccuserName = computed(
                         </button>
                         <button
                             type="button"
-                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] text-stone-300 hover:bg-black/50"
+                            class="rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] text-gray-300 hover:bg-black/50"
                             @click="cancelKeeperCharge"
                         >
                             Cancel
@@ -790,7 +871,7 @@ const keeperAccuserName = computed(
                         </button>
                         <button
                             type="button"
-                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 hover:bg-black/50 disabled:opacity-50"
+                            class="rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50"
                             :disabled="busy"
                             @click="keeperAction({ type: 'end_day' })"
                         >
@@ -802,7 +883,7 @@ const keeperAccuserName = computed(
 
             <template v-else-if="state.phase === 'dusk'">
                 <template v-if="state.pending_hunter_id">
-                    <p class="text-[11px] font-medium text-stone-200">
+                    <p class="text-[11px] font-medium text-gray-200">
                         Dying shot pending —
                         {{
                             state.players.find(
@@ -810,7 +891,7 @@ const keeperAccuserName = computed(
                             )?.name
                         }}
                     </p>
-                    <p class="mt-1 text-[10px] text-stone-400">
+                    <p class="mt-1 text-[10px] text-gray-400">
                         {{
                             selectedTarget
                                 ? `Shoot ${selectedTarget.name}?`
@@ -838,21 +919,21 @@ const keeperAccuserName = computed(
             </template>
 
             <template v-else>
-                <p class="text-[11px] text-stone-400">
+                <p class="text-[11px] text-gray-400">
                     Game over<span v-if="state.winner"> · {{ winnerText(state.winner) }}</span>
                 </p>
             </template>
 
             <div
                 v-if="state.status !== 'finished'"
-                class="mt-2 flex gap-1.5 border-t border-amber-100/10 pt-2"
+                class="mt-2 flex gap-1.5 border-t border-white/10 pt-2"
             >
                 <input
                     v-model="keeperTalk"
                     type="text"
                     maxlength="1000"
                     placeholder="Keeper announcement..."
-                    class="min-w-0 flex-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                    class="min-w-0 flex-1 rounded-md border border-white/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-gray-100 placeholder:text-gray-600 focus:border-accent-cyan/50 focus:outline-none"
                     @keyup.enter="keeperSay"
                 />
                 <button
@@ -870,10 +951,10 @@ const keeperAccuserName = computed(
         <template v-else-if="me">
             <template v-if="state.phase === 'night'">
                 <template v-if="state.my_prompt">
-                    <p class="text-[11px] font-medium text-stone-100">
+                    <p class="text-[11px] font-medium text-gray-100">
                         {{ state.my_prompt.prompt }}
                     </p>
-                    <p class="mt-1 text-[10px] text-stone-300">
+                    <p class="mt-1 text-[10px] text-gray-300">
                         {{
                             selectedTarget
                                 ? `Target: ${selectedTarget.name}?`
@@ -882,6 +963,7 @@ const keeperAccuserName = computed(
                     </p>
                     <div class="mt-1.5 flex justify-center gap-1.5">
                         <button
+                            v-if="(state.my_prompt.target_ids ?? []).length > 0"
                             type="button"
                             class="btn-brand-solid px-2.5 py-1 text-[10px] disabled:opacity-50"
                             :disabled="busy || !selectedTarget"
@@ -892,25 +974,33 @@ const keeperAccuserName = computed(
                         <button
                             v-if="state.my_prompt.can_skip"
                             type="button"
-                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-stone-300 hover:bg-black/50 disabled:opacity-50"
+                            :class="
+                                (state.my_prompt.target_ids ?? []).length > 0
+                                    ? 'rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50'
+                                    : 'btn-brand-solid px-2.5 py-1 text-[10px] disabled:opacity-50'
+                            "
                             :disabled="busy"
                             @click="skipNightAction"
                         >
-                            Skip
+                            {{
+                                (state.my_prompt.target_ids ?? []).length > 0
+                                    ? 'Skip'
+                                    : 'Continue'
+                            }}
                         </button>
                     </div>
                 </template>
-                <p v-else class="text-[11px] text-stone-400">
+                <p v-else class="text-[11px] text-gray-400">
                     Night falls — waiting for your wake or dawn.
                 </p>
             </template>
 
             <template v-else-if="state.phase === 'dawn' || state.phase === 'dusk'">
                 <template v-if="state.pending_hunter_id === viewerPlayerId">
-                    <p class="text-[11px] font-medium text-stone-100">
+                    <p class="text-[11px] font-medium text-gray-100">
                         You have a dying shot. Choose a living target.
                     </p>
-                    <p class="mt-1 text-[10px] text-stone-300">
+                    <p class="mt-1 text-[10px] text-gray-300">
                         {{
                             selectedTarget
                                 ? `Shoot ${selectedTarget.name}?`
@@ -926,22 +1016,47 @@ const keeperAccuserName = computed(
                         Take the shot
                     </button>
                 </template>
-                <p v-else-if="state.pending_hunter" class="text-[11px] text-stone-400">
+                <p v-else-if="state.pending_hunter" class="text-[11px] text-gray-400">
                     A dying shot is being resolved.
                 </p>
-                <p v-else class="text-[11px] text-stone-400">
+                <p v-else class="text-[11px] text-gray-400">
                     Waiting for the next phase.
                 </p>
             </template>
 
             <template v-else-if="state.phase === 'day'">
-                <template v-if="charge">
-                    <p class="text-[11px] font-medium text-stone-100">
+                <template v-if="state.pending_hunter_id === viewerPlayerId">
+                    <p class="text-[11px] font-medium text-gray-100">
+                        You have a dying shot. Choose a living target.
+                    </p>
+                    <p class="mt-1 text-[10px] text-gray-300">
+                        {{
+                            selectedTarget
+                                ? `Shoot ${selectedTarget.name}?`
+                                : 'Click a seat to choose.'
+                        }}
+                    </p>
+                    <button
+                        type="button"
+                        class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[10px] disabled:opacity-50"
+                        :disabled="busy || !selectedTarget"
+                        @click="submitHunterShot"
+                    >
+                        Take the shot
+                    </button>
+                </template>
+                <template v-else-if="state.pending_hunter_id">
+                    <p class="text-[11px] text-gray-400">
+                        A dying shot is being resolved.
+                    </p>
+                </template>
+                <template v-else-if="charge">
+                    <p class="text-[11px] font-medium text-gray-100">
                         {{ state.players.find((p) => p.id === charge?.accuser_id)?.name }}
                         charged
                         {{ state.players.find((p) => p.id === charge?.accused_id)?.name }}
                     </p>
-                    <p class="mt-0.5 text-[10px] text-stone-400">
+                    <p class="mt-0.5 text-[10px] text-gray-400">
                         {{ Object.keys(charge.votes ?? {}).length }} vote(s) ·
                         {{ requiredVotes }} yes needed
                     </p>
@@ -961,7 +1076,7 @@ const keeperAccuserName = computed(
                         </p>
                     </template>
                     <template v-else-if="canPlayerVote">
-                        <p class="mt-1.5 text-[10px] text-stone-300">
+                        <p class="mt-1.5 text-[10px] text-gray-300">
                             Vote on {{ state.players.find((p) => p.id === charge?.accused_id)?.name }}.
                             <template v-if="!me.alive">
                                 This spends your Final Vote token.
@@ -986,13 +1101,30 @@ const keeperAccuserName = computed(
                             </button>
                         </div>
                     </template>
-                    <p v-else-if="!me.alive" class="mt-1.5 text-[10px] text-stone-500">
+                    <p v-else-if="!me.alive" class="mt-1.5 text-[10px] text-gray-500">
                         You are out and have already spent your Final Vote.
                     </p>
                 </template>
                 <template v-else>
+                    <template v-if="canMarksmanShot">
+                        <p class="text-[11px] font-medium text-gray-200">
+                            {{
+                                selectedTarget
+                                    ? `Take the Marksman shot at ${selectedTarget.name}?`
+                                    : 'Marksman: click a living seat to aim your once-per-game shot.'
+                            }}
+                        </p>
+                        <button
+                            type="button"
+                            class="btn-brand-solid mt-1.5 w-full justify-center px-2.5 py-1.5 text-[10px] disabled:opacity-50"
+                            :disabled="busy || !selectedTarget"
+                            @click="submitMarksmanShot"
+                        >
+                            Take shot
+                        </button>
+                    </template>
                     <template v-if="canPlayerCharge">
-                        <p class="text-[11px] font-medium text-stone-200">
+                        <p class="mt-1.5 text-[11px] font-medium text-gray-200">
                             {{
                                 selectedTarget
                                     ? `Charge ${selectedTarget.name}?`
@@ -1008,27 +1140,29 @@ const keeperAccuserName = computed(
                             Open charge
                         </button>
                     </template>
-                    <p v-else-if="!me.alive" class="text-[10px] text-stone-500">
-                        You are out — keep talking, and save your Final Vote for a charge.
-                    </p>
-                    <p v-else-if="state.banishment_used_today" class="text-[10px] text-stone-500">
-                        Someone was banished today.
-                    </p>
-                    <p v-else class="text-[10px] text-stone-500">
-                        You have already made your charge today.
-                    </p>
+                    <template v-if="!canMarksmanShot && !canPlayerCharge">
+                        <p v-if="!me.alive" class="text-[10px] text-gray-500">
+                            You are out — keep talking, and save your Final Vote for a charge.
+                        </p>
+                        <p v-else-if="state.banishment_used_today" class="text-[10px] text-gray-500">
+                            Someone was banished today.
+                        </p>
+                        <p v-else class="text-[10px] text-gray-500">
+                            You have already made your charge today.
+                        </p>
+                    </template>
                 </template>
             </template>
 
             <template v-else>
-                <p class="text-[11px] text-stone-400">
+                <p class="text-[11px] text-gray-400">
                     Game over<span v-if="state.winner"> · {{ winnerText(state.winner) }}</span>
                 </p>
             </template>
 
             <div
                 v-if="canSpeak"
-                class="mt-2 space-y-1.5 border-t border-amber-100/10 pt-2"
+                class="mt-2 space-y-1.5 border-t border-white/10 pt-2"
             >
                 <div class="flex items-center gap-1.5">
                     <input
@@ -1036,7 +1170,7 @@ const keeperAccuserName = computed(
                         type="text"
                         maxlength="1000"
                         placeholder="Say something..."
-                        class="min-w-0 flex-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                        class="min-w-0 flex-1 rounded-md border border-white/15 bg-[#0f0e0c] px-2 py-1 text-[11px] text-gray-100 placeholder:text-gray-600 focus:border-accent-cyan/50 focus:outline-none"
                         @keyup.enter="speak"
                     />
                     <button
@@ -1069,7 +1203,7 @@ const keeperAccuserName = computed(
         </template>
 
         <template v-else>
-            <p class="text-[11px] text-stone-400">
+            <p class="text-[11px] text-gray-400">
                 {{
                     state.status === 'finished'
                         ? `Game over${state.winner ? ` · ${winnerText(state.winner)}` : ''}`

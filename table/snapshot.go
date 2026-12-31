@@ -21,6 +21,7 @@ type GameSnapshot struct {
 	Winner              settings.Team                  `json:"winner,omitempty"`
 	Players             []Player                       `json:"players"`
 	Events              []Event                        `json:"events"`
+	KeeperEvents        []Event                        `json:"keeper_events,omitempty"`
 	Decisions           []KeeperDecision               `json:"decisions"`
 	ActiveCharge        *Charge                        `json:"active_charge,omitempty"`
 	BanishmentUsedToday bool                           `json:"banishment_used_today"`
@@ -55,6 +56,7 @@ func (g *Game) Snapshot() GameSnapshot {
 		Winner:              g.Winner,
 		Players:             players,
 		Events:              append([]Event(nil), g.Events...),
+		KeeperEvents:        append([]Event(nil), g.keeperEvents...),
 		Decisions:           append([]KeeperDecision(nil), g.Decisions...),
 		ActiveCharge:        cloneCharge(g.ActiveCharge),
 		BanishmentUsedToday: g.BanishmentUsedToday,
@@ -88,6 +90,7 @@ func RestoreSnapshot(snapshot GameSnapshot, setting settings.Setting, keeper Kee
 		Day:                 snapshot.Day,
 		Winner:              snapshot.Winner,
 		Events:              append([]Event(nil), snapshot.Events...),
+		keeperEvents:        append([]Event(nil), snapshot.KeeperEvents...),
 		Decisions:           append([]KeeperDecision(nil), snapshot.Decisions...),
 		ActiveCharge:        cloneCharge(snapshot.ActiveCharge),
 		BanishmentUsedToday: snapshot.BanishmentUsedToday,

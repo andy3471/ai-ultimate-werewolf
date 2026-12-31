@@ -7,7 +7,7 @@ func TestStarterWerewolvesHasCompleteDeterministicSetups(t *testing.T) {
 	if setting.ID != StarterWerewolvesID || setting.Name == "" || setting.Monster != "Werewolves" {
 		t.Fatalf("unexpected setting identity: %+v", setting)
 	}
-	if setting.MinPlayers != 5 || setting.MaxPlayers != 8 {
+	if setting.MinPlayers != 5 || setting.MaxPlayers != 10 {
 		t.Fatalf("player range = %d-%d", setting.MinPlayers, setting.MaxPlayers)
 	}
 

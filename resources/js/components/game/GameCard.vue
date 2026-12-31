@@ -27,11 +27,11 @@ function statusAccent(status: string): string {
         case 'running':
             return 'before:bg-emerald-400/70';
         case 'pending':
-            return 'before:bg-amber-400/60';
+            return 'before:bg-accent-cyan/60';
         case 'failed':
             return 'before:bg-red-400/60';
         default:
-            return 'before:bg-white/10';
+            return 'before:bg-accent-cyan/10';
     }
 }
 
@@ -39,7 +39,7 @@ function avatarTone(name: string): string {
     const tones = [
         'border-sky-400/20 bg-sky-400/10 text-sky-200',
         'border-emerald-400/20 bg-emerald-400/10 text-emerald-200',
-        'border-amber-400/20 bg-amber-400/10 text-amber-200',
+        'border-accent-cyan/20 bg-accent-cyan/10 text-accent-cyan',
         'border-rose-400/20 bg-rose-400/10 text-rose-200',
         'border-violet-400/20 bg-violet-400/10 text-violet-200',
     ];
@@ -56,7 +56,7 @@ function avatarTone(name: string): string {
         :href="routes.games.show(game.id)"
         :class="[
             'group relative flex flex-col gap-4 overflow-hidden border border-white/10 bg-dark-secondary/45 py-4 pr-4 pl-5 transition duration-200',
-            'hover:border-white/20 hover:bg-dark-secondary/75',
+            'hover:border-white/25 hover:bg-dark-secondary/75',
             'before:absolute before:inset-y-0 before:left-0 before:w-[2px]',
             statusAccent(game.status),
         ]"
@@ -83,12 +83,12 @@ function avatarTone(name: string): string {
                     </span>
                 </div>
                 <div
-                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
+                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400"
                 >
                     <span>{{ game.players.length }} players</span>
                     <span
                         v-if="openHumanSeats > 0"
-                        class="font-medium text-amber-200"
+                        class="font-medium text-accent-cyan"
                     >
                         {{ openHumanSeats }} open
                         {{ openHumanSeats === 1 ? 'seat' : 'seats' }}
@@ -105,7 +105,7 @@ function avatarTone(name: string): string {
             </div>
 
             <span
-                class="mt-0.5 hidden shrink-0 items-center gap-1 text-xs font-medium text-slate-500 transition group-hover:text-slate-200 sm:inline-flex"
+                class="mt-0.5 hidden shrink-0 items-center gap-1 text-xs font-medium text-gray-500 transition group-hover:text-gray-200 sm:inline-flex"
             >
                 Open
                 <svg
@@ -142,11 +142,11 @@ function avatarTone(name: string): string {
                 </div>
                 <span
                     v-if="game.players.length > 6"
-                    class="ml-2 text-[11px] text-slate-500"
+                    class="ml-2 text-[11px] text-gray-500"
                 >
                     +{{ game.players.length - 6 }}
                 </span>
-                <span class="ml-3 truncate text-xs text-slate-500">
+                <span class="ml-3 truncate text-xs text-gray-500">
                     {{
                         game.players
                             .slice(0, 3)
@@ -157,7 +157,7 @@ function avatarTone(name: string): string {
                     >
                 </span>
             </div>
-            <span class="shrink-0 text-xs text-slate-500 sm:hidden">
+            <span class="shrink-0 text-xs text-gray-500 sm:hidden">
                 Open →
             </span>
         </div>

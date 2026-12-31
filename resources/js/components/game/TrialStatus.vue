@@ -59,7 +59,7 @@ const yesProgress = computed(() => {
             </span>
             <span
                 v-if="nominatorName"
-                class="text-[9px] text-stone-400"
+                class="text-[9px] text-gray-400"
             >
                 · by {{ nominatorName }}
             </span>
@@ -71,10 +71,10 @@ const yesProgress = computed(() => {
             >
                 <span class="text-emerald-200">✓ YES {{ tally.yes }}</span>
                 <span class="text-rose-200">✕ NO {{ tally.no }}</span>
-                <span v-if="tally.waiting > 0" class="text-stone-400">
+                <span v-if="tally.waiting > 0" class="text-gray-400">
                     {{ tally.waiting }} to vote
                 </span>
-                <span class="font-normal text-stone-400">
+                <span class="font-normal text-gray-400">
                     · {{ tally.required }} needed
                 </span>
             </div>

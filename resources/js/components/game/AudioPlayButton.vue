@@ -18,7 +18,7 @@ function play() {
     <button
         v-if="url"
         type="button"
-        class="mt-0.5 shrink-0 rounded-md p-1 text-slate-500 transition hover:bg-white/5 hover:text-white"
+        class="mt-0.5 shrink-0 rounded-md p-1 text-gray-500 transition hover:bg-white/5 hover:text-white"
         title="Play audio"
         @click="play"
     >

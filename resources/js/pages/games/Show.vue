@@ -29,6 +29,7 @@ import type {
     GameEventData,
     GameRole,
     GameTeam,
+    HowlEvent,
     HowlState,
     PlayerData,
     SettingData,
@@ -361,10 +362,11 @@ const effectiveLogEvents = computed<GameEventData[]>(() => {
     if (!isHowlGame.value || !howlState.value) {
         return logEvents.value;
     }
-    return howlState.value.events.map((event) => ({
+    const state = howlState.value;
+    const mapEvent = (event: HowlEvent): GameEventData => ({
         id: `howl-${event.sequence}`,
-        round: event.night ?? howlState.value?.night ?? 0,
-        phase: event.phase ?? howlState.value?.phase ?? 'night',
+        round: event.night ?? state.night,
+        phase: event.phase ?? state.phase,
         type: event.type,
         actor_player_id: event.actor_id ?? null,
         target_player_id: event.target_id ?? null,
@@ -375,7 +377,13 @@ const effectiveLogEvents = computed<GameEventData[]>(() => {
         created_at: '',
         audio_url: null,
         data: null,
-    }));
+    });
+    const events = [...state.events];
+    if (isHowlKeeper.value && state.keeper_events?.length) {
+        events.push(...state.keeper_events);
+    }
+    events.sort((a, b) => a.sequence - b.sequence);
+    return events.map(mapEvent);
 });
 
 const playerMap = computed(() => {
@@ -638,8 +646,8 @@ const statusMeta = computed(() => {
     if (replayActive.value) {
         return {
             label: 'Replay',
-            pill: 'border-amber-300/30 bg-amber-300/10 text-amber-100',
-            dot: 'bg-amber-300',
+            pill: 'border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan',
+            dot: 'bg-accent-cyan',
         };
     }
     return gameStatusMeta({
@@ -658,9 +666,9 @@ const statusNotice = computed(() => {
     if (isEnded.value && !winnerBanner.value) {
         return {
             title: 'This game was ended by the host',
-            surface: 'border-amber-400/20 bg-amber-400/10',
-            titleClass: 'text-amber-200',
-            textClass: 'text-amber-200/70',
+            surface: 'border-accent-cyan/20 bg-accent-cyan/10',
+            titleClass: 'text-accent-cyan',
+            textClass: 'text-accent-cyan/70',
         };
     }
     if (isAbandoned.value) {
@@ -702,6 +710,8 @@ const seatPlayers = computed<PlayerData[]>(() => {
                 ...player,
                 is_alive: howl?.alive ?? player.is_alive,
                 role: (howl?.role ?? null) as GameRole | null,
+                marksman_used: howl?.marksman_used ?? false,
+                effects: howl?.effects ?? [],
             };
         });
     }
@@ -1022,6 +1032,14 @@ const selectedPlayerRole = computed(() => {
     }
     return roleMeta(selectedPlayer.value.role);
 });
+
+function effectLabel(effect: {
+    kind: string;
+    permanent?: boolean;
+}): string {
+    const kind = effect.kind === 'drunk' ? 'Drunk' : 'Poisoned';
+    return effect.permanent ? `${kind} · permanent` : kind;
+}
 
 function toggleSelectedPlayer(playerId: string) {
     selectedPlayerId.value =
@@ -1383,7 +1401,7 @@ function pollUntilStarted(attempts = 0) {
         <Head :title="currentGame.name" />
 
         <div
-            class="game-canvas relative isolate min-h-[calc(100vh-4rem)] overflow-hidden text-stone-100"
+            class="game-canvas relative isolate min-h-[calc(100vh-4rem)] overflow-hidden text-gray-100"
         >
             <GameBackdrop :phase="phase" />
             <div class="relative z-10 min-h-[calc(100vh-4rem)]">
@@ -1395,7 +1413,7 @@ function pollUntilStarted(attempts = 0) {
                             <div class="min-w-0">
                                 <Link
                                     :href="routes.games.index"
-                                    class="text-xs text-stone-300/60 transition hover:text-stone-100"
+                                    class="text-xs text-gray-300/60 transition hover:text-gray-100"
                                 >
                                     ← All games
                                 </Link>
@@ -1403,7 +1421,7 @@ function pollUntilStarted(attempts = 0) {
                                     class="mt-1.5 flex flex-wrap items-center gap-2.5"
                                 >
                                     <h1
-                                        class="text-2xl font-semibold tracking-tight text-stone-50 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] sm:text-3xl"
+                                        class="text-2xl font-semibold tracking-tight text-gray-50 drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] sm:text-3xl"
                                     >
                                         {{ currentGame.name }}
                                     </h1>
@@ -1426,35 +1444,35 @@ function pollUntilStarted(attempts = 0) {
                                     </span>
                                 </div>
                                 <div
-                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-300/65"
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-300/65"
                                 >
                                     <span
                                         >{{ currentGame.players.length }} players</span
                                     >
                                     <span
                                         v-if="!isPending"
-                                        class="text-stone-500"
+                                        class="text-gray-500"
                                         >·</span
                                     >
                                     <span v-if="!isPending"
                                         >{{ aliveCount }} alive</span
                                     >
-                                    <span v-if="round > 0" class="text-stone-500"
+                                    <span v-if="round > 0" class="text-gray-500"
                                         >·</span
                                     >
                                     <span v-if="round > 0"
                                         >Round {{ round }}</span
                                     >
-                                    <span class="text-stone-500">·</span>
+                                    <span class="text-gray-500">·</span>
                                     <span
-                                        class="text-stone-400/70"
+                                        class="text-gray-400/70"
                                         title="Anyone can watch live or view the replay without logging in"
                                         >Public table</span
                                     >
-                                    <span class="hidden text-stone-500 sm:inline"
+                                    <span class="hidden text-gray-500 sm:inline"
                                         >·</span
                                     >
-                                    <span class="hidden text-stone-400/60 sm:inline">{{
+                                    <span class="hidden text-gray-400/60 sm:inline">{{
                                         formatDateTime(currentGame.created_at)
                                     }}</span>
                                 </div>
@@ -1464,7 +1482,7 @@ function pollUntilStarted(attempts = 0) {
                                 <button
                                     v-if="showStartButton"
                                     type="button"
-                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-gray-600 disabled:bg-gray-700 disabled:text-gray-400"
                                     :disabled="starting"
                                     @click="startGame"
                                 >
@@ -1473,7 +1491,7 @@ function pollUntilStarted(attempts = 0) {
                                 <button
                                     v-if="!replayActive && !isLive && visibleEvents.length > 0"
                                     type="button"
-                                    class="inline-flex items-center gap-2 rounded-md border border-amber-200/40 bg-amber-100/10 px-3 py-2 text-sm font-medium text-amber-50 transition hover:bg-amber-100/15"
+                                    class="inline-flex items-center gap-2 rounded-md border border-accent-cyan/40 bg-accent-cyan/10 px-3 py-2 text-sm font-medium text-white transition hover:bg-accent-cyan/15"
                                     @click="startReplay"
                                 >
                                     ▶ Watch replay
@@ -1481,7 +1499,7 @@ function pollUntilStarted(attempts = 0) {
                                 <Link
                                     v-if="authed && !isPending && !replayActive"
                                     :href="`${routes.games.create}?from=${currentGame.id}`"
-                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
+                                    class="inline-flex items-center gap-2 rounded-md border border-white/20 bg-black/35 px-3 py-2 text-sm font-medium text-gray-100 transition hover:bg-black/55"
                                 >
                                     Rematch
                                 </Link>
@@ -1504,29 +1522,29 @@ function pollUntilStarted(attempts = 0) {
                         <div
                             v-if="isFinished && winnerBanner"
                             :class="[
-                                'pointer-events-auto flex max-w-lg items-center gap-4 rounded-xl border border-amber-100/20 bg-[#14120f] px-5 py-4',
+                                'pointer-events-auto flex max-w-lg items-center gap-4 rounded-xl border border-white/20 bg-[#14120f] px-5 py-4',
                             ]"
                         >
                             <span
-                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-100/20 bg-black/40 text-lg font-semibold text-amber-100"
+                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/40 text-lg font-semibold text-accent-cyan"
                                 aria-hidden="true"
                             >
                                 {{ winnerBanner.icon }}
                             </span>
                             <div class="min-w-0">
                                 <p
-                                    class="text-[10px] font-medium tracking-[0.18em] text-stone-400 uppercase"
+                                    class="text-[10px] font-medium tracking-[0.18em] text-gray-400 uppercase"
                                 >
                                     Result
                                 </p>
                                 <h2
-                                    class="mt-0.5 text-xl font-semibold tracking-tight text-stone-50"
+                                    class="mt-0.5 text-xl font-semibold tracking-tight text-gray-50"
                                 >
                                     {{ winnerBanner.label }}
                                 </h2>
                                 <p
                                     v-if="winnerMessage"
-                                    class="mt-1 text-sm text-stone-300/80"
+                                    class="mt-1 text-sm text-gray-300/80"
                                 >
                                     {{ winnerMessage }}
                                 </p>
@@ -1595,19 +1613,19 @@ function pollUntilStarted(attempts = 0) {
                                     class="pointer-events-auto md:absolute md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2"
                                 >
                                 <div
-                                    class="mx-auto flex h-60 w-60 flex-col items-center justify-center overflow-hidden rounded-full border border-amber-100/25 bg-[#14120f] px-6 py-4 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
+                                    class="mx-auto flex h-60 w-60 flex-col items-center justify-center overflow-hidden rounded-full border border-white/25 bg-[#14120f] px-6 py-4 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
                                 >
-                                    <p class="text-[10px] font-medium tracking-[0.2em] text-stone-400 uppercase">
+                                    <p class="text-[10px] font-medium tracking-[0.2em] text-gray-400 uppercase">
                                         Keeper
                                     </p>
-                                    <p class="mt-1 text-[11px] leading-snug font-medium text-stone-200">
+                                    <p class="mt-1 text-[11px] leading-snug font-medium text-gray-200">
                                         {{ keeperClaimedByMe ? 'You are Keeper' : keeperClaimed ? `${keeperName || 'Human'} is Keeper` : 'Open seat · AI if unclaimed' }}
                                     </p>
                                     <div class="mt-1.5 flex justify-center gap-1.5">
                                         <button
                                             v-if="canClaimKeeper"
                                             type="button"
-                                            class="rounded-md border border-amber-100/20 bg-black/35 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/55 disabled:opacity-50"
+                                            class="rounded-md border border-white/20 bg-black/35 px-2 py-1 text-[10px] font-medium text-gray-200 transition hover:bg-black/55 disabled:opacity-50"
                                             :disabled="seatBusy"
                                             @click="claimKeeper"
                                         >
@@ -1616,7 +1634,7 @@ function pollUntilStarted(attempts = 0) {
                                         <button
                                             v-if="keeperClaimedByMe"
                                             type="button"
-                                            class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                            class="rounded-md border border-white/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-gray-300 transition hover:bg-black/50 disabled:opacity-50"
                                             :disabled="seatBusy"
                                             @click="leaveKeeper"
                                         >
@@ -1626,7 +1644,7 @@ function pollUntilStarted(attempts = 0) {
                                     <button
                                         v-if="keeperClaimedByMe && setting && currentGame.setting_id === setting.id"
                                         type="button"
-                                        class="mt-2 rounded-md border border-amber-200/35 bg-amber-200/10 px-2.5 py-1 text-[10px] font-medium text-amber-100 transition hover:bg-amber-200/20"
+                                        class="mt-2 rounded-md border border-accent-cyan/35 bg-accent-cyan/10 px-2.5 py-1 text-[10px] font-medium text-accent-cyan transition hover:bg-accent-cyan/20"
                                         @click="settingOpen = true"
                                     >
                                         Choose cast ({{ selectedRoles.length }}/{{ currentGame.players.length }})
@@ -1649,7 +1667,7 @@ function pollUntilStarted(attempts = 0) {
                                         class="rounded-md border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60"
                                         :class="
                                             mySeat.ready_at
-                                                ? 'border-amber-100/25 bg-black/35 text-stone-300 hover:bg-black/55'
+                                                ? 'border-white/25 bg-black/35 text-gray-300 hover:bg-black/55'
                                                 : 'btn-brand-solid'
                                         "
                                         :disabled="seatBusy"
@@ -1671,19 +1689,19 @@ function pollUntilStarted(attempts = 0) {
                                 </Link>
                                 <p
                                     v-else-if="watchOnly"
-                                    class="max-w-[17rem] text-[10px] leading-relaxed text-stone-400"
+                                    class="max-w-[17rem] text-[10px] leading-relaxed text-gray-400"
                                 >
                                     This is a watch-only link. Ask the host for a join link to claim a seat.
                                 </p>
                                 <p
                                     v-else-if="openHumanSeats === 0 && !mySeat"
-                                    class="text-xs text-stone-400"
+                                    class="text-xs text-gray-400"
                                 >
                                     All human seats are claimed.
                                 </p>
                                 <p
                                     v-if="props.canStart && !humansReadyToStart"
-                                    class="max-w-[17rem] text-[10px] leading-relaxed text-stone-500"
+                                    class="max-w-[17rem] text-[10px] leading-relaxed text-gray-500"
                                 >
                                     {{
                                         currentGame.auto_fill_ai
@@ -1712,7 +1730,7 @@ function pollUntilStarted(attempts = 0) {
                                 <button
                                     v-if="showStartButton"
                                     type="button"
-                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-gray-600 disabled:bg-gray-700 disabled:text-gray-400"
                                     :disabled="starting"
                                     @click="startGame"
                                 >
@@ -1747,7 +1765,7 @@ function pollUntilStarted(attempts = 0) {
                                 </button>
                                 <p
                                     v-else-if="isPending"
-                                    class="text-xs text-stone-400"
+                                    class="text-xs text-gray-400"
                                 >
                                     Waiting for the host to start…
                                 </p>
@@ -1764,11 +1782,11 @@ function pollUntilStarted(attempts = 0) {
 
                     <div
                         v-if="isPending && canManage && currentGame.auto_fill_ai"
-                        class="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-100/15 bg-[#11100e]/95 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+                        class="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[#11100e]/95 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
                     >
                         <button
                             type="button"
-                            class="rounded-full border border-amber-100/15 bg-black/30 px-3 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                            class="rounded-full border border-white/15 bg-black/30 px-3 py-1 text-[11px] font-medium text-gray-300 transition hover:bg-black/50 disabled:opacity-50"
                             :disabled="seatBusy || currentGame.players.length >= (setting?.max_players ?? 12)"
                             @click="addSeat"
                         >
@@ -1776,7 +1794,7 @@ function pollUntilStarted(attempts = 0) {
                         </button>
                         <button
                             type="button"
-                            class="rounded-full border border-amber-100/15 bg-black/30 px-3 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                            class="rounded-full border border-white/15 bg-black/30 px-3 py-1 text-[11px] font-medium text-gray-300 transition hover:bg-black/50 disabled:opacity-50"
                             :disabled="seatBusy || !lastOpenSeat || currentGame.players.length <= (setting?.min_players ?? 5)"
                             @click="lastOpenSeat && removeSeat(lastOpenSeat.id)"
                         >
@@ -1789,10 +1807,10 @@ function pollUntilStarted(attempts = 0) {
                     >
                         <div
                             v-if="roleEntries.length > 0 && !isPending && !isHowlGame"
-                            class="flex max-w-[calc(100%-11rem)] flex-wrap items-center gap-1.5 rounded-xl border border-amber-100/15 bg-[#11100e] px-3 py-2"
+                            class="flex max-w-[calc(100%-11rem)] flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-[#11100e] px-3 py-2"
                         >
                             <span
-                                class="mr-1 text-[10px] font-medium tracking-[0.16em] text-stone-400 uppercase"
+                                class="mr-1 text-[10px] font-medium tracking-[0.16em] text-gray-400 uppercase"
                                 >Roles in play</span
                             >
                             <RoleTooltip
@@ -1802,12 +1820,12 @@ function pollUntilStarted(attempts = 0) {
                             >
                                 <span
                                     :class="[
-                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10',
+                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-gray-100 ring-1 ring-white/10',
                                         entry.bg,
                                     ]"
                                 >
                                     <span
-                                        class="text-[10px] font-semibold text-stone-300/70"
+                                        class="text-[10px] font-semibold text-gray-300/70"
                                         aria-hidden="true"
                                         >{{ entry.mark }}</span
                                     >
@@ -1824,8 +1842,8 @@ function pollUntilStarted(attempts = 0) {
                             class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
                                 showAllRoles
-                                    ? 'border-amber-100/30 bg-amber-100/10 text-stone-50'
-                                    : 'border-amber-100/10 bg-black/35 text-stone-300/70 hover:text-stone-100'
+                                    ? 'border-white/30 bg-accent-cyan/10 text-gray-50'
+                                    : 'border-white/10 bg-black/35 text-gray-300/70 hover:text-gray-100'
                             "
                             @click="showAllRoles = !showAllRoles"
                         >
@@ -1847,12 +1865,12 @@ function pollUntilStarted(attempts = 0) {
                             >
                                 <span
                                     :class="[
-                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10',
+                                        'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-gray-100 ring-1 ring-white/10',
                                         entry.bg,
                                     ]"
                                 >
                                     <span
-                                        class="text-[10px] font-semibold text-stone-300/70"
+                                        class="text-[10px] font-semibold text-gray-300/70"
                                         aria-hidden="true"
                                         >{{ entry.mark }}</span
                                     >
@@ -1869,8 +1887,8 @@ function pollUntilStarted(attempts = 0) {
                             class="ml-auto rounded-md border px-3 py-1.5 text-xs font-medium transition"
                             :class="
                                 showAllRoles
-                                    ? 'border-amber-100/30 bg-amber-100/10 text-stone-50'
-                                    : 'border-amber-100/10 bg-black/35 text-stone-300/70 hover:text-stone-100'
+                                    ? 'border-white/30 bg-accent-cyan/10 text-gray-50'
+                                    : 'border-white/10 bg-black/35 text-gray-300/70 hover:text-gray-100'
                             "
                             @click="showAllRoles = !showAllRoles"
                         >
@@ -1880,14 +1898,14 @@ function pollUntilStarted(attempts = 0) {
 
                     <div
                         v-if="selectedPlayer"
-                        class="absolute bottom-20 left-1/2 z-40 w-[min(90%,22rem)] -translate-x-1/2 rounded-xl border border-amber-100/20 bg-[#14120f] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:bottom-24"
+                        class="absolute bottom-20 left-1/2 z-40 w-[min(90%,22rem)] -translate-x-1/2 rounded-xl border border-white/20 bg-[#14120f] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:bottom-24"
                         role="dialog"
                         aria-label="Player details"
                     >
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex items-center gap-3">
                                 <span
-                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-100/25 bg-[#1d1a15] text-sm font-semibold text-stone-100"
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-[#1a1712] text-sm font-semibold text-gray-100"
                                 >
                                     {{
                                         selectedPlayer.name
@@ -1896,7 +1914,7 @@ function pollUntilStarted(attempts = 0) {
                                     }}
                                 </span>
                                 <div>
-                                    <p class="text-sm font-semibold text-stone-50">
+                                    <p class="text-sm font-semibold text-gray-50">
                                         {{ selectedPlayer.name }}
                                     </p>
                                     <p
@@ -1924,7 +1942,7 @@ function pollUntilStarted(attempts = 0) {
                             </div>
                             <button
                                 type="button"
-                                class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200"
+                                class="rounded px-1.5 py-0.5 text-xs text-gray-500 transition hover:text-gray-200"
                                 aria-label="Close player details"
                                 @click="selectedPlayerId = null"
                             >
@@ -1937,7 +1955,7 @@ function pollUntilStarted(attempts = 0) {
                         >
                             <span
                                 :class="[
-                                    'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-medium ring-1 ring-amber-100/10',
+                                    'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 font-medium ring-1 ring-white/10',
                                     selectedPlayerRole.bg,
                                     selectedPlayerRole.teamColor,
                                 ]"
@@ -1945,13 +1963,13 @@ function pollUntilStarted(attempts = 0) {
                                 {{ selectedPlayerRole.mark }} ·
                                 {{ selectedPlayerRole.label }}
                             </span>
-                            <span class="text-stone-500">{{
+                            <span class="text-gray-500">{{
                                 selectedPlayerRole.team
                             }}</span>
                         </div>
                         <p
                             v-else-if="!isPending"
-                            class="mt-3 text-xs text-stone-500"
+                            class="mt-3 text-xs text-gray-500"
                         >
                             {{
                                 isLive
@@ -1959,13 +1977,34 @@ function pollUntilStarted(attempts = 0) {
                                     : 'Role hidden — reveal roles to inspect.'
                             }}
                         </p>
-                        <div class="mt-3 border-t border-amber-100/10 pt-3">
+                        <div
+                            v-if="selectedPlayer.effects && selectedPlayer.effects.length > 0"
+                            class="mt-3 flex flex-wrap items-center gap-1.5"
+                        >
+                            <span
+                                class="text-[10px] font-medium tracking-[0.14em] text-gray-500 uppercase"
+                                >Effects</span
+                            >
+                            <span
+                                v-for="effect in selectedPlayer.effects"
+                                :key="effect.kind"
+                                class="rounded-sm border px-1.5 py-0.5 text-[10px] font-semibold"
+                                :class="
+                                    effect.kind === 'poisoned'
+                                        ? 'border-lime-300/35 bg-lime-950/40 text-lime-100'
+                                        : 'border-accent-cyan/35 bg-cyan-950/40 text-accent-cyan'
+                                "
+                            >
+                                {{ effectLabel(effect) }}
+                            </span>
+                        </div>
+                        <div class="mt-3 border-t border-white/10 pt-3">
                             <p
-                                class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                                class="text-[10px] font-medium tracking-[0.16em] text-gray-500 uppercase"
                             >
                                 Personality
                             </p>
-                            <p class="mt-1 text-xs leading-relaxed text-stone-300">
+                            <p class="mt-1 text-xs leading-relaxed text-gray-300">
                                 {{ selectedPlayer.personality }}
                             </p>
                         </div>
@@ -1978,7 +2017,7 @@ function pollUntilStarted(attempts = 0) {
             <button
                 v-if="setting && !settingOpen"
                 type="button"
-                class="fixed top-1/2 left-0 z-30 -translate-y-1/2 rounded-r-lg border border-l-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                class="fixed top-1/2 left-0 z-30 -translate-y-1/2 rounded-r-lg border border-l-0 border-white/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
                 aria-label="Open script"
                 @click="settingOpen = true"
             >
@@ -1991,37 +2030,37 @@ function pollUntilStarted(attempts = 0) {
                 @click="settingOpen = false"
             />
             <aside
-                class="fixed inset-y-0 left-0 z-50 flex w-[min(92vw,24rem)] flex-col border-r border-amber-100/15 bg-[#11100e] shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
+                class="fixed inset-y-0 left-0 z-50 flex w-[min(92vw,24rem)] flex-col border-r border-white/15 bg-[#11100e] shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
                 :class="settingOpen ? 'translate-x-0' : '-translate-x-full'"
                 aria-label="Setting"
                 :aria-hidden="!settingOpen"
             >
-                <div class="flex items-center justify-between gap-3 border-b border-amber-100/10 px-4 py-3">
+                <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
                     <div>
-                        <p class="text-[10px] font-medium tracking-[0.16em] text-amber-200/75 uppercase">Setting script</p>
-                        <h2 class="mt-0.5 text-base font-semibold text-stone-100">
+                        <p class="text-[10px] font-medium tracking-[0.16em] text-accent-cyan/75 uppercase">Setting script</p>
+                        <h2 class="mt-0.5 text-base font-semibold text-gray-100">
                             {{ setting?.name ?? 'Setting' }}
-                            <span class="text-sm font-normal text-stone-400">— {{ setting?.monster }}</span>
+                            <span class="text-sm font-normal text-gray-400">— {{ setting?.monster }}</span>
                         </h2>
                     </div>
-                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close setting" @click="settingOpen = false">✕</button>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-gray-500 transition hover:text-gray-200" aria-label="Close setting" @click="settingOpen = false">✕</button>
                 </div>
                 <div v-if="setting" class="min-h-0 flex-1 overflow-y-auto p-4">
-                    <p class="text-xs leading-relaxed text-stone-400">{{ setting.summary }}</p>
-                    <p class="mt-2 text-[11px] text-stone-500">
+                    <p class="text-xs leading-relaxed text-gray-400">{{ setting.summary }}</p>
+                    <p class="mt-2 text-[11px] text-gray-500">
                         {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which are in play.
                     </p>
                     <section
                         v-if="keeperClaimedByMe && isPending && currentGame.setting_id === setting.id"
-                        class="mt-4 rounded-lg border border-amber-100/15 bg-black/25 p-3"
+                        class="mt-4 rounded-lg border border-white/15 bg-black/25 p-3"
                     >
-                        <p class="text-[10px] font-medium tracking-[0.14em] text-amber-200/75 uppercase">
+                        <p class="text-[10px] font-medium tracking-[0.14em] text-accent-cyan/75 uppercase">
                             Keeper setup · {{ selectedRoles.length }} / {{ currentGame.players.length }} chosen
                         </p>
-                        <p v-if="recommendedRoleCounts" class="mt-1 text-[11px] text-stone-400">
+                        <p v-if="recommendedRoleCounts" class="mt-1 text-[11px] text-gray-400">
                             Recommended for {{ currentGame.players.length }} players:
-                            <span class="text-stone-200">{{ recommendedRoleCounts.pack ?? 0 }} Pack</span> ·
-                            <span class="text-stone-200">{{ recommendedRoleCounts.villager ?? 0 }} Villager</span> ·
+                            <span class="text-gray-200">{{ recommendedRoleCounts.pack ?? 0 }} Pack</span> ·
+                            <span class="text-gray-200">{{ recommendedRoleCounts.villager ?? 0 }} Villager</span> ·
                             <span class="text-indigo-200">{{ recommendedRoleCounts.misled ?? 0 }} Misled</span>
                         </p>
                         <div class="mt-3 space-y-2.5">
@@ -2069,35 +2108,36 @@ function pollUntilStarted(attempts = 0) {
                         </p>
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             <RoleTooltip v-for="entry in keeperCastRoles" :key="entry.role" :role="entry.role">
-                                <span :class="['inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100 ring-1 ring-amber-100/10', entry.bg]">
-                                    <span class="text-[10px] font-semibold text-stone-300/70" aria-hidden="true">{{ entry.mark }}</span>
+                                <span :class="['inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-gray-100 ring-1 ring-white/10', entry.bg]">
+                                    <span class="text-[10px] font-semibold text-gray-300/70" aria-hidden="true">{{ entry.mark }}</span>
                                     <span>{{ entry.count }}× {{ entry.label }}</span>
                                 </span>
                             </RoleTooltip>
                         </div>
                     </section>
-                    <section class="mt-4 rounded-lg border border-amber-100/10 bg-black/20 p-3">
-                        <p class="text-[10px] font-medium tracking-[0.14em] text-amber-200/75 uppercase">How a Howl Night runs</p>
-                        <ul class="mt-2 space-y-1.5 text-[11px] leading-relaxed text-stone-400">
-                            <li><span class="text-stone-200">Night:</span> roles wake in Setting order; only deaths (or no deaths) are announced at dawn.</li>
-                            <li><span class="text-stone-200">Day:</span> living and dead players speak freely. Each living player may charge once per day.</li>
-                            <li><span class="text-stone-200">Vote:</span> strict majority of living players is needed to banish. Dead players keep one Final Vote token for the whole game.</li>
-                            <li><span class="text-stone-200">Win:</span> Village wins when the Pack is gone; the Pack wins when only two players remain.</li>
+                    <section class="mt-4 rounded-lg border border-white/10 bg-black/20 p-3">
+                        <p class="text-[10px] font-medium tracking-[0.14em] text-accent-cyan/75 uppercase">How a Howl Night runs</p>
+                        <ul class="mt-2 space-y-1.5 text-[11px] leading-relaxed text-gray-400">
+                            <li><span class="text-gray-200">Night:</span> roles wake in Setting order; only deaths (or no deaths) are announced at dawn.</li>
+                            <li><span class="text-gray-200">Day:</span> living and dead players speak freely. Each living player may charge once per day.</li>
+                            <li><span class="text-gray-200">Vote:</span> strict majority of living players is needed to banish. Dead players keep one Final Vote token for the whole game.</li>
+                            <li><span class="text-gray-200">Win:</span> Village wins when the Pack is gone; the Pack wins when only two players remain.</li>
+                            <li><span class="text-gray-200">Effects:</span> Drunk and Poisoned make abilities fail and can feed false hints. Only the Keeper sees who is affected.</li>
                         </ul>
                     </section>
                     <div class="mt-4 space-y-2">
                         <article v-for="role in setting.roles" :key="role.id" class="rounded-lg border px-3 py-2.5" :class="role.team === 'pack' ? 'border-red-300/20 bg-red-950/20' : role.category === 'misled' ? 'border-indigo-300/25 bg-indigo-950/25' : 'border-sky-300/15 bg-sky-950/15'">
                             <div class="flex items-center justify-between gap-2">
                                 <div class="flex items-center gap-2">
-                                    <img :src="`/art/placeholders/roles/${role.id}.svg`" :alt="`${role.name} placeholder icon`" class="h-7 w-7 rounded-full border border-white/10 bg-black/25" />
-                                    <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
+                                    <span class="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-black/25 text-[9px] font-bold tracking-wide text-gray-200" aria-hidden="true">{{ roleMeta(role.id)?.mark ?? role.name.charAt(0) }}</span>
+                                    <h3 class="text-sm font-semibold text-gray-100">{{ role.name }}</h3>
                                 </div>
                                 <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : role.category === 'misled' ? 'border-indigo-300/35 text-indigo-200' : 'border-sky-300/30 text-sky-200'">
                                     {{ role.category === 'misled' ? 'Misled · Village' : role.team === 'pack' ? 'Pack' : 'Village' }}
                                 </span>
                             </div>
-                            <p class="mt-1.5 text-xs leading-relaxed text-stone-400">{{ role.summary }}</p>
-                            <p class="mt-1 text-[11px] leading-relaxed text-stone-500"><span class="text-stone-400">Ability:</span> {{ role.ability }}</p>
+                            <p class="mt-1.5 text-xs leading-relaxed text-gray-400">{{ role.summary }}</p>
+                            <p class="mt-1 text-[11px] leading-relaxed text-gray-500"><span class="text-gray-400">Ability:</span> {{ role.ability }}</p>
                         </article>
                     </div>
                 </div>
@@ -2109,7 +2149,7 @@ function pollUntilStarted(attempts = 0) {
             >
                 <button
                     type="button"
-                    class="rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    class="rounded-l-lg border border-r-0 border-white/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
                     aria-label="Open chat log"
                     @click="rightPanel = 'chat'"
                 >
@@ -2117,7 +2157,7 @@ function pollUntilStarted(attempts = 0) {
                 </button>
                 <button
                     type="button"
-                    class="rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    class="rounded-l-lg border border-r-0 border-white/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
                     aria-label="Open voice controls"
                     @click="rightPanel = 'voice'"
                 >
@@ -2126,7 +2166,7 @@ function pollUntilStarted(attempts = 0) {
                 <button
                     v-if="canManage"
                     type="button"
-                    class="rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    class="rounded-l-lg border border-r-0 border-white/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-gray-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
                     aria-label="Open sharing controls"
                     @click="rightPanel = 'share'"
                 >
@@ -2141,27 +2181,27 @@ function pollUntilStarted(attempts = 0) {
                 @click="rightPanel = null"
             />
             <aside
-                class="fixed inset-y-0 right-0 z-50 flex w-[min(94vw,26rem)] flex-col gap-3 border-l border-amber-100/15 bg-[#11100e] p-3 shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
+                class="fixed inset-y-0 right-0 z-50 flex w-[min(94vw,26rem)] flex-col gap-3 border-l border-white/15 bg-[#11100e] p-3 shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
                 :class="rightPanel ? 'translate-x-0' : 'translate-x-full'"
                 :aria-label="rightPanel === 'voice' ? 'Voice' : rightPanel === 'share' ? 'Sharing' : 'Chat log'"
                 :aria-hidden="!rightPanel"
             >
                 <div class="flex items-center justify-between gap-3 px-1 pt-1">
-                    <h2 class="text-sm font-semibold text-stone-100">
+                    <h2 class="text-sm font-semibold text-gray-100">
                         {{ rightPanel === 'voice' ? 'Voice' : rightPanel === 'share' ? 'Sharing' : 'Chat log' }}
                     </h2>
-                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close panel" @click="rightPanel = null">✕</button>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-gray-500 transition hover:text-gray-200" aria-label="Close panel" @click="rightPanel = null">✕</button>
                 </div>
                 <template v-if="rightPanel === 'voice'">
-                    <div class="flex items-center justify-between gap-2 rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2">
-                    <span class="text-[11px] text-stone-500">Table audio</span>
+                    <div class="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
+                    <span class="text-[11px] text-gray-500">Table audio</span>
                     <button
                                     type="button"
                                     class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
                                     :class="
                                         muted
-                                            ? 'border-amber-100/10 bg-black/35 text-stone-500 hover:text-stone-300'
-                                            : 'border-amber-100/20 bg-black/35 text-stone-100 hover:bg-black/55'
+                                            ? 'border-white/10 bg-black/35 text-gray-500 hover:text-gray-300'
+                                            : 'border-white/20 bg-black/35 text-gray-100 hover:bg-black/55'
                                     "
                                     :title="
                                         muted ? 'Unmute voices' : 'Mute voices'
@@ -2198,7 +2238,7 @@ function pollUntilStarted(attempts = 0) {
                     />
                     <p
                         v-if="!((voiceEnabled ?? false) && isLive && authed)"
-                        class="px-1 text-[11px] leading-relaxed text-stone-500"
+                        class="px-1 text-[11px] leading-relaxed text-gray-500"
                     >
                         Voice room controls are available during a live game for signed-in players.
                     </p>
@@ -2206,15 +2246,15 @@ function pollUntilStarted(attempts = 0) {
                 <template v-else-if="rightPanel === 'share'">
                     <section
                         v-if="canManage"
-                        class="rounded-xl border border-amber-100/15 bg-[#11100e] px-4 py-3"
+                        class="rounded-xl border border-white/15 bg-[#11100e] px-4 py-3"
                         aria-label="Sharing"
                     >
                         <div class="flex items-center justify-between gap-2">
                             <div>
-                                <h2 class="text-xs font-semibold text-stone-100">
+                                <h2 class="text-xs font-semibold text-gray-100">
                                     Sharing
                                 </h2>
-                                <p class="mt-0.5 text-[10px] text-stone-500">
+                                <p class="mt-0.5 text-[10px] text-gray-500">
                                     {{ game.visibility === 'private' ? 'Private' : 'Public' }} lobby ·
                                     {{ game.observation_mode === 'public' ? 'Public watch' : game.observation_mode === 'watch_link' ? 'Watch link only' : 'Players only' }}
                                 </p>
@@ -2222,7 +2262,7 @@ function pollUntilStarted(attempts = 0) {
                             <div class="flex gap-1.5">
                                 <button
                                     type="button"
-                                    class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                    class="rounded-md border border-white/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-gray-200 transition hover:bg-black/50 disabled:opacity-50"
                                     :disabled="shareBusy"
                                     @click="createShareLink('join')"
                                 >
@@ -2230,7 +2270,7 @@ function pollUntilStarted(attempts = 0) {
                                 </button>
                                 <button
                                     type="button"
-                                    class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                    class="rounded-md border border-white/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-gray-200 transition hover:bg-black/50 disabled:opacity-50"
                                     :disabled="shareBusy"
                                     @click="createShareLink('watch')"
                                 >
@@ -2249,11 +2289,11 @@ function pollUntilStarted(attempts = 0) {
                             <input
                                 :value="generatedShareUrl"
                                 readonly
-                                class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-[10px] text-stone-300"
+                                class="w-full rounded-md border border-white/15 bg-[#0f0e0c] px-2 py-1.5 text-[10px] text-gray-300"
                                 aria-label="New share link"
                                 @focus="($event.target as HTMLInputElement).select()"
                             />
-                            <p class="mt-1 text-[10px] text-stone-500">
+                            <p class="mt-1 text-[10px] text-gray-500">
                                 Copied to clipboard. Share links only work while active.
                             </p>
                         </div>
@@ -2265,7 +2305,7 @@ function pollUntilStarted(attempts = 0) {
                             <li
                                 v-for="link in activeShareLinks"
                                 :key="link.id"
-                                class="flex items-center justify-between gap-2 text-[10px] text-stone-400"
+                                class="flex items-center justify-between gap-2 text-[10px] text-gray-400"
                             >
                                 <span class="capitalize">{{ link.scope }} link</span>
                                 <button
@@ -2298,18 +2338,18 @@ function pollUntilStarted(attempts = 0) {
 
             <div
                 v-if="replayActive"
-                class="fixed bottom-4 left-1/2 z-50 flex w-[min(94vw,44rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-amber-100/20 bg-[#11100e] px-3 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:gap-3 sm:px-4"
+                class="fixed bottom-4 left-1/2 z-50 flex w-[min(94vw,44rem)] -translate-x-1/2 items-center gap-2 rounded-xl border border-white/20 bg-[#11100e] px-3 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] sm:gap-3 sm:px-4"
             >
                 <button
                     type="button"
-                    class="rounded-md border border-amber-100/25 bg-black/30 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/50"
+                    class="rounded-md border border-white/25 bg-black/30 px-3 py-1.5 text-xs font-medium text-gray-100 transition hover:bg-black/50"
                     @click="toggleReplayPlay"
                 >
                     {{ replayPlaying ? 'Pause' : 'Play' }}
                 </button>
                 <button
                     type="button"
-                    class="rounded-md border border-amber-100/15 px-2.5 py-1.5 text-xs font-medium text-stone-300 transition hover:text-stone-100"
+                    class="rounded-md border border-white/15 px-2.5 py-1.5 text-xs font-medium text-gray-300 transition hover:text-gray-100"
                     @click="restartReplay"
                 >
                     Restart
@@ -2319,18 +2359,18 @@ function pollUntilStarted(attempts = 0) {
                     min="0"
                     :max="Math.max(0, replayEvents.length - 1)"
                     :value="replayIndex"
-                    class="min-w-0 flex-1 accent-amber-300"
+                    class="min-w-0 flex-1 accent-cyan-400"
                     aria-label="Replay position"
                     @input="onReplaySeek"
                 />
                 <span
-                    class="shrink-0 text-[11px] text-stone-400 tabular-nums"
+                    class="shrink-0 text-[11px] text-gray-400 tabular-nums"
                 >
                     {{ replayIndex + 1 }} / {{ replayEvents.length }}
                 </span>
                 <button
                     type="button"
-                    class="rounded-md border border-amber-100/15 px-2.5 py-1.5 text-xs font-medium text-stone-300 transition hover:text-stone-100"
+                    class="rounded-md border border-white/15 px-2.5 py-1.5 text-xs font-medium text-gray-300 transition hover:text-gray-100"
                     @click="exitReplay"
                 >
                     Exit
@@ -2342,6 +2382,6 @@ function pollUntilStarted(attempts = 0) {
 
 <style scoped>
 .game-canvas {
-    background-color: #181612;
+    background-color: #1a1712;
 }
 </style>

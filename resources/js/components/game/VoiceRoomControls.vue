@@ -139,7 +139,7 @@ onUnmounted(() => {
 
 <template>
     <section
-        class="shrink-0 rounded-xl border border-amber-100/15 bg-[#11100e] px-3 py-2.5"
+        class="shrink-0 rounded-xl border border-white/15 bg-[#11100e] px-3 py-2.5"
         aria-label="Voice room"
     >
         <div class="flex items-center justify-between gap-2">
@@ -147,10 +147,10 @@ onUnmounted(() => {
                 <span
                     class="h-1.5 w-1.5 rounded-full"
                     :class="
-                        connected ? 'bg-emerald-400' : 'bg-stone-600'
+                        connected ? 'bg-emerald-400' : 'bg-gray-600'
                     "
                 />
-                <span class="text-xs font-medium text-stone-200">
+                <span class="text-xs font-medium text-gray-200">
                     Voice room
                 </span>
             </div>
@@ -162,7 +162,7 @@ onUnmounted(() => {
                     :class="
                         micEnabled
                             ? 'border-emerald-300/40 bg-emerald-400/10 text-emerald-100'
-                            : 'border-amber-100/15 text-stone-300 hover:bg-black/30'
+                            : 'border-white/15 text-gray-300 hover:bg-black/30'
                     "
                     :disabled="!canPublish"
                     @click="toggleMic"
@@ -187,7 +187,7 @@ onUnmounted(() => {
                 <button
                     v-else
                     type="button"
-                    class="rounded-md border border-amber-100/15 px-2 py-1 text-[11px] font-medium text-stone-400 transition hover:text-stone-100"
+                    class="rounded-md border border-white/15 px-2 py-1 text-[11px] font-medium text-gray-400 transition hover:text-gray-100"
                     @click="disconnect"
                 >
                     Leave

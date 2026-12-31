@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import BrandMark from '@/components/BrandMark.vue';
+import RulesSheet from '@/components/RulesSheet.vue';
 import SiteFooter from '@/components/SiteFooter.vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { routes } from '@/routes';
+import type { SettingData } from '@/types';
 
 const props = withDefaults(
     defineProps<{
@@ -15,6 +17,10 @@ const props = withDefaults(
 const page = usePage();
 const auth = computed(() => page.props.auth);
 const { isCurrentUrl } = useCurrentUrl();
+const rulesOpen = ref(false);
+const sharedSettings = computed(
+    () => (page.props.settings as SettingData[] | undefined) ?? [],
+);
 
 const navLinkClass = (href: string) =>
     [
@@ -42,14 +48,15 @@ const navLinkClass = (href: string) =>
                         :href="routes.games.index"
                         :class="navLinkClass(routes.games.index)"
                     >
-                        Games
+                        Open tables
                     </Link>
-                    <Link
-                        :href="routes.rules"
-                        :class="navLinkClass(routes.rules)"
+                    <button
+                        type="button"
+                        :class="[navLinkClass(routes.rules), 'cursor-pointer']"
+                        @click="rulesOpen = true"
                     >
                         Rules
-                    </Link>
+                    </button>
                     <Link
                         v-if="auth.user"
                         :href="routes.games.create"
@@ -73,5 +80,11 @@ const navLinkClass = (href: string) =>
         </main>
 
         <SiteFooter v-if="!props.hideFooter" />
+
+        <RulesSheet
+            :open="rulesOpen"
+            :settings="sharedSettings"
+            @close="rulesOpen = false"
+        />
     </div>
 </template>

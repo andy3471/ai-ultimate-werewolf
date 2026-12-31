@@ -163,8 +163,8 @@ const actionLinks = computed(() => {
             {
                 action,
                 style: ACTION_STYLES[action.kind] ?? {
-                    line: 'bg-amber-200/50',
-                    badge: 'border-amber-200/30 bg-[#1d1810] text-amber-100',
+                    line: 'bg-accent-cyan/50',
+                    badge: 'border-accent-cyan/30 bg-[#1d1810] text-accent-cyan',
                     mark: '?',
                 },
                 left: actor.left,
@@ -184,13 +184,13 @@ const actionLinks = computed(() => {
         <div class="relative hidden h-full w-full md:block">
             <div class="table-orbit absolute top-[56%] left-1/2 h-[min(78vh,40rem)] w-[min(78vh,40rem)] -translate-x-1/2 -translate-y-1/2">
                 <div
-                    class="pointer-events-none absolute inset-[12%] rounded-full border border-amber-100/10"
+                    class="pointer-events-none absolute inset-[12%] rounded-full border border-white/10"
                 />
                 <div
-                    class="pointer-events-none absolute inset-[21%] rounded-full border border-dashed border-amber-100/[0.07]"
+                    class="pointer-events-none absolute inset-[21%] rounded-full border border-dashed border-white/[0.07]"
                 />
                 <div
-                    class="pointer-events-none absolute inset-[28%] rounded-full border border-amber-100/[0.06]"
+                    class="pointer-events-none absolute inset-[28%] rounded-full border border-white/[0.06]"
                 />
 
                 <div
@@ -237,7 +237,7 @@ const actionLinks = computed(() => {
                     }"
                 >
                     <div
-                        class="relative rounded-lg border border-amber-100/20 bg-[#1a1712] px-3 py-2 text-left shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+                        class="relative rounded-lg border border-white/20 bg-[#1a1712] px-3 py-2 text-left shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
                     >
                         <div
                             v-if="speech.label || speech.addressedName"
@@ -245,7 +245,7 @@ const actionLinks = computed(() => {
                         >
                             <span
                                 v-if="speech.label"
-                                class="rounded-sm border border-amber-100/15 bg-black/30 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-amber-100/80 uppercase"
+                                class="rounded-sm border border-white/15 bg-black/30 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-accent-cyan/80 uppercase"
                             >
                                 {{ speech.label }}
                             </span>
@@ -257,17 +257,17 @@ const actionLinks = computed(() => {
                                 {{ speech.addressedName }}
                             </span>
                         </div>
-                        <p class="text-sm leading-relaxed text-stone-100">
+                        <p class="text-sm leading-relaxed text-gray-100">
                             {{ speech.message }}
                         </p>
                         <span
                             v-if="speechSeat.top >= 36"
-                            class="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-r border-b border-amber-100/20 bg-[#1a1712]"
+                            class="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-r border-b border-white/20 bg-[#1a1712]"
                             aria-hidden="true"
                         />
                         <span
                             v-else
-                            class="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-t border-l border-amber-100/20 bg-[#1a1712]"
+                            class="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-t border-l border-white/20 bg-[#1a1712]"
                             aria-hidden="true"
                         />
                     </div>
@@ -286,7 +286,7 @@ const actionLinks = computed(() => {
                 >
                     <span
                         v-if="narratorActive"
-                        class="narrator-ping pointer-events-none absolute -inset-2 rounded-full border border-amber-300/50"
+                        class="narrator-ping pointer-events-none absolute -inset-2 rounded-full border border-accent-cyan/50"
                         aria-hidden="true"
                     />
                     <div
@@ -300,7 +300,7 @@ const actionLinks = computed(() => {
                         <svg
                             v-if="isNight"
                             xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-amber-100/75"
+                            class="mb-2 h-8 w-8 text-accent-cyan/75"
                             viewBox="0 0 24 24"
                             fill="currentColor"
                             aria-hidden="true"
@@ -312,7 +312,7 @@ const actionLinks = computed(() => {
                         <svg
                             v-else-if="isLobby"
                             xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-amber-200/80"
+                            class="mb-2 h-8 w-8 text-accent-cyan/80"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -329,7 +329,7 @@ const actionLinks = computed(() => {
                         <svg
                             v-else-if="isGameOver"
                             xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-amber-200/80"
+                            class="mb-2 h-8 w-8 text-accent-cyan/80"
                             viewBox="0 0 24 24"
                             fill="currentColor"
                             aria-hidden="true"
@@ -341,7 +341,7 @@ const actionLinks = computed(() => {
                         <svg
                             v-else-if="isDawn"
                             xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-amber-200/80"
+                            class="mb-2 h-8 w-8 text-accent-cyan/80"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -357,7 +357,7 @@ const actionLinks = computed(() => {
                         <svg
                             v-else
                             xmlns="http://www.w3.org/2000/svg"
-                            class="mb-2 h-8 w-8 text-stone-200/80"
+                            class="mb-2 h-8 w-8 text-gray-200/80"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -373,18 +373,18 @@ const actionLinks = computed(() => {
 
                         <span
                             v-if="period"
-                            class="text-[10px] font-medium tracking-[0.24em] text-stone-400 uppercase"
+                            class="text-[10px] font-medium tracking-[0.24em] text-gray-400 uppercase"
                         >
                             {{ period }}
                         </span>
                         <span
-                            class="mt-0.5 text-xl font-semibold tracking-tight text-stone-100"
+                            class="mt-0.5 text-xl font-semibold tracking-tight text-gray-100"
                         >
                             {{ displayLabel }}
                         </span>
                         <span
                             v-if="round > 0"
-                            class="mt-1 rounded-sm border border-amber-100/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-stone-300"
+                            class="mt-1 rounded-sm border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-gray-300"
                         >
                             Round {{ round }}
                         </span>
@@ -405,13 +405,13 @@ const actionLinks = computed(() => {
                     <template v-else>
                         <p
                             v-if="narration"
-                            class="mx-auto max-w-[17rem] font-serif text-sm leading-relaxed text-stone-200/90 italic"
+                            class="mx-auto max-w-[17rem] font-serif text-sm leading-relaxed text-gray-200/90 italic"
                         >
                             {{ narration }}
                         </p>
                         <p
                             v-else
-                            class="mx-auto max-w-[17rem] text-xs leading-relaxed text-stone-400"
+                            class="mx-auto max-w-[17rem] text-xs leading-relaxed text-gray-400"
                         >
                             {{ description }}
                         </p>
@@ -434,7 +434,7 @@ const actionLinks = computed(() => {
                     <button
                         v-if="pendingLobby && myPlayerId === seat.player.id"
                         type="button"
-                        class="absolute top-1/2 -right-9 z-30 -translate-y-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
+                        class="absolute top-1/2 -right-9 z-30 -translate-y-1/2 rounded-full border border-red-300/35 bg-[#2a1220] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
                         @click.stop="emit('leaveSeat', seat.player.id)"
                     >
                         Leave
@@ -469,24 +469,24 @@ const actionLinks = computed(() => {
                     ]"
                 >
                     <span
-                        class="text-[8px] font-medium tracking-[0.18em] text-stone-400 uppercase"
+                        class="text-[8px] font-medium tracking-[0.18em] text-gray-400 uppercase"
                         >{{ period }}</span
                     >
-                    <span class="text-xs font-semibold text-stone-100">
+                    <span class="text-xs font-semibold text-gray-100">
                         {{ displayLabel }}
                     </span>
                 </div>
                 <div class="min-w-0">
-                    <p v-if="round > 0" class="text-xs text-stone-400">
+                    <p v-if="round > 0" class="text-xs text-gray-400">
                         Round {{ round }}
                     </p>
                     <p
                         v-if="narration"
-                        class="mt-1 font-serif text-xs leading-relaxed text-stone-200/90 italic"
+                        class="mt-1 font-serif text-xs leading-relaxed text-gray-200/90 italic"
                     >
                         {{ narration }}
                     </p>
-                    <p v-else class="mt-1 text-xs text-stone-400">
+                    <p v-else class="mt-1 text-xs text-gray-400">
                         {{ description }}
                     </p>
                 </div>
@@ -507,7 +507,7 @@ const actionLinks = computed(() => {
 
             <div
                 v-if="speech"
-                class="mx-auto mt-5 w-full max-w-sm rounded-lg border border-amber-100/20 bg-[#1a1712] px-3 py-2 text-left"
+                class="mx-auto mt-5 w-full max-w-sm rounded-lg border border-white/20 bg-[#1a1712] px-3 py-2 text-left"
             >
                 <div
                     v-if="speech.label || speech.addressedName"
@@ -515,7 +515,7 @@ const actionLinks = computed(() => {
                 >
                     <span
                         v-if="speech.label"
-                        class="rounded-sm border border-amber-100/15 bg-black/30 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-amber-100/80 uppercase"
+                        class="rounded-sm border border-white/15 bg-black/30 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-accent-cyan/80 uppercase"
                     >
                         {{ speech.label }}
                     </span>
@@ -527,7 +527,7 @@ const actionLinks = computed(() => {
                         {{ speech.addressedName }}
                     </span>
                 </div>
-                <p class="text-sm leading-relaxed text-stone-100">
+                <p class="text-sm leading-relaxed text-gray-100">
                     {{ speech.message }}
                 </p>
             </div>
@@ -543,7 +543,7 @@ const actionLinks = computed(() => {
                     <button
                         v-if="pendingLobby && myPlayerId === player.id"
                         type="button"
-                        class="absolute top-1/2 -right-1 z-30 -translate-y-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
+                        class="absolute top-1/2 -right-1 z-30 -translate-y-1/2 rounded-full border border-red-300/35 bg-[#2a1220] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
                         @click.stop="emit('leaveSeat', player.id)"
                     >
                         Leave
