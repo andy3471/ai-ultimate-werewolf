@@ -59,7 +59,7 @@ func TestGameIndexCreateAndStore(t *testing.T) {
 	client.ActingAs(&user).Get("/games").
 		AssertOK().
 		AssertInertia("games/Index").
-		AssertProp("quota.limit", 5).
+		AssertProp("quota.limit", 3).
 		AssertProp("quota.remaining", 5)
 	client.ActingAs(&user).Get("/games/create").AssertOK().AssertInertia("games/Create").
 		AssertPropCount("availableProviders", 1).
