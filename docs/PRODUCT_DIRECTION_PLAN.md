@@ -1,7 +1,6 @@
 # Product Direction Plan: Werewolves & Other Monsters
 
 Product name: **Werewolves & Other Monsters**.
-Internal codename: `monster-tales`.
 
 > No code changes until this plan is approved.
 > Reference PDFs were used only for private mechanical orientation. No wording,

@@ -6,7 +6,7 @@ import (
 	"go.laravel.com/schema"
 )
 
-func addMonsterTalesToGamesTable(ctx context.Context) error {
+func addSettingAndKeeperToGamesTable(ctx context.Context) error {
 	steps := []struct {
 		column string
 		add    func(*schema.Blueprint)

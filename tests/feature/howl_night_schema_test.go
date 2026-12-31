@@ -11,7 +11,7 @@ import (
 	"app/tests"
 )
 
-func TestMonsterTalesSchemaPersistsNewGameData(t *testing.T) {
+func TestHowlNightSchemaPersistsNewGameData(t *testing.T) {
 	client := tests.New(t)
 	owner := client.Create(factories.User)
 	keeper := client.Create(factories.User)
