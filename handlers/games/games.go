@@ -23,17 +23,21 @@ import (
 
 type PlayerInput struct {
 	Name        string `json:"name"`
+	Controller  string `json:"controller"`
 	Provider    string `json:"provider"`
 	Model       string `json:"model"`
 	Personality string `json:"personality"`
 }
 
 func (f *PlayerInput) Rules() validation.Rules {
+	isHuman := f.Controller == string(models.PlayerControllerHuman)
+
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(30)),
-		rule.Field(&f.Provider, rule.Required),
-		rule.Field(&f.Model, rule.Required),
-		rule.Field(&f.Personality, rule.Required),
+		rule.Field(&f.Controller, rule.When(f.Controller != "", rule.In("ai", "human"))),
+		rule.Field(&f.Provider, rule.When(!isHuman, rule.Required)),
+		rule.Field(&f.Model, rule.When(!isHuman, rule.Required)),
+		rule.Field(&f.Personality, rule.When(!isHuman, rule.Required)),
 	)
 }
 
@@ -137,6 +141,7 @@ func sourcePlayerSlots(ctx context.Context, gameID string) []game.PlayerSlot {
 	for _, player := range players {
 		slots = append(slots, game.PlayerSlot{
 			Name:        player.Name,
+			Controller:  normalizeController(string(player.Controller)),
 			Provider:    player.Provider,
 			Model:       player.ModelName,
 			Personality: player.Personality,
@@ -167,6 +172,9 @@ func Store(r *web.Request) *web.Response {
 			return web.Invalid("players", "Expensive models are not available right now. Choose a standard model instead.")
 		}
 		return web.Invalid("players", fmt.Sprintf("You can use at most %d expensive model(s) per game.", expensiveLimit))
+	}
+	if form.Start && hasHumanSeats(form.Players) {
+		return web.Invalid("players", "Human-seat games are not playable yet. Save the lobby instead.")
 	}
 
 	engine := game.NewEngine()
@@ -200,6 +208,9 @@ func gameLimit(r *web.Request, user *models.User) int {
 func countExpensivePlayers(players []PlayerInput) int {
 	count := 0
 	for _, player := range players {
+		if normalizeController(player.Controller) == models.PlayerControllerHuman {
+			continue
+		}
 		if isExpensiveModel(player.Provider, player.Model) {
 			count++
 		}
@@ -208,15 +219,38 @@ func countExpensivePlayers(players []PlayerInput) int {
 	return count
 }
 
+func hasHumanSeats(players []PlayerInput) bool {
+	for _, player := range players {
+		if normalizeController(player.Controller) == models.PlayerControllerHuman {
+			return true
+		}
+	}
+
+	return false
+}
+
+func normalizeController(raw string) models.PlayerController {
+	if raw == string(models.PlayerControllerHuman) {
+		return models.PlayerControllerHuman
+	}
+
+	return models.PlayerControllerAI
+}
+
 func playerSlots(players []PlayerInput) []game.PlayerSlot {
 	slots := make([]game.PlayerSlot, 0, len(players))
 	for _, player := range players {
-		slots = append(slots, game.PlayerSlot{
-			Name:        player.Name,
-			Provider:    player.Provider,
-			Model:       player.Model,
-			Personality: player.Personality,
-		})
+		controller := normalizeController(player.Controller)
+		slot := game.PlayerSlot{
+			Name:       player.Name,
+			Controller: controller,
+		}
+		if controller == models.PlayerControllerAI {
+			slot.Provider = player.Provider
+			slot.Model = player.Model
+			slot.Personality = player.Personality
+		}
+		slots = append(slots, slot)
 	}
 
 	return slots

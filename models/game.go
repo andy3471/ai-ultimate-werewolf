@@ -150,15 +150,28 @@ func (g Game) Reference() string {
 	return id
 }
 
+func (g Game) HasHumanPlayers() bool {
+	for _, player := range g.Players {
+		if player.IsHuman() {
+			return true
+		}
+	}
+
+	return false
+}
+
 type PlayerData struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Provider    string    `json:"provider"`
-	Model       string    `json:"model"`
-	Role        *GameRole `json:"role"`
-	IsAlive     bool      `json:"is_alive"`
-	Personality string    `json:"personality"`
-	Order       int       `json:"order"`
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	Controller  PlayerController `json:"controller"`
+	Provider    string           `json:"provider"`
+	Model       string           `json:"model"`
+	Role        *GameRole        `json:"role"`
+	IsAlive     bool             `json:"is_alive"`
+	Personality string           `json:"personality"`
+	Order       int              `json:"order"`
+	UserID      *string          `json:"user_id"`
+	ReadyAt     *time.Time       `json:"ready_at"`
 }
 
 type GameEventData struct {

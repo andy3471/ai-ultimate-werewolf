@@ -12,10 +12,11 @@ import (
 )
 
 type PlayerSlot struct {
-	Name        string `json:"name"`
-	Provider    string `json:"provider"`
-	Model       string `json:"model"`
-	Personality string `json:"personality"`
+	Name        string                  `json:"name"`
+	Controller  models.PlayerController `json:"controller"`
+	Provider    string                  `json:"provider"`
+	Model       string                  `json:"model"`
+	Personality string                  `json:"personality"`
 }
 
 type GameSetupService struct {
@@ -42,9 +43,14 @@ func (s *GameSetupService) CreatePendingGame(ctx context.Context, user *models.U
 			return err
 		}
 		for index, slot := range slots {
+			controller := slot.Controller
+			if controller == "" {
+				controller = models.PlayerControllerAI
+			}
 			player := models.Player{
 				GameID:      game.ID,
 				Name:        slot.Name,
+				Controller:  controller,
 				Provider:    slot.Provider,
 				ModelName:   slot.Model,
 				Personality: slot.Personality,

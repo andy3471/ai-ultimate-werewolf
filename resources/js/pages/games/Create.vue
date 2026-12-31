@@ -24,6 +24,7 @@ interface ProviderOption {
 
 interface PlayerSlot {
     name: string;
+    controller: 'ai' | 'human';
     provider: string;
     model: string;
     personality: string;
@@ -138,6 +139,7 @@ function buildDefaultPlayers(
         usedNames.push(name);
         return {
             name,
+            controller: 'ai',
             provider: entry.provider,
             model: entry.model,
             personality: personalities[index % personalities.length],
@@ -162,6 +164,21 @@ function buildSourcePlayers(
 
     const usedNames: string[] = [];
     return source.map((slot, index) => {
+        const controller: 'ai' | 'human' =
+            slot.controller === 'human' ? 'human' : 'ai';
+        const name = slot.name.trim()
+            ? slot.name.trim().slice(0, 30)
+            : nextName(usedNames);
+        usedNames.push(name);
+        if (controller === 'human') {
+            return {
+                name,
+                controller,
+                provider: '',
+                model: '',
+                personality: '',
+            };
+        }
         const provider =
             usableProviders.find((item) => item.id === slot.provider) ??
             usableProviders[index % usableProviders.length]!;
@@ -169,12 +186,9 @@ function buildSourcePlayers(
             provider.models.find((item) => item.id === slot.model) ??
             provider.models.find((item) => !item.expensive) ??
             provider.models[0]!;
-        const name = slot.name.trim()
-            ? slot.name.trim().slice(0, 30)
-            : nextName(usedNames);
-        usedNames.push(name);
         return {
             name,
+            controller,
             provider: provider.id,
             model: model.id,
             personality: personalities.includes(slot.personality)
@@ -215,12 +229,15 @@ const setupPlayers = computed<PlayerData[]>(() =>
     players.value.map((player, index) => ({
         id: `slot-${index}`,
         name: player.name || `Player ${index + 1}`,
+        controller: player.controller,
         provider: player.provider,
         model: player.model,
         role: null,
         is_alive: true,
         personality: player.personality,
         order: index,
+        user_id: null,
+        ready_at: null,
     })),
 );
 
@@ -290,6 +307,7 @@ function addPlayer() {
 
     players.value.push({
         name: nextName(players.value.map((p) => p.name)),
+        controller: 'ai',
         provider: provider.id,
         model: model.id,
         personality:
@@ -338,9 +356,15 @@ function submit(start: boolean) {
     );
 }
 
+const hasAI = computed(() =>
+    players.value.some((player) => player.controller === 'ai'),
+);
+const hasHumanSeats = computed(() =>
+    players.value.some((player) => player.controller === 'human'),
+);
 const canSubmit = computed(
     () =>
-        hasProviders.value &&
+        (!hasAI.value || hasProviders.value) &&
         hasQuota.value &&
         players.value.length >= 5 &&
         players.value.length <= 12,
@@ -421,7 +445,7 @@ const roleBreakdown = computed(() => {
                     >
                         <template #center-action>
                             <button
-                                v-if="hasProviders && players.length < 12"
+                                v-if="(hasProviders || !hasAI) && players.length < 12"
                                 type="button"
                                 class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/25 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/55"
                                 @click="addPlayer"
@@ -429,10 +453,10 @@ const roleBreakdown = computed(() => {
                                 + Add player
                             </button>
                             <p
-                                v-else-if="!hasProviders"
+                                v-else-if="!hasProviders && hasAI"
                                 class="text-xs text-amber-200/80"
                             >
-                                Add a provider key to seat players.
+                                Add a provider key to seat AI players.
                             </p>
                         </template>
                     </GameTable>
@@ -492,7 +516,7 @@ const roleBreakdown = computed(() => {
                             </div>
 
                             <div
-                                v-if="!hasProviders"
+                                v-if="!hasProviders && hasAI"
                                 class="border border-amber-300/25 bg-[#1d1710] px-3 py-3 text-xs text-amber-100/85"
                                 role="alert"
                             >
@@ -528,6 +552,47 @@ const roleBreakdown = computed(() => {
                                     </button>
                                 </div>
 
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Seat type</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                selectedSlot.controller === 'ai'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="
+                                                selectedSlot.controller = 'ai'
+                                            "
+                                        >
+                                            AI player
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                selectedSlot.controller ===
+                                                'human'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="
+                                                selectedSlot.controller =
+                                                    'human'
+                                            "
+                                        >
+                                            Human seat
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <label class="block">
                                     <span
                                         class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
@@ -542,7 +607,20 @@ const roleBreakdown = computed(() => {
                                     />
                                 </label>
 
-                                <div class="grid grid-cols-2 gap-3">
+                                <div
+                                    v-if="selectedSlot.controller === 'human'"
+                                    class="border border-sky-300/20 bg-[#111820] px-3 py-2.5 text-xs leading-relaxed text-sky-100/80"
+                                >
+                                    A human player claims this seat from the
+                                    lobby and readies up before the game starts.
+                                    Their account name replaces the seat label
+                                    when claimed.
+                                </div>
+
+                                <div
+                                    v-else
+                                    class="grid grid-cols-2 gap-3"
+                                >
                                     <label class="block">
                                         <span
                                             class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
@@ -599,7 +677,10 @@ const roleBreakdown = computed(() => {
                                     </label>
                                 </div>
 
-                                <label class="block">
+                                <label
+                                    v-if="selectedSlot.controller === 'ai'"
+                                    class="block"
+                                >
                                     <span
                                         class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
                                         >Personality</span
@@ -679,11 +760,20 @@ const roleBreakdown = computed(() => {
                             <button
                                 type="button"
                                 class="btn-brand-solid w-full justify-center disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
-                                :disabled="!canSubmit || submitting"
+                                :disabled="
+                                    !canSubmit || submitting || hasHumanSeats
+                                "
                                 @click="submit(true)"
                             >
                                 {{ submitting ? 'Starting…' : 'Start game' }}
                             </button>
+                            <p
+                                v-if="hasHumanSeats"
+                                class="text-[11px] leading-relaxed text-stone-500"
+                            >
+                                Save this lobby to claim and ready human seats.
+                                Starting human-seat games comes next.
+                            </p>
                             <button
                                 type="button"
                                 class="w-full rounded-md border border-amber-100/15 bg-transparent px-3 py-2 text-xs font-medium text-stone-300 transition hover:bg-black/30 disabled:cursor-not-allowed disabled:opacity-40"

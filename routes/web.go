@@ -11,7 +11,9 @@ import (
 
 	"app/handlers/appearances"
 	"app/handlers/gameends"
+	"app/handlers/gamejoins"
 	"app/handlers/gamepresences"
+	"app/handlers/gamereadies"
 	"app/handlers/games"
 	"app/handlers/gamestarts"
 	"app/handlers/gamestates"
@@ -53,6 +55,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/games/create", games.Create).Name("games.create")
 		route.Post("/games", games.Store).Name("games.store")
+		route.Post("/games/{game}/join", gamejoins.Store).Name("games.join")
+		route.Post("/games/{game}/ready", gamereadies.Store).Name("games.ready")
+		route.Delete("/games/{game}/seat", gamejoins.Destroy).Name("games.leave")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
 		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
 
