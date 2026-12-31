@@ -376,8 +376,17 @@ func Show(r *web.Request) *web.Response {
 	if publicSetting, ok := settings.Public(loaded.SettingID); ok {
 		props["setting"] = publicSetting
 	}
-	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID && loaded.SetupRoles != nil {
-		props["keeperSetupRoles"] = append([]string(nil), loaded.SetupRoles.V...)
+	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID {
+		if loaded.SetupRoles != nil {
+			props["keeperSetupRoles"] = append([]string(nil), loaded.SetupRoles.V...)
+		} else {
+			props["keeperSetupRoles"] = []string{}
+		}
+		if set, ok := settings.Get(loaded.SettingID); ok {
+			if counts, err := set.RecommendedCategoryCounts(len(loaded.Players)); err == nil {
+				props["recommendedRoleCounts"] = counts
+			}
+		}
 	} else {
 		props["keeperSetupRoles"] = []string{}
 	}

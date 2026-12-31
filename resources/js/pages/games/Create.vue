@@ -225,7 +225,7 @@ function submit() {
                                     ? 'border-red-300/25 bg-red-950/30 text-red-100'
                                     : role.category === 'misled'
                                       ? 'border-indigo-300/30 bg-indigo-950/35 text-indigo-100'
-                                      : 'border-amber-100/10 bg-dark-tertiary text-stone-200'
+                                      : 'border-sky-300/20 bg-sky-950/20 text-sky-100'
                             "
                         >
                             {{ role.name }}

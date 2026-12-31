@@ -94,6 +94,9 @@ func CanJoin(r *web.Request, game *models.Game, user *models.User) (bool, error)
 	if user == nil || game == nil {
 		return false, nil
 	}
+	if IsManager(game, user) {
+		return true, nil
+	}
 	if game.Visibility != string(models.VisibilityPrivate) {
 		return true, nil
 	}

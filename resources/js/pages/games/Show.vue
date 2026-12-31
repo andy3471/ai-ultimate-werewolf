@@ -49,6 +49,7 @@ const props = withDefaults(
         setting?: SettingData | null;
         keeperName?: string;
         keeperSetupRoles?: string[];
+        recommendedRoleCounts?: Record<string, number> | null;
         voiceEnabled?: boolean;
     }>(),
     {
@@ -58,6 +59,7 @@ const props = withDefaults(
         setting: null,
         keeperName: '',
         keeperSetupRoles: () => [],
+        recommendedRoleCounts: null,
     },
 );
 
@@ -440,7 +442,7 @@ const watchOnly = computed(
 );
 const seatError = computed(() => {
     const errors = page.props.errors as Record<string, string> | undefined;
-    return errors?.seat ?? errors?.players ?? null;
+    return errors?.seat ?? errors?.players ?? errors?.seats ?? null;
 });
 const seatBusy = ref(false);
 
@@ -1457,29 +1459,12 @@ function pollUntilStarted(attempts = 0) {
                                             Leave Keeper
                                         </button>
                                     </div>
-                                    <template
+                                    <p
                                         v-if="keeperClaimedByMe && setting && currentGame.setting_id === setting.id"
+                                        class="mt-2 text-[9px] leading-snug text-stone-500"
                                     >
-                                        <p class="mt-2 text-[9px] font-medium tracking-[0.14em] text-stone-500 uppercase">
-                                            Cast {{ selectedRoles.length }} / {{ currentGame.players.length }}
-                                        </p>
-                                        <div class="mt-1 flex max-h-16 w-full flex-wrap justify-center gap-0.5 overflow-y-auto">
-                                            <button
-                                                v-for="role in setting.roles"
-                                                :key="role.id"
-                                                type="button"
-                                                class="rounded border px-1 py-0.5 text-[9px] font-medium transition"
-                                                :class="
-                                                    (selectedRoleCounts[role.id] ?? 0) > 0
-                                                        ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
-                                                        : 'border-amber-100/15 bg-black/20 text-stone-400 hover:text-stone-200'
-                                                "
-                                                @click="toggleCastRole(role.id)"
-                                            >
-                                                {{ role.name }}<span v-if="(selectedRoleCounts[role.id] ?? 0) > 0">×{{ selectedRoleCounts[role.id] }}</span>
-                                            </button>
-                                        </div>
-                                    </template>
+                                        Choose the cast in the Setting panel →
+                                    </p>
                                     <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
                                 <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
@@ -1821,6 +1806,7 @@ function pollUntilStarted(attempts = 0) {
 
             </div>
 
+            <Teleport to="body">
             <button
                 v-if="setting && !settingOpen"
                 type="button"
@@ -1866,8 +1852,42 @@ function pollUntilStarted(attempts = 0) {
                     <p class="mt-2 text-[11px] text-stone-500">
                         {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which are in play.
                     </p>
+                    <section
+                        v-if="keeperClaimedByMe && isPending && currentGame.setting_id === setting.id"
+                        class="mt-4 rounded-lg border border-amber-100/15 bg-black/25 p-3"
+                    >
+                        <p class="text-[10px] font-medium tracking-[0.14em] text-amber-200/75 uppercase">
+                            Keeper setup · {{ selectedRoles.length }} / {{ currentGame.players.length }} chosen
+                        </p>
+                        <p v-if="recommendedRoleCounts" class="mt-1 text-[11px] text-stone-400">
+                            Recommended for {{ currentGame.players.length }} players:
+                            <span class="text-stone-200">{{ recommendedRoleCounts.pack ?? 0 }} Pack</span> ·
+                            <span class="text-stone-200">{{ recommendedRoleCounts.villager ?? 0 }} Villager</span> ·
+                            <span class="text-indigo-200">{{ recommendedRoleCounts.misled ?? 0 }} Misled</span>
+                        </p>
+                        <div class="mt-2 flex flex-wrap gap-1">
+                            <button
+                                v-for="role in setting.roles"
+                                :key="role.id"
+                                type="button"
+                                class="rounded border px-1.5 py-0.5 text-[10px] font-medium transition"
+                                :class="
+                                    (selectedRoleCounts[role.id] ?? 0) > 0
+                                        ? role.category === 'misled'
+                                            ? 'border-indigo-300/60 bg-indigo-400/15 text-indigo-100'
+                                            : 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                        : 'border-amber-100/15 bg-black/20 text-stone-400 hover:text-stone-200'
+                                "
+                                @click="toggleCastRole(role.id)"
+                            >
+                                {{ role.name }}
+                                <span v-if="(selectedRoleCounts[role.id] ?? 0) > 0">×{{ selectedRoleCounts[role.id] }}</span>
+                            </button>
+                        </div>
+                        <p v-if="castError" class="mt-1.5 text-[10px] text-red-200">{{ castError }}</p>
+                    </section>
                     <div class="mt-4 space-y-2">
-                        <article v-for="role in setting.roles" :key="role.id" class="rounded-lg px-3 py-2.5" :class="role.category === 'misled' ? 'border border-indigo-300/25 bg-indigo-950/25' : 'border border-amber-100/10 bg-black/20'">
+                        <article v-for="role in setting.roles" :key="role.id" class="rounded-lg border px-3 py-2.5" :class="role.team === 'pack' ? 'border-red-300/20 bg-red-950/20' : role.category === 'misled' ? 'border-indigo-300/25 bg-indigo-950/25' : 'border-sky-300/15 bg-sky-950/15'">
                             <div class="flex items-center justify-between gap-2">
                                 <h3 class="text-sm font-semibold text-stone-100">{{ role.name }}</h3>
                                 <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" :class="role.team === 'pack' ? 'border-red-300/30 text-red-200' : role.category === 'misled' ? 'border-indigo-300/35 text-indigo-200' : 'border-sky-300/30 text-sky-200'">
@@ -2025,6 +2045,8 @@ function pollUntilStarted(attempts = 0) {
                         />
                     </div>
                             </aside>
+            </Teleport>
+
 
             <div
                 v-if="replayActive"

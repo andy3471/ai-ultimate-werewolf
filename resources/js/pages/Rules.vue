@@ -97,9 +97,11 @@ const rules = [
                         :key="role.id"
                         class="p-4"
                         :class="
-                            role.category === 'misled'
-                                ? 'border border-indigo-300/25 bg-indigo-950/25'
-                                : 'border border-white/10 bg-dark-secondary/25'
+                            role.team === 'pack'
+                                ? 'border border-red-300/20 bg-red-950/20'
+                                : role.category === 'misled'
+                                  ? 'border border-indigo-300/25 bg-indigo-950/25'
+                                  : 'border border-sky-300/15 bg-sky-950/15'
                         "
                     >
                         <div class="flex items-center justify-between gap-2">

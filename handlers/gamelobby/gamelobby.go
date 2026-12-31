@@ -64,7 +64,7 @@ func RemoveSeat(r *web.Request) *web.Response {
 		}
 	}
 	if target == nil {
-		return web.Abort(404)
+		return web.Back()
 	}
 	if target.Controller != models.PlayerControllerHuman || target.UserID != nil {
 		return web.Invalid("seats", "Only unclaimed human seats can be removed.")

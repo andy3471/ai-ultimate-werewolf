@@ -143,3 +143,23 @@ func Public(id string) (PublicSetting, bool) {
 	}
 	return setting.Public(), true
 }
+
+func (s Setting) RecommendedCategoryCounts(playerCount int) (map[string]int, error) {
+	roles, ok := s.SetupTables[playerCount]
+	if !ok {
+		return nil, fmt.Errorf("setting %s does not support %d players", s.ID, playerCount)
+	}
+	counts := map[string]int{}
+	for _, roleID := range roles {
+		role, ok := s.Role(roleID)
+		if !ok {
+			continue
+		}
+		category := role.Category
+		if category == "" {
+			category = string(role.Team)
+		}
+		counts[category]++
+	}
+	return counts, nil
+}
