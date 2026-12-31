@@ -95,6 +95,8 @@ npm run build
 
 Docker builds are also supported via the multi-stage `Dockerfile`.
 
+Generated TTS audio is stored on the local `public` disk by default, which is wiped on redeploy. For persistent replay audio, configure S3-compatible storage (`AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and the public `AWS_URL` base for your bucket/CDN); audio then automatically uses the `s3` disk. Set `AUDIO_DISK` to choose another configured disk explicitly.
+
 Set `APP_ENV=production`, `APP_DEBUG=false`, a strong `APP_KEY`, and either `DATABASE_URL` or the original Laravel `DB_CONNECTION` / `DB_HOST` / `DB_PORT` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` variables (the Go build translates the legacy variables at runtime). Postgres is recommended; if using SQLite keep the database file on a persistent volume.
 
 Existing `REVERB_*` variables work as before. Legacy `PUSHER_*` / `VITE_PUSHER_*` variables are also supported: the app publishes through the Pusher-compatible endpoint and injects the browser connection details at runtime, so `VITE_*` values do not need to be present at build time. Expose Reverb at the URL configured by `REVERB_HOST` / `REVERB_PORT` / `REVERB_SCHEME` (the server listens on container port `8080`). The old Laravel `LOG_CHANNEL=stack` and `single` values are mapped to `stderr`.

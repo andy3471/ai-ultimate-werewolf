@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"log/slog"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -181,23 +182,43 @@ func playerSpeechInstructions(personality string) string {
 }
 
 func (s *VoiceService) storeGeneratedAudio(ctx context.Context, audio *ai.AudioResponse, directory, filename string) (string, float64, error) {
-	path, err := audio.StoreAs(ctx, directory, filename, ai.Disk("public"))
+	diskName := "public"
+	if cfg := config.From(ctx); cfg != nil {
+		if _, ok := cfg.Filesystems.Disks["audio"]; ok {
+			diskName = "audio"
+		}
+	}
+	path, err := audio.StoreAs(ctx, directory, filename, ai.Disk(diskName))
 	if err != nil {
 		return "", 0, err
 	}
-	url, err := storage.Use("public").URL(ctx, path)
-	if err != nil {
-		return "", 0, err
-	}
-	absolutePath, err := storage.Use("public").Path(ctx, path)
+	url, err := storage.Use(diskName).URL(ctx, path)
 	if err != nil {
 		return "", 0, err
 	}
 
-	return url, s.getAudioDuration(ctx, absolutePath), nil
+	return url, s.getAudioDuration(ctx, audio.Bytes, audio.Extension()), nil
 }
 
-func (s *VoiceService) getAudioDuration(ctx context.Context, filePath string) float64 {
+func (s *VoiceService) getAudioDuration(ctx context.Context, audioBytes []byte, extension string) float64 {
+	pattern := "werewolf-audio-*"
+	if extension != "" {
+		pattern += "." + extension
+	}
+	file, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return 0
+	}
+	filePath := file.Name()
+	defer os.Remove(filePath)
+	if _, err := file.Write(audioBytes); err != nil {
+		_ = file.Close()
+		return 0
+	}
+	if err := file.Close(); err != nil {
+		return 0
+	}
+
 	output, err := exec.CommandContext(ctx, "ffprobe", "-v", "quiet", "-show_entries", "format=duration", "-of", "csv=p=0", filePath).Output()
 	if err != nil {
 		return 0

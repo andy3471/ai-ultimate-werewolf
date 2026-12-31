@@ -65,3 +65,32 @@ func TestNormalizeLogChannelsHandlesLegacyLaravelChannels(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureFilesystemsSelectsS3AudioDisk(t *testing.T) {
+	env := config.NewEnv(map[string]string{
+		"AWS_BUCKET":            "audio-bucket",
+		"AWS_URL":               "https://media.example.com",
+		"AWS_ACCESS_KEY_ID":     "key",
+		"AWS_SECRET_ACCESS_KEY": "secret",
+	})
+	cfg := config.FromEnv(env)
+	configureFilesystems(cfg, env)
+
+	disk, ok := cfg.Filesystems.Disks["audio"].(config.S3Disk)
+	if !ok {
+		t.Fatalf("audio disk = %T, want config.S3Disk", cfg.Filesystems.Disks["audio"])
+	}
+	if disk.Bucket != "audio-bucket" || disk.URL != "https://media.example.com" {
+		t.Fatalf("audio disk = %+v", disk)
+	}
+}
+
+func TestConfigureFilesystemsFallsBackToPublicAudioDisk(t *testing.T) {
+	env := config.NewEnv(map[string]string{})
+	cfg := config.FromEnv(env)
+	configureFilesystems(cfg, env)
+
+	if _, ok := cfg.Filesystems.Disks["audio"]; ok {
+		t.Fatal("expected audio disk to fall back to public without aliasing")
+	}
+}

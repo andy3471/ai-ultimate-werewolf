@@ -53,6 +53,28 @@ func configure(cfg *config.Config, env *config.Env) {
 	configureDatabase(cfg, env)
 	configureRedis(cfg, env)
 	configureBroadcasting(cfg, env)
+	configureFilesystems(cfg, env)
+}
+
+func configureFilesystems(cfg *config.Config, env *config.Env) {
+	selected := env.String("AUDIO_DISK", "")
+	if selected == "" {
+		if disk, ok := cfg.Filesystems.Disks["s3"].(config.S3Disk); ok && disk.URL != "" {
+			selected = "s3"
+		} else if disk, ok := cfg.Filesystems.Disks["public"].(config.CloudDisk); ok && disk.URL != "" {
+			selected = "public"
+		} else {
+			selected = "public"
+		}
+	}
+	disk, ok := cfg.Filesystems.Disks[selected]
+	if !ok {
+		return
+	}
+	if _, local := disk.(config.LocalDisk); local {
+		return
+	}
+	cfg.Filesystems.Disks["audio"] = disk
 }
 
 // configureDatabase accepts the DB_CONNECTION / DB_HOST / DB_PORT / ...
