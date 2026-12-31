@@ -51,10 +51,13 @@ const props = defineProps<{
     actions?: TableAction[];
     speech?: TableSpeech | null;
     centerActionActive?: boolean;
+    myPlayerId?: string | null;
+    pendingLobby?: boolean;
 }>();
 
 const emit = defineEmits<{
     select: [playerId: string];
+    leaveSeat: [playerId: string];
 }>();
 
 const phaseDisplay = computed(() => phaseMeta(props.phase));
@@ -425,8 +428,17 @@ const actionLinks = computed(() => {
                         top: `${seat.top}%`,
                     }"
                 >
+                    <button
+                        v-if="pendingLobby && myPlayerId === seat.player.id"
+                        type="button"
+                        class="absolute -top-5 left-1/2 z-30 -translate-x-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
+                        @click.stop="emit('leaveSeat', seat.player.id)"
+                    >
+                        Leave
+                    </button>
                     <SeatToken
                         :player="seat.player"
+                        :own="myPlayerId === seat.player.id"
                         :active="seat.player.id === activePlayerId"
                         :addressed="seat.player.id === addressedPlayerId"
                         :selected="seat.player.id === selectedPlayerId"
@@ -523,10 +535,19 @@ const actionLinks = computed(() => {
                 <div
                     v-for="player in players"
                     :key="player.id"
-                    class="flex justify-center"
+                    class="relative flex justify-center"
                 >
+                    <button
+                        v-if="pendingLobby && myPlayerId === player.id"
+                        type="button"
+                        class="absolute -top-3 left-1/2 z-30 -translate-x-1/2 rounded-full border border-red-300/35 bg-[#1f1113] px-2 py-0.5 text-[9px] font-semibold tracking-wide text-red-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition hover:bg-red-950/70"
+                        @click.stop="emit('leaveSeat', player.id)"
+                    >
+                        Leave
+                    </button>
                     <SeatToken
                         :player="player"
+                        :own="myPlayerId === player.id"
                         :active="player.id === activePlayerId"
                         :addressed="player.id === addressedPlayerId"
                         :selected="player.id === selectedPlayerId"

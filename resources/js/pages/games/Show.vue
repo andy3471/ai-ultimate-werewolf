@@ -73,7 +73,7 @@ const currentUserId = computed(() => {
 const starting = ref(false);
 const ending = ref(false);
 const settingOpen = ref(false);
-const chatOpen = ref(false);
+const rightPanel = ref<'chat' | 'voice' | 'share' | null>(null);
 const selectedRoles = ref<string[]>([...(props.keeperSetupRoles ?? [])]);
 const castError = ref('');
 const shareBusy = ref(false);
@@ -425,14 +425,6 @@ const selectedRoleCounts = computed(() => {
     }
     return counts;
 });
-const canClaimSeat = computed(
-    () =>
-        authed.value &&
-        props.canJoin &&
-        isPending.value &&
-        !mySeat.value &&
-        openHumanSeats.value > 0,
-);
 const watchOnly = computed(
     () =>
         authed.value &&
@@ -1223,7 +1215,7 @@ function pollUntilStarted(attempts = 0) {
 </script>
 
 <template>
-    <GameLayout>
+    <GameLayout hide-footer>
         <Head :title="currentGame.name" />
 
         <div
@@ -1416,7 +1408,10 @@ function pollUntilStarted(attempts = 0) {
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
                         :center-action-active="isPending || showHumanActions"
+                        :my-player-id="mySeat?.id ?? null"
+                        :pending-lobby="isPending"
                         @select="handleSeatSelect"
+                        @leave-seat="leaveSeat"
                     >
                         <template #center-action>
                             <div
@@ -1459,12 +1454,14 @@ function pollUntilStarted(attempts = 0) {
                                             Leave Keeper
                                         </button>
                                     </div>
-                                    <p
+                                    <button
                                         v-if="keeperClaimedByMe && setting && currentGame.setting_id === setting.id"
-                                        class="mt-2 text-[9px] leading-snug text-stone-500"
+                                        type="button"
+                                        class="mt-2 rounded-md border border-amber-200/35 bg-amber-200/10 px-2.5 py-1 text-[10px] font-medium text-amber-100 transition hover:bg-amber-200/20"
+                                        @click="settingOpen = true"
                                     >
-                                        Choose the cast in the Setting panel →
-                                    </p>
+                                        Choose cast ({{ selectedRoles.length }}/{{ currentGame.players.length }})
+                                    </button>
                                     <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
                                 <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
@@ -1512,30 +1509,13 @@ function pollUntilStarted(attempts = 0) {
                                                 : 'Ready up'
                                         }}
                                     </button>
-                                    <button
-                                        type="button"
-                                        class="rounded-md border border-amber-100/15 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/55 disabled:opacity-50"
-                                        :disabled="seatBusy"
-                                        @click="leaveSeat"
-                                    >
-                                        Leave seat
-                                    </button>
                                 </template>
-                                <button
-                                    v-else-if="canClaimSeat"
-                                    type="button"
-                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:opacity-60"
-                                    :disabled="seatBusy"
-                                    @click="joinSeat()"
-                                >
-                                    Claim human seat
-                                </button>
                                 <Link
-                                    v-else-if="!authed"
+                                    v-if="!authed"
                                     :href="routes.login"
                                     class="text-xs font-medium text-sky-200 underline decoration-sky-200/40 underline-offset-2 hover:text-sky-100"
                                 >
-                                    Log in to claim a human seat
+                                    Log in to join a seat
                                 </Link>
                                 <p
                                     v-else-if="watchOnly"
@@ -1816,15 +1796,6 @@ function pollUntilStarted(attempts = 0) {
             >
                 <span class="block rotate-180 [writing-mode:vertical-rl]">Setting</span>
             </button>
-            <button
-                v-if="!chatOpen"
-                type="button"
-                class="fixed top-1/2 right-0 z-30 -translate-y-1/2 rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
-                aria-label="Open chat log"
-                @click="chatOpen = true"
-            >
-                <span class="block [writing-mode:vertical-rl]">Chat log</span>
-            </button>
             <div
                 v-if="settingOpen"
                 class="fixed inset-0 z-40 bg-black/40"
@@ -1901,23 +1872,55 @@ function pollUntilStarted(attempts = 0) {
             </aside>
 
             <div
-                v-if="chatOpen"
+                v-if="!rightPanel"
+                class="fixed top-1/2 right-0 z-30 flex -translate-y-1/2 flex-col gap-1"
+            >
+                <button
+                    type="button"
+                    class="rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    aria-label="Open chat log"
+                    @click="rightPanel = 'chat'"
+                >
+                    <span class="block [writing-mode:vertical-rl]">Chat log</span>
+                </button>
+                <button
+                    type="button"
+                    class="rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    aria-label="Open voice controls"
+                    @click="rightPanel = 'voice'"
+                >
+                    <span class="block [writing-mode:vertical-rl]">Voice</span>
+                </button>
+                <button
+                    v-if="canManage"
+                    type="button"
+                    class="rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-3 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                    aria-label="Open sharing controls"
+                    @click="rightPanel = 'share'"
+                >
+                    <span class="block [writing-mode:vertical-rl]">Share</span>
+                </button>
+            </div>
+            <div
+                v-if="rightPanel"
                 class="fixed inset-0 z-40 bg-black/40"
                 aria-hidden="true"
-                @click="chatOpen = false"
+                @click="rightPanel = null"
             />
             <aside
                 class="fixed inset-y-0 right-0 z-50 flex w-[min(94vw,26rem)] flex-col gap-3 border-l border-amber-100/15 bg-[#11100e] p-3 shadow-[0_0_60px_rgba(0,0,0,0.55)] transition-transform duration-200"
-                :class="chatOpen ? 'translate-x-0' : 'translate-x-full'"
-                aria-label="Chat log"
-                :aria-hidden="!chatOpen"
+                :class="rightPanel ? 'translate-x-0' : 'translate-x-full'"
+                :aria-label="rightPanel === 'voice' ? 'Voice' : rightPanel === 'share' ? 'Sharing' : 'Chat log'"
+                :aria-hidden="!rightPanel"
             >
                 <div class="flex items-center justify-between gap-3 px-1 pt-1">
-                    <h2 class="text-sm font-semibold text-stone-100">Chat log</h2>
-                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close chat log" @click="chatOpen = false">✕</button>
+                    <h2 class="text-sm font-semibold text-stone-100">
+                        {{ rightPanel === 'voice' ? 'Voice' : rightPanel === 'share' ? 'Sharing' : 'Chat log' }}
+                    </h2>
+                    <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close panel" @click="rightPanel = null">✕</button>
                 </div>
-
-                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2">
+                <template v-if="rightPanel === 'voice'">
+                    <div class="flex items-center justify-between gap-2 rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2">
                     <span class="text-[11px] text-stone-500">Table audio</span>
                     <button
                                     type="button"
@@ -1955,10 +1958,19 @@ function pollUntilStarted(attempts = 0) {
                                     {{ muted ? 'Muted' : 'Voices on' }}
                                 </button>
                 </div>
-<VoiceRoomControls
+
+                    <VoiceRoomControls
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
                     />
+                    <p
+                        v-if="!((voiceEnabled ?? false) && isLive && authed)"
+                        class="px-1 text-[11px] leading-relaxed text-stone-500"
+                    >
+                        Voice room controls are available during a live game for signed-in players.
+                    </p>
+                </template>
+                <template v-else-if="rightPanel === 'share'">
                     <section
                         v-if="canManage"
                         class="rounded-xl border border-amber-100/15 bg-[#11100e] px-4 py-3"
@@ -2034,6 +2046,8 @@ function pollUntilStarted(attempts = 0) {
                             </li>
                         </ul>
                     </section>
+                </template>
+                <template v-else>
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog
                             class="h-full"
@@ -2044,7 +2058,8 @@ function pollUntilStarted(attempts = 0) {
                             :show-thoughts-toggle="!isLive || isFinished"
                         />
                     </div>
-                            </aside>
+                </template>
+            </aside>
             </Teleport>
 
 

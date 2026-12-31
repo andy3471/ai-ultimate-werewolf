@@ -6,6 +6,12 @@ import SiteFooter from '@/components/SiteFooter.vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { routes } from '@/routes';
 
+const props = withDefaults(
+    defineProps<{
+        hideFooter?: boolean;
+    }>(),
+    { hideFooter: false },
+);
 const page = usePage();
 const auth = computed(() => page.props.auth);
 const { isCurrentUrl } = useCurrentUrl();
@@ -66,6 +72,6 @@ const navLinkClass = (href: string) =>
             <slot />
         </main>
 
-        <SiteFooter />
+        <SiteFooter v-if="!props.hideFooter" />
     </div>
 </template>

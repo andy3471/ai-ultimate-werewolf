@@ -16,6 +16,7 @@ const props = defineProps<{
     vote?: 'yes' | 'no' | null;
     targetable?: boolean;
     targeted?: boolean;
+    own?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -107,6 +108,7 @@ const tokenTone = computed(() => {
                         : targetable && alive
                           ? 'outline-1 outline-offset-4 outline-dashed outline-emerald-300/50'
                           : '',
+                    own ? 'ring-2 ring-sky-300/55 ring-offset-2 ring-offset-[#12110f]' : '',
                     tokenTone,
                 ]"
             >
