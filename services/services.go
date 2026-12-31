@@ -16,6 +16,7 @@ type Services struct {
 	ExpensiveModelLimit    int
 	AutoPauseGames         bool
 	AdminEmails            []string
+	GameRetentionDays      int
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -25,6 +26,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		ExpensiveModelLimit:    env.Int("GAME_EXPENSIVE_MODEL_LIMIT", 1),
 		AutoPauseGames:         env.Bool("GAME_AUTO_PAUSE", true),
 		AdminEmails:            parseEmails(env.String("ADMIN_EMAILS", "")),
+		GameRetentionDays:      env.Int("GAME_RETENTION_DAYS", 30),
 	}
 }
 

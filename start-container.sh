@@ -18,6 +18,13 @@ export QUEUE_CONCURRENCY
 
 (
     while true; do
+        "$APP_BIN" schedule:work || true
+        sleep 1
+    done
+) &
+
+(
+    while true; do
         "$APP_BIN" queue:work --sleep=3 --max-time=3600 --concurrency="$QUEUE_CONCURRENCY" || true
         sleep 1
     done

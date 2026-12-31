@@ -81,7 +81,6 @@ func configureFilesystems(cfg *config.Config, env *config.Env) {
 			Region:      firstNonEmpty(env.String("AWS_PRIVATE_DEFAULT_REGION", ""), env.String("AWS_DEFAULT_REGION", ""), "auto"),
 			Endpoint:    firstNonEmpty(env.String("AWS_PRIVATE_ENDPOINT", ""), env.String("AWS_ENDPOINT", "")),
 			PathStyle:   env.Bool("AWS_PRIVATE_USE_PATH_STYLE_ENDPOINT", env.Bool("AWS_USE_PATH_STYLE_ENDPOINT", false)),
-			URL:         env.String("AWS_PRIVATE_URL", ""),
 			Credentials: awsCredentials(env, "AWS_PRIVATE_"),
 		}
 	} else {

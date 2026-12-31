@@ -103,6 +103,8 @@ Existing `REVERB_*` variables work as before. Legacy `PUSHER_*` / `VITE_PUSHER_*
 
 The health check is `/up`. Admin accounts are exempt from the monthly game quota; mark a user with `is_admin` or list their email in the comma-separated `ADMIN_EMAILS` environment variable.
 
+The scheduler runs `games:prune` daily at 03:00 UTC from `start-container.sh`, deleting games older than `GAME_RETENTION_DAYS` (default 30; 0 disables) along with their `audio/game-<id>` folder in the public bucket. You can also run it manually with `./app games:prune --days=30`.
+
 ### Existing PHP database
 
 The Go migrations are safe to run against the original Laravel PHP database:

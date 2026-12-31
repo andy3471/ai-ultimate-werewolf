@@ -3,7 +3,9 @@ package feature_test
 import (
 	"net/url"
 	"testing"
+	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
@@ -476,4 +478,36 @@ func TestCreatePagePrefillsPlayersFromExistingGame(t *testing.T) {
 		AssertProp("initialPlayers.0.name", "Seat A").
 		AssertProp("initialPlayers.0.provider", "openai").
 		AssertProp("initialPlayers.0.model", "gpt-6.2-sol")
+}
+
+func TestPruneGamesDeletesOldGamesAndAudio(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	oldGame := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Old Table"
+	})
+	recentGame := client.Create(factories.Game.For(user), func(g *models.Game) {
+		g.Name = "Recent Table"
+	})
+	oldTime := time.Now().AddDate(0, 0, -40)
+	if _, err := db.Table("games").WhereEq("id", oldGame.ID).Update(client.Context(), db.Values{"created_at": oldTime}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("games:prune --days=30").AssertSuccessful()
+
+	count, err := model.Query[models.Game]().WhereEq("id", oldGame.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("expected old game to be deleted")
+	}
+	count, err = model.Query[models.Game]().WhereEq("id", recentGame.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatal("expected recent game to remain")
+	}
 }
