@@ -20,6 +20,11 @@ type howlAIConfig struct {
 	Personality string
 }
 
+type howlAILine struct {
+	Text            string
+	AddressedNumber int
+}
+
 func loadHowlAIConfig(ctx context.Context, gameID, playerID string) (howlAIConfig, error) {
 	player, err := model.Query[models.Player]().
 		WhereEq("id", playerID).
@@ -171,27 +176,27 @@ func howlTargetChoices(state *table.Game, targetIDs []string) (string, map[int]s
 	return strings.Join(lines, "\n"), numberToID
 }
 
-func aiGenerateSpeech(ctx context.Context, state *table.Game, player *table.Player) (string, error) {
+func aiGenerateSpeech(ctx context.Context, state *table.Game, player *table.Player) (howlAILine, error) {
 	cfg, err := loadHowlAIConfig(ctx, state.ID, player.ID)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	contextText := howlAIContext(state, player)
 	prompt := fmt.Sprintf("It is day in Howl Night. You are %s. Say one short public line to the table — under 35 words, with a clear opinion or question. Do not use bracketed player numbers in the message.", player.Name)
 	result, err := agents.Discussion(ctx, cfg.Provider, cfg.ModelName, howlRoleInstructions(state, player), cfg.Personality, contextText, prompt)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	if !result.WantsToSpeak {
-		return "", nil
+		return howlAILine{}, nil
 	}
-	return strings.TrimSpace(result.Message), nil
+	return howlAILine{Text: strings.TrimSpace(result.Message), AddressedNumber: result.AddressedPlayerID}, nil
 }
 
-func aiGenerateDefense(ctx context.Context, state *table.Game, player *table.Player) (string, error) {
+func aiGenerateDefense(ctx context.Context, state *table.Game, player *table.Player) (howlAILine, error) {
 	cfg, err := loadHowlAIConfig(ctx, state.ID, player.ID)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	accuserName := "another player"
 	if state.ActiveCharge != nil {
@@ -203,18 +208,18 @@ func aiGenerateDefense(ctx context.Context, state *table.Game, player *table.Pla
 	prompt := fmt.Sprintf("It is day in Howl Night. You are %s and %s has just charged you. Give one short defense to the table — under 35 words. Push back, explain yourself, or cast suspicion elsewhere. Do not use bracketed player numbers.", player.Name, accuserName)
 	result, err := agents.Discussion(ctx, cfg.Provider, cfg.ModelName, howlRoleInstructions(state, player), cfg.Personality, contextText, prompt)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	if !result.WantsToSpeak {
-		return "", nil
+		return howlAILine{}, nil
 	}
-	return strings.TrimSpace(result.Message), nil
+	return howlAILine{Text: strings.TrimSpace(result.Message), AddressedNumber: result.AddressedPlayerID}, nil
 }
 
-func aiGenerateChargeReaction(ctx context.Context, state *table.Game, player *table.Player) (string, error) {
+func aiGenerateChargeReaction(ctx context.Context, state *table.Game, player *table.Player) (howlAILine, error) {
 	cfg, err := loadHowlAIConfig(ctx, state.ID, player.ID)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	contextText := howlAIContext(state, player)
 	accusedName := "the accused"
@@ -230,29 +235,29 @@ func aiGenerateChargeReaction(ctx context.Context, state *table.Game, player *ta
 	prompt := fmt.Sprintf("It is day in Howl Night. %s charged %s, and %s has given their defense. React briefly to the charge or the defense — under 35 words, with a clear opinion. Do not use bracketed player numbers.", accuserName, accusedName, accusedName)
 	result, err := agents.Discussion(ctx, cfg.Provider, cfg.ModelName, howlRoleInstructions(state, player), cfg.Personality, contextText, prompt)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	if !result.WantsToSpeak {
-		return "", nil
+		return howlAILine{}, nil
 	}
-	return strings.TrimSpace(result.Message), nil
+	return howlAILine{Text: strings.TrimSpace(result.Message), AddressedNumber: result.AddressedPlayerID}, nil
 }
 
-func aiGenerateReply(ctx context.Context, state *table.Game, player *table.Player, humanLine string, humanName string) (string, error) {
+func aiGenerateReply(ctx context.Context, state *table.Game, player *table.Player, humanLine string, humanName string) (howlAILine, error) {
 	cfg, err := loadHowlAIConfig(ctx, state.ID, player.ID)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	contextText := howlAIContext(state, player)
 	prompt := fmt.Sprintf("It is day in Howl Night. %s just said to the table: %q. Respond directly to them with one short line — under 35 words, with a clear reaction or question. Do not use bracketed player numbers.", humanName, humanLine)
 	result, err := agents.Discussion(ctx, cfg.Provider, cfg.ModelName, howlRoleInstructions(state, player), cfg.Personality, contextText, prompt)
 	if err != nil {
-		return "", err
+		return howlAILine{}, err
 	}
 	if !result.WantsToSpeak {
-		return "", nil
+		return howlAILine{}, nil
 	}
-	return strings.TrimSpace(result.Message), nil
+	return howlAILine{Text: strings.TrimSpace(result.Message), AddressedNumber: result.AddressedPlayerID}, nil
 }
 
 func aiChooseNightTarget(ctx context.Context, state *table.Game, prompt *table.NightPrompt) (string, error) {

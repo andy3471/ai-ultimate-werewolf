@@ -82,6 +82,10 @@ func (g *Game) EndDay(ctx context.Context) error {
 }
 
 func (g *Game) Speak(playerID, text string) error {
+	return g.SpeakTo(playerID, text, "")
+}
+
+func (g *Game) SpeakTo(playerID, text, addressedPlayerID string) error {
 	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
 		return fmt.Errorf("players can only speak during the day")
 	}
@@ -101,11 +105,18 @@ func (g *Game) Speak(playerID, text string) error {
 	if g.ActiveCharge != nil {
 		data["charge_sequence"] = g.ActiveCharge.Sequence
 	}
+	if addressedPlayerID != "" {
+		data["addressed_player_id"] = addressedPlayerID
+	}
 	g.addEvent("discussion", player.ID, "", message, data)
 	return nil
 }
 
 func (g *Game) Reply(playerID, text string, replyTo int) error {
+	return g.ReplyTo(playerID, text, replyTo, "")
+}
+
+func (g *Game) ReplyTo(playerID, text string, replyTo int, addressedPlayerID string) error {
 	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
 		return fmt.Errorf("players can only speak during the day")
 	}
@@ -123,6 +134,9 @@ func (g *Game) Reply(playerID, text string, replyTo int) error {
 	data := map[string]any{"alive": player.Alive, "reply_to_sequence": replyTo}
 	if g.ActiveCharge != nil {
 		data["charge_sequence"] = g.ActiveCharge.Sequence
+	}
+	if addressedPlayerID != "" {
+		data["addressed_player_id"] = addressedPlayerID
 	}
 	g.addEvent("discussion", player.ID, "", message, data)
 	return nil
@@ -209,6 +223,10 @@ func (g *Game) OpenCharge(ctx context.Context, accuserID, accusedID string) erro
 }
 
 func (g *Game) DefendCharge(ctx context.Context, playerID, text string) error {
+	return g.DefendChargeTo(ctx, playerID, text, "")
+}
+
+func (g *Game) DefendChargeTo(ctx context.Context, playerID, text, addressedPlayerID string) error {
 	if g.Status != StatusRunning || g.Phase != PhaseDay {
 		return fmt.Errorf("defense is only allowed during the day")
 	}
@@ -233,9 +251,13 @@ func (g *Game) DefendCharge(ctx context.Context, playerID, text string) error {
 		return fmt.Errorf("defense must be under 1000 characters")
 	}
 	g.ActiveCharge.Defended = true
-	g.addEvent("defense", accused.ID, g.ActiveCharge.AccuserID, message, map[string]any{
+	data := map[string]any{
 		"sequence": g.ActiveCharge.Sequence,
-	})
+	}
+	if addressedPlayerID != "" {
+		data["addressed_player_id"] = addressedPlayerID
+	}
+	g.addEvent("defense", accused.ID, g.ActiveCharge.AccuserID, message, data)
 	return nil
 }
 

@@ -274,6 +274,9 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 	}
 
 	if state.Phase == table.PhaseDay {
+		if humanAwaitingReply(state) {
+			return false, nil
+		}
 		if state.ActiveCharge != nil {
 			if !state.ActiveCharge.Defended {
 				accused := howlPlayerByID(state, state.ActiveCharge.AccusedID)
@@ -288,13 +291,13 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 					}
 					return true, nil
 				}
-				if strings.TrimSpace(defense) == "" {
+				if strings.TrimSpace(defense.Text) == "" {
 					if err := state.PassDefense(accused.ID); err != nil {
 						return false, err
 					}
 					return true, nil
 				}
-				if err := state.DefendCharge(ctx, accused.ID, defense); err != nil {
+				if err := state.DefendChargeTo(ctx, accused.ID, defense.Text, howlLineAddressedPlayerID(state, defense)); err != nil {
 					return false, err
 				}
 				return true, nil
@@ -311,13 +314,13 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 					}
 					return true, nil
 				}
-				if strings.TrimSpace(reaction) == "" {
+				if strings.TrimSpace(reaction.Text) == "" {
 					if err := state.SkipDiscussion(player.ID); err != nil {
 						return false, err
 					}
 					return true, nil
 				}
-				if err := state.Speak(player.ID, reaction); err != nil {
+				if err := state.SpeakTo(player.ID, reaction.Text, howlLineAddressedPlayerID(state, reaction)); err != nil {
 					return false, err
 				}
 				return true, nil
@@ -352,8 +355,8 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 				if player.Controller != table.ControllerAI || !player.Alive || hasRepliedTo(state, player.ID, humanEvent.Sequence) {
 					continue
 				}
-				text, replyErr := aiGenerateReply(ctx, state, player, humanEvent.Message, humanName)
-				if replyErr != nil || strings.TrimSpace(text) == "" {
+				line, replyErr := aiGenerateReply(ctx, state, player, humanEvent.Message, humanName)
+				if replyErr != nil || strings.TrimSpace(line.Text) == "" {
 					if replyErr != nil {
 						slog.WarnContext(ctx, "howl_ai_reply_failed", "game_id", state.ID, "player_id", player.ID, "error", replyErr)
 					}
@@ -362,7 +365,11 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 					}
 					return true, nil
 				}
-				if err := state.Reply(player.ID, text, humanEvent.Sequence); err != nil {
+				addressed := howlLineAddressedPlayerID(state, line)
+				if addressed == "" {
+					addressed = humanEvent.ActorID
+				}
+				if err := state.ReplyTo(player.ID, line.Text, humanEvent.Sequence, addressed); err != nil {
 					return false, err
 				}
 				return true, nil
@@ -372,7 +379,7 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 			if player.Controller != table.ControllerAI || hasSpokenToday(state, player.ID) {
 				continue
 			}
-			text, speechErr := aiGenerateSpeech(ctx, state, player)
+			line, speechErr := aiGenerateSpeech(ctx, state, player)
 			if speechErr != nil {
 				slog.WarnContext(ctx, "howl_ai_speech_failed", "game_id", state.ID, "player_id", player.ID, "error", speechErr)
 				if err := state.SkipDiscussion(player.ID); err != nil {
@@ -380,13 +387,13 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 				}
 				return true, nil
 			}
-			if strings.TrimSpace(text) == "" {
+			if strings.TrimSpace(line.Text) == "" {
 				if err := state.SkipDiscussion(player.ID); err != nil {
 					return false, err
 				}
 				return true, nil
 			}
-			if err := state.Speak(player.ID, text); err != nil {
+			if err := state.SpeakTo(player.ID, line.Text, howlLineAddressedPlayerID(state, line)); err != nil {
 				return false, err
 			}
 			return true, nil
@@ -527,6 +534,69 @@ func hasSpokenOnCharge(state *table.Game, playerID string) bool {
 				}
 			}
 		}
+	}
+	return false
+}
+
+func howlAddressedPlayerID(state *table.Game, number int) string {
+	if number <= 0 {
+		return ""
+	}
+	players := howlSortedPlayers(state)
+	if number > len(players) {
+		return ""
+	}
+	return players[number-1].ID
+}
+
+func howlLineAddressedPlayerID(state *table.Game, line howlAILine) string {
+	if id := howlAddressedPlayerID(state, line.AddressedNumber); id != "" {
+		return id
+	}
+	lowered := strings.ToLower(line.Text)
+	for _, player := range state.Players {
+		if player.Controller != table.ControllerHuman || strings.TrimSpace(player.Name) == "" {
+			continue
+		}
+		if strings.Contains(lowered, strings.ToLower(player.Name)) {
+			return player.ID
+		}
+	}
+	return ""
+}
+
+func humanAwaitingReply(state *table.Game) bool {
+	lastHumanSequence := 0
+	for _, event := range state.Events {
+		if event.Day != state.Day || event.ActorID == "" {
+			continue
+		}
+		actor := howlPlayerByID(state, event.ActorID)
+		if actor != nil && actor.Controller == table.ControllerHuman {
+			lastHumanSequence = event.Sequence
+		}
+	}
+	for i := len(state.Events) - 1; i >= 0; i-- {
+		event := state.Events[i]
+		if event.Day != state.Day || event.Sequence <= lastHumanSequence {
+			break
+		}
+		if event.ActorID == "" {
+			continue
+		}
+		actor := howlPlayerByID(state, event.ActorID)
+		if actor == nil || actor.Controller != table.ControllerAI {
+			continue
+		}
+		if event.Type != "discussion" && event.Type != "defense" {
+			continue
+		}
+		addressed, _ := event.Data["addressed_player_id"].(string)
+		if addressed == "" {
+			return false
+		}
+		target := howlPlayerByID(state, addressed)
+		return target != nil && target.Controller == table.ControllerHuman
 	}
 	return false
 }

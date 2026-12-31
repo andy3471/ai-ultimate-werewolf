@@ -374,6 +374,42 @@ func TestAIKeeperWaitsForHumanInsteadOfInstantCharge(t *testing.T) {
 	if !replied {
 		t.Fatal("an AI seat should respond after a human day message")
 	}
+	// Once an AI message is aimed at the human, other AI seats wait for a reply.
+	beforePause := len(state.Events)
+	for steps := 0; steps < 3; steps++ {
+		if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.Refresh(&gameModel)
+	state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Events) != beforePause {
+		t.Fatalf("AI seats jumped in before the addressed human replied: %d -> %d events", beforePause, len(state.Events))
+	}
+	// Replying clears the pause.
+	if err := actions.HowlNightSpeak(client.Context(), &gameModel, human.ID, "Mara is still my strongest village read."); err != nil {
+		t.Fatalf("human follow-up: %v", err)
+	}
+	client.Refresh(&gameModel)
+	state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeReply := len(state.Events)
+	if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+	client.Refresh(&gameModel)
+	state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Events) <= beforeReply {
+		t.Fatal("AI seats should resume after the human replies")
+	}
 }
 
 func playerByID(t *testing.T, state *table.Game, id string) *table.Player {

@@ -386,7 +386,7 @@ const effectiveLogEvents = computed<GameEventData[]>(() => {
         is_public: true,
         created_at: '',
         audio_url: null,
-        data: null,
+        data: event.data ?? null,
     });
     const events = [...state.events];
     if (isHowlKeeper.value && state.keeper_events?.length) {
