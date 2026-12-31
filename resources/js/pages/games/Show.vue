@@ -129,7 +129,11 @@ watch(
 
 let statePolling = false;
 async function pollGameState() {
-    if (statePolling || seatBusy.value || starting.value) {
+    if (
+        statePolling ||
+        seatBusy.value ||
+        (starting.value && isPending.value)
+    ) {
         return;
     }
     statePolling = true;
@@ -1418,6 +1422,13 @@ async function startGame() {
         {},
         {
             preserveScroll: true,
+            onSuccess: () => {
+                starting.value = false;
+                pollUntilStarted();
+            },
+            onError: () => {
+                starting.value = false;
+            },
             onFinish: () => {
                 pollUntilStarted();
             },
@@ -1523,9 +1534,7 @@ async function revokeShareLink(linkId: string) {
 
 function pollUntilStarted(attempts = 0) {
     if (attempts > 15 || currentPhase.value) {
-        if (!currentPhase.value && attempts > 15) {
-            starting.value = false;
-        }
+        starting.value = false;
         return;
     }
 
@@ -1534,6 +1543,7 @@ function pollUntilStarted(attempts = 0) {
             const res = await fetch(routes.games.state(props.game.id));
             const data = (await res.json()) as GameData;
             if (data.status !== 'pending') {
+                starting.value = false;
                 router.reload();
                 return;
             }
