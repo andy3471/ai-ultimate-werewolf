@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -28,16 +29,21 @@ type VoteResult struct {
 	PublicReasoning string `json:"public_reasoning" description:"What you say out loud about your vote. This is public and other players will hear it."`
 }
 
+const (
+	structuredMaxOutputTokens = 4096
+	structuredOutputAttempts  = 3
+)
+
 var discussionAgent = ai.AgentOf[DiscussionResult]("discussion").
-	MaxOutputTokens(1024).
+	MaxOutputTokens(structuredMaxOutputTokens).
 	Timeout(120 * time.Second)
 
 var nightActionAgent = ai.AgentOf[NightActionResult]("night-action").
-	MaxOutputTokens(1024).
+	MaxOutputTokens(structuredMaxOutputTokens).
 	Timeout(120 * time.Second)
 
 var voteAgent = ai.AgentOf[VoteResult]("vote").
-	MaxOutputTokens(1024).
+	MaxOutputTokens(structuredMaxOutputTokens).
 	Timeout(120 * time.Second)
 
 var narratorAgent = ai.Agent("narrator").
@@ -45,13 +51,14 @@ var narratorAgent = ai.Agent("narrator").
 
 func Discussion(ctx context.Context, provider, modelID, roleInstructions, personality, contextText, prompt string) (DiscussionResult, error) {
 	instructions := fmt.Sprintf(discussionInstructions, roleInstructions, personality, contextText)
-
-	res, err := discussionAgent.
+	agent := discussionAgent.
 		Instructions(instructions).
 		Provider(ai.Provider(provider)).
-		Model(ai.ModelID(modelID)).
-		Prompt(prompt).
-		Run(ctx)
+		Model(ai.ModelID(modelID))
+
+	res, err := runStructured(ctx, func() (*ai.Response[DiscussionResult], error) {
+		return agent.Prompt(prompt).Run(ctx)
+	})
 	if err != nil {
 		return DiscussionResult{}, err
 	}
@@ -62,13 +69,14 @@ func Discussion(ctx context.Context, provider, modelID, roleInstructions, person
 
 func NightAction(ctx context.Context, provider, modelID, roleInstructions, personality, contextText, actionPrompt, prompt string) (NightActionResult, error) {
 	instructions := fmt.Sprintf(nightActionInstructions, roleInstructions, personality, contextText, actionPrompt)
-
-	res, err := nightActionAgent.
+	agent := nightActionAgent.
 		Instructions(instructions).
 		Provider(ai.Provider(provider)).
-		Model(ai.ModelID(modelID)).
-		Prompt(prompt).
-		Run(ctx)
+		Model(ai.ModelID(modelID))
+
+	res, err := runStructured(ctx, func() (*ai.Response[NightActionResult], error) {
+		return agent.Prompt(prompt).Run(ctx)
+	})
 	if err != nil {
 		return NightActionResult{}, err
 	}
@@ -79,19 +87,43 @@ func NightAction(ctx context.Context, provider, modelID, roleInstructions, perso
 
 func Vote(ctx context.Context, provider, modelID, roleInstructions, personality, contextText, prompt string) (VoteResult, error) {
 	instructions := fmt.Sprintf(voteInstructions, roleInstructions, personality, contextText)
-
-	res, err := voteAgent.
+	agent := voteAgent.
 		Instructions(instructions).
 		Provider(ai.Provider(provider)).
-		Model(ai.ModelID(modelID)).
-		Prompt(prompt).
-		Run(ctx)
+		Model(ai.ModelID(modelID))
+
+	res, err := runStructured(ctx, func() (*ai.Response[VoteResult], error) {
+		return agent.Prompt(prompt).Run(ctx)
+	})
 	if err != nil {
 		return VoteResult{}, err
 	}
 	logUsage(ctx, "vote", provider, modelID, res.Usage)
 
 	return res.Output, nil
+}
+
+func runStructured[T any](ctx context.Context, run func() (*ai.Response[T], error)) (*ai.Response[T], error) {
+	var lastErr error
+	for attempt := 1; attempt <= structuredOutputAttempts; attempt++ {
+		res, err := run()
+		if err == nil {
+			return res, nil
+		}
+		lastErr = err
+		var invalid *ai.InvalidOutputError
+		if !errors.As(err, &invalid) || attempt == structuredOutputAttempts {
+			return nil, err
+		}
+		slog.WarnContext(ctx, "retrying invalid structured output", "attempt", attempt, "error", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(attempt) * 500 * time.Millisecond):
+		}
+	}
+
+	return nil, lastErr
 }
 
 func Narration(ctx context.Context, contextText string) (string, error) {
