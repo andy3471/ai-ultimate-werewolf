@@ -303,6 +303,12 @@ const isLive = computed(
             currentPhase.value !== 'lobby' &&
             currentPhase.value !== 'game_over'),
 );
+const showHumanActions = computed(
+    () =>
+        isLive.value &&
+        !!currentGame.value.viewer_player_id &&
+        !replayActive.value,
+);
 const isFinished = computed(
     () =>
         currentGame.value.status === 'finished' ||
@@ -1200,6 +1206,7 @@ function pollUntilStarted(attempts = 0) {
                         :speech="latestSpeech"
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
+                        :center-action-active="showHumanActions"
                         @select="handleSeatSelect"
                     >
                         <template #center-action>
@@ -1327,6 +1334,13 @@ function pollUntilStarted(attempts = 0) {
                                     Waiting for the host to start…
                                 </p>
                             </template>
+                            <HumanActionPanel
+                                v-if="showHumanActions"
+                                :game="currentGame"
+                                :voice-enabled="voiceEnabled ?? false"
+                                :selected-target-id="actionTargetId"
+                                @targets="setActionTargets"
+                            />
                         </template>
                     </GameTable>
 
@@ -1524,17 +1538,6 @@ function pollUntilStarted(attempts = 0) {
                     <VoiceRoomControls
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
-                    />
-                    <HumanActionPanel
-                        v-if="
-                            isLive &&
-                            currentGame.viewer_player_id &&
-                            !replayActive
-                        "
-                        :game="currentGame"
-                        :voice-enabled="voiceEnabled ?? false"
-                        :selected-target-id="actionTargetId"
-                        @targets="setActionTargets"
                     />
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog

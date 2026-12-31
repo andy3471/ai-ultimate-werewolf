@@ -50,6 +50,7 @@ const props = defineProps<{
     headline?: string;
     actions?: TableAction[];
     speech?: TableSpeech | null;
+    centerActionActive?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -267,6 +268,14 @@ const actionLinks = computed(() => {
                 </div>
 
                 <div
+                    v-if="centerActionActive"
+                    class="absolute inset-0 z-30 flex items-center justify-center px-4"
+                >
+                    <slot name="center-action" />
+                </div>
+
+                <div
+                    v-if="!centerActionActive"
                     class="absolute top-1/2 left-1/2 z-10 h-44 w-44 -translate-x-1/2 -translate-y-1/2"
                 >
                     <span
@@ -377,6 +386,7 @@ const actionLinks = computed(() => {
                 </div>
 
                 <div
+                    v-if="!centerActionActive"
                     class="absolute top-[calc(50%+5.75rem)] left-1/2 z-10 w-72 -translate-x-1/2 text-center"
                 >
                     <TrialStatus
