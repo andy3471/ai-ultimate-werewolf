@@ -85,16 +85,25 @@ const {
     playingUrl,
 } = useAudioQueue();
 
-const seenAudioEventIds = new Set(
-    (props.game.events ?? []).map((event) => event.id),
-);
+const seenAudioUrls = new Set<string>();
+for (const event of props.game.events ?? []) {
+    if (event.audio_url) {
+        seenAudioUrls.add(event.audio_url);
+    }
+}
 
-function enqueueEventAudio(event: GameEventData) {
-    if (!event.audio_url || seenAudioEventIds.has(event.id)) {
+function enqueueAudioOnce(url: string | null | undefined) {
+    if (!url || seenAudioUrls.has(url)) {
         return;
     }
-    seenAudioEventIds.add(event.id);
-    enqueueAudio(event.audio_url);
+    seenAudioUrls.add(url);
+    enqueueAudio(url);
+}
+
+function enqueueEventAudio(event: GameEventData) {
+    if (event.audio_url) {
+        enqueueAudioOnce(event.audio_url);
+    }
 }
 
 onMounted(() => {
@@ -132,9 +141,7 @@ const {
         enqueueEventAudio(event);
     },
     onPhaseChanged(data) {
-        if (data.narration_audio_url) {
-            enqueueAudio(data.narration_audio_url);
-        }
+        enqueueAudioOnce(data.narration_audio_url);
     },
 });
 
