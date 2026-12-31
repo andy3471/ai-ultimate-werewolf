@@ -140,6 +140,13 @@ func howlAIContext(state *table.Game, player *table.Player) string {
 			lines = append(lines, fmt.Sprintf("- Night %d about %s: %s", result.Night, targetName, result.Label))
 		}
 	}
+	counts := state.CategoryCounts()
+	lines = append(lines, "", "## Composition in play (public knowledge — exact roles stay hidden)")
+	lines = append(lines,
+		fmt.Sprintf("- Pack: %d", counts["pack"]),
+		fmt.Sprintf("- Village (non-Misled): %d", counts["villager"]),
+		fmt.Sprintf("- Misled (Village-aligned): %d", counts["misled"]),
+	)
 	lines = append(lines, "", "## Public Setting roster (all possible roles — only the Keeper knows which are in play)")
 	for _, role := range state.Setting.Roles {
 		lines = append(lines, fmt.Sprintf("- %s (%s): %s Ability: %s", role.Name, howlRoleAlignment(role), role.Summary, role.Ability))

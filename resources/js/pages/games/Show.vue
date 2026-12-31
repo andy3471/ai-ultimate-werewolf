@@ -475,6 +475,15 @@ const mySeat = computed(() => {
         ) ?? null
     );
 });
+const compositionCounts = computed<Record<string, number> | null>(() => {
+    if (!isHowlGame.value) {
+        return null;
+    }
+    if (howlState.value?.category_counts) {
+        return howlState.value.category_counts;
+    }
+    return props.recommendedRoleCounts ?? null;
+});
 const myHowlPlayer = computed(
     () =>
         howlState.value?.players.find(
@@ -1622,6 +1631,16 @@ function pollUntilStarted(attempts = 0) {
                                     <span v-if="round > 0"
                                         >Round {{ round }}</span
                                     >
+                                    <template v-if="compositionCounts">
+                                        <span class="text-gray-500">·</span>
+                                        <span class="inline-flex flex-wrap items-center gap-x-1.5">
+                                            <span class="text-red-200/85">{{ compositionCounts.pack ?? 0 }} Pack</span>
+                                            <span class="text-gray-600">·</span>
+                                            <span class="text-sky-200/85">{{ compositionCounts.villager ?? 0 }} Village</span>
+                                            <span class="text-gray-600">·</span>
+                                            <span class="text-indigo-200/85">{{ compositionCounts.misled ?? 0 }} Misled</span>
+                                        </span>
+                                    </template>
                                     <span class="text-gray-500">·</span>
                                     <span
                                         class="text-gray-400/70"
@@ -2259,7 +2278,16 @@ function pollUntilStarted(attempts = 0) {
                 <div v-if="setting" class="min-h-0 flex-1 overflow-y-auto p-4">
                     <p class="text-xs leading-relaxed text-gray-400">{{ setting.summary }}</p>
                     <p class="mt-2 text-[11px] text-gray-500">
-                        {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which are in play.
+                        {{ setting.min_players }}–{{ setting.max_players }} players. All roles in this Setting are listed here — only the Keeper knows which exact roles are in play.
+                    </p>
+                    <p
+                        v-if="compositionCounts"
+                        class="mt-2 rounded-md border border-white/10 bg-black/25 px-2.5 py-1.5 text-[11px] text-gray-300"
+                    >
+                        In play:
+                        <span class="font-medium text-red-200/85">{{ compositionCounts.pack ?? 0 }} Pack</span> ·
+                        <span class="font-medium text-sky-200/85">{{ compositionCounts.villager ?? 0 }} Village</span> ·
+                        <span class="font-medium text-indigo-200/85">{{ compositionCounts.misled ?? 0 }} Misled</span>
                     </p>
                     <section
                         v-if="keeperClaimedByMe && isPending && currentGame.setting_id === setting.id"

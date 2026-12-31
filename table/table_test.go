@@ -3,6 +3,7 @@ package table
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"app/settings"
@@ -161,6 +162,21 @@ func TestNightProtectionAndPrivateSeerResult(t *testing.T) {
 	})
 	if immediate := game.PrivateResultsFor("p2"); len(immediate) != 1 {
 		t.Fatalf("seer result should be available during the night, got %+v", immediate)
+	}
+	sawSeerWake, sawBodyguardPick := false, false
+	for _, event := range game.KeeperEvents() {
+		if event.Type != "keeper_action" {
+			continue
+		}
+		if strings.Contains(event.Message, "woke as Seer") && strings.Contains(event.Message, "A Pack shadow touches your neighbours") && strings.Contains(event.Message, "Player 1") && strings.Contains(event.Message, "Player 3") {
+			sawSeerWake = true
+		}
+		if strings.Contains(event.Message, "woke as Bodyguard") && strings.Contains(event.Message, "chose Player 4") {
+			sawBodyguardPick = true
+		}
+	}
+	if !sawSeerWake || !sawBodyguardPick {
+		t.Fatalf("keeper wake log = %+v", game.KeeperEvents())
 	}
 	result, err := game.ResolveNight(context.Background())
 	if err != nil {

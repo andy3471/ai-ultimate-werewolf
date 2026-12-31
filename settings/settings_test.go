@@ -85,6 +85,27 @@ func TestValidateSetup(t *testing.T) {
 	}
 }
 
+func TestStarterWerewolvesCategoryCounts(t *testing.T) {
+	setting := StarterWerewolves()
+	want := map[int][3]int{
+		5:  {1, 3, 1}, // pack, villager, misled
+		6:  {2, 3, 1},
+		7:  {2, 4, 1},
+		8:  {2, 4, 2},
+		9:  {2, 5, 2},
+		10: {2, 6, 2},
+	}
+	for count, expected := range want {
+		counts, err := setting.RecommendedCategoryCounts(count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if counts["pack"] != expected[0] || counts["villager"] != expected[1] || counts["misled"] != expected[2] {
+			t.Fatalf("count %d = %+v, want pack=%d villager=%d misled=%d", count, counts, expected[0], expected[1], expected[2])
+		}
+	}
+}
+
 func TestSetupForReturnsCopy(t *testing.T) {
 	setting := StarterWerewolves()
 	first, err := setting.SetupFor(5)

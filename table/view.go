@@ -49,6 +49,7 @@ type ViewerState struct {
 	Decisions           []KeeperDecision `json:"decisions,omitempty"`
 	KeeperEvents        []Event          `json:"keeper_events,omitempty"`
 	ChargeSequence      int              `json:"charge_sequence"`
+	CategoryCounts      map[string]int   `json:"category_counts,omitempty"`
 }
 
 func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
@@ -118,6 +119,7 @@ func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
 		PendingHunter:       g.PendingHunterID != "",
 		MyResults:           results,
 		ChargeSequence:      g.chargeSequence,
+		CategoryCounts:      g.CategoryCounts(),
 	}
 	if keeper {
 		state.Decisions = append([]KeeperDecision(nil), g.Decisions...)
@@ -136,4 +138,24 @@ func (g *Game) ViewerSnapshot(viewerPlayerID string, keeper bool) ViewerState {
 		}
 	}
 	return state
+}
+
+func (g *Game) CategoryCounts() map[string]int {
+	counts := map[string]int{"pack": 0, "villager": 0, "misled": 0}
+	for _, player := range g.Players {
+		role, ok := g.Setting.Role(player.Role)
+		if !ok {
+			continue
+		}
+		if role.Team == settings.TeamPack {
+			counts["pack"]++
+			continue
+		}
+		if role.Category == "misled" {
+			counts["misled"]++
+			continue
+		}
+		counts["villager"]++
+	}
+	return counts
 }

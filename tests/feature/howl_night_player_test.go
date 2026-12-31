@@ -35,6 +35,7 @@ type viewerStateResponse struct {
 			Label string `json:"label"`
 			Night int    `json:"night"`
 		} `json:"my_results"`
+		CategoryCounts map[string]int `json:"category_counts"`
 	} `json:"howl_state"`
 }
 
@@ -96,6 +97,9 @@ func TestHowlNightViewerFilteringAndPlayerActions(t *testing.T) {
 	}
 	if keeperView.HowlState == nil {
 		t.Fatal("keeper should receive howl_state")
+	}
+	if keeperView.HowlState.CategoryCounts["pack"]+keeperView.HowlState.CategoryCounts["villager"]+keeperView.HowlState.CategoryCounts["misled"] != 5 {
+		t.Fatalf("category counts = %+v, want 5 total", keeperView.HowlState.CategoryCounts)
 	}
 	for _, player := range keeperView.HowlState.Players {
 		if player.Role == nil || *player.Role == "" {

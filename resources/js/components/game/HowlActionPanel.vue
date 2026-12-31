@@ -651,6 +651,21 @@ onUnmounted(() => {
     stopTracks();
 });
 
+const latestKeeperNightEvent = computed(() => {
+    const events = props.state.keeper_events ?? [];
+    for (let i = events.length - 1; i >= 0; i--) {
+        const event = events[i];
+        if (
+            event.night === props.state.night &&
+            (event.type === 'keeper_action' || event.type === 'keeper_effect') &&
+            event.message
+        ) {
+            return event;
+        }
+    }
+    return null;
+});
+
 const keeperAccuserName = computed(
     () =>
         props.state.players.find(
@@ -742,6 +757,17 @@ const keeperAccuserName = computed(
         <!-- Keeper controls -->
         <template v-if="isKeeper">
             <template v-if="state.phase === 'night'">
+                <div
+                    v-if="latestKeeperNightEvent"
+                    class="mb-2 rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-left text-[10px] text-gray-300"
+                >
+                    <p class="text-[9px] font-semibold tracking-[0.16em] text-gray-500 uppercase">
+                        Last wake
+                    </p>
+                    <p class="mt-0.5 text-gray-200">
+                        {{ latestKeeperNightEvent.message }}
+                    </p>
+                </div>
                 <template v-if="state.current_prompt">
                     <p class="text-[9px] font-medium tracking-[0.14em] text-gray-500 uppercase">
                         Wake {{ (state.night_prompt_index ?? 0) + 1 }} of {{ state.night_prompts?.length ?? 1 }}

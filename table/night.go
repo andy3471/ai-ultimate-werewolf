@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"app/settings"
 )
@@ -168,14 +169,26 @@ func (g *Game) SubmitNightAction(ctx context.Context, playerID, targetID string)
 		if prompt.Role == settings.RoleAlphaWolf {
 			player.AlphaUsed = true
 		}
+	}
+	if err := g.revealInfoResultNow(ctx, prompt, playerID, targetID); err != nil {
+		return err
+	}
+	if player != nil {
 		targetName := targetID
 		if target := g.findPlayer(targetID); target != nil {
 			targetName = target.Name
 		}
-		g.addKeeperEvent("keeper_action", playerID, targetID, fmt.Sprintf("%s woke as %s and chose %s.", player.Name, g.roleName(prompt.Role), targetName), map[string]any{"role": string(prompt.Role)})
-	}
-	if err := g.revealInfoResultNow(ctx, prompt, playerID, targetID); err != nil {
-		return err
+		message := fmt.Sprintf("%s woke as %s and chose %s.", player.Name, g.roleName(prompt.Role), targetName)
+		if prompt.Role == settings.RoleTracker || prompt.Role == settings.RoleMedium {
+			if result := g.privateResultForNight(playerID); result != nil {
+				message = fmt.Sprintf("%s woke as %s and checked %s: %s", player.Name, g.roleName(prompt.Role), targetName, result.Label)
+				if result.False {
+					message += " (false result)"
+				}
+				message += "."
+			}
+		}
+		g.addKeeperEvent("keeper_action", playerID, targetID, message, map[string]any{"role": string(prompt.Role)})
 	}
 	g.nightPromptIndex++
 	return nil
@@ -197,20 +210,35 @@ func (g *Game) SkipNightAction(ctx context.Context, playerID string) error {
 	}
 
 	g.nightChoices[playerID] = nightChoice{Skipped: true}
+	if prompt.Role == settings.RoleSeer {
+		if err := g.revealInfoResultNow(ctx, prompt, playerID, ""); err != nil {
+			return err
+		}
+	}
 	if player := g.findPlayer(playerID); player != nil {
 		message := fmt.Sprintf("%s woke as %s and did not act.", player.Name, g.roleName(prompt.Role))
 		if prompt.Role == settings.RoleSeer {
-			message = fmt.Sprintf("%s woke as Seer and read their neighbours.", player.Name)
+			reading := "their neighbours"
+			if neighbours := g.livingNeighbours(player); len(neighbours) > 0 {
+				names := make([]string, 0, len(neighbours))
+				for _, neighbour := range neighbours {
+					names = append(names, neighbour.Name)
+				}
+				reading = strings.Join(names, " and ")
+			}
+			message = fmt.Sprintf("%s woke as Seer and read %s.", player.Name, reading)
+			if result := g.privateResultForNight(playerID); result != nil {
+				message = fmt.Sprintf("%s woke as Seer and read %s: %s", player.Name, reading, result.Label)
+				if result.False {
+					message += " (false result)"
+				}
+				message += "."
+			}
 		}
 		if prompt.Role == settings.RoleWerewolf && g.Night == 1 {
 			message = fmt.Sprintf("%s woke as Werewolf and learned the Pack. No kill on Night 1.", player.Name)
 		}
 		g.addKeeperEvent("keeper_action", playerID, "", message, map[string]any{"role": string(prompt.Role)})
-	}
-	if prompt.Role == settings.RoleSeer {
-		if err := g.revealInfoResultNow(ctx, prompt, playerID, ""); err != nil {
-			return err
-		}
 	}
 	g.nightPromptIndex++
 	return nil
@@ -244,6 +272,16 @@ func (g *Game) hasPrivateResultForNight(playerID string) bool {
 		}
 	}
 	return false
+}
+
+func (g *Game) privateResultForNight(playerID string) *InfoResult {
+	for i := len(g.privateResults) - 1; i >= 0; i-- {
+		result := g.privateResults[i]
+		if result.PlayerID == playerID && result.Night == g.Night {
+			return &result
+		}
+	}
+	return nil
 }
 
 func (g *Game) playerBlockedNow(playerID string) bool {

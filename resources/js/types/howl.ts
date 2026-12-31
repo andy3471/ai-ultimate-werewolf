@@ -89,4 +89,5 @@ export type HowlState = {
     night_prompt_index?: number;
     my_results?: HowlResult[];
     charge_sequence?: number;
+    category_counts?: Record<string, number>;
 };
