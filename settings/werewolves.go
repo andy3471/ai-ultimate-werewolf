@@ -80,7 +80,7 @@ func StarterWerewolves() Setting {
 				ID:         RoleBrewer,
 				Name:       "Brewer",
 				Team:       TeamVillage,
-				Category:   "villager",
+				Category:   "misled",
 				Summary:    "Each night, make a player drunk so their ability fails and may give false information.",
 				Ability:    "Each night, choose a living player other than yourself. They are Drunk tonight and through the next day: their ability fails, and if it would give information they receive a plausible false result.",
 				Provenance: "generic-open",

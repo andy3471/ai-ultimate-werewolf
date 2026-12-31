@@ -2,6 +2,16 @@ package settings
 
 import "testing"
 
+func TestBrewerIsMisledCategory(t *testing.T) {
+	role, ok := StarterWerewolves().Role(RoleBrewer)
+	if !ok {
+		t.Fatal("Brewer should exist in Howl Night")
+	}
+	if role.Team != TeamVillage || role.Category != "misled" {
+		t.Fatalf("Brewer = team %q category %q, want village-aligned misled", role.Team, role.Category)
+	}
+}
+
 func TestStarterWerewolvesHasCompleteDeterministicSetups(t *testing.T) {
 	setting := StarterWerewolves()
 	if setting.ID != StarterWerewolvesID || setting.Name == "" || setting.Monster != "Werewolves" {
