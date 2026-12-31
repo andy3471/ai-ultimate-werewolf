@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
-import { computed, onUnmounted, ref } from 'vue';
-import { roleMeta } from '@/lib/game';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { routes } from '@/routes';
 import type { GameData, GameEventData, PlayerData } from '@/types';
 
@@ -9,6 +8,11 @@ const props = defineProps<{
     game: GameData;
     disabled?: boolean;
     voiceEnabled?: boolean;
+    selectedTargetId?: string | null;
+}>();
+
+const emit = defineEmits<{
+    targets: [playerIds: string[]];
 }>();
 
 const page = usePage();
@@ -17,8 +21,6 @@ const localError = ref('');
 const recording = ref(false);
 const voiceBusy = ref(false);
 const message = ref('');
-const targetId = ref('');
-const voteReason = ref('');
 
 const me = computed<PlayerData | null>(() => {
     if (!props.game.viewer_player_id) {
@@ -30,7 +32,6 @@ const me = computed<PlayerData | null>(() => {
         ) ?? null
     );
 });
-const myRole = computed(() => (me.value?.role ? roleMeta(me.value.role) : null));
 const actionError = computed(() => {
     const errors = page.props.errors as Record<string, string> | undefined;
     return localError.value || errors?.voice || errors?.action || null;
@@ -176,22 +177,48 @@ const canHunterShot = computed(() => {
     );
 });
 
-function post(payload: Record<string, string | boolean | undefined>) {
-    if (busy.value || props.disabled) {
-        return;
+const selectableTargets = computed<string[]>(() => {
+    if (!me.value) {
+        return [];
     }
-    localError.value = '';
-    busy.value = true;
-    targetId.value = '';
-    voteReason.value = '';
-    message.value = '';
-    router.post(routes.games.action(props.game.id), payload, {
-        preserveScroll: true,
-        onFinish: () => {
-            busy.value = false;
-        },
-    });
-}
+    if (!me.value.is_alive) {
+        return canHunterShot.value
+            ? otherAlivePlayers.value.map((player) => player.id)
+            : [];
+    }
+    if (
+        props.game.phase === 'night' &&
+        nightActionType.value &&
+        !nightActionSubmitted.value
+    ) {
+        return nightTargets.value.map((player) => player.id);
+    }
+    if (
+        props.game.phase === 'day_voting' &&
+        !nominationResult.value &&
+        otherAlivePlayers.value.length > 0
+    ) {
+        return otherAlivePlayers.value.map((player) => player.id);
+    }
+    return [];
+});
+
+watch(
+    selectableTargets,
+    (ids) => emit('targets', ids),
+    { immediate: true },
+);
+
+const selectedTarget = computed(() => {
+    if (!props.selectedTargetId) {
+        return null;
+    }
+    return (
+        props.game.players.find(
+            (player) => player.id === props.selectedTargetId,
+        ) ?? null
+    );
+});
 
 let mediaRecorder: MediaRecorder | null = null;
 let mediaStream: MediaStream | null = null;
@@ -293,106 +320,91 @@ onUnmounted(() => {
     stopTracks();
 });
 
-function speak() {
-    post({
-        type: 'discussion',
-        message: message.value,
+function post(payload: Record<string, string | boolean | undefined>) {
+    if (busy.value || props.disabled) {
+        return;
+    }
+    localError.value = '';
+    busy.value = true;
+    message.value = '';
+    router.post(routes.games.action(props.game.id), payload, {
+        preserveScroll: true,
+        onFinish: () => {
+            busy.value = false;
+        },
     });
 }
 
+function speak() {
+    post({ type: 'discussion', message: message.value });
+}
 function nominate() {
-    post({ type: 'nomination', target_id: targetId.value, message: message.value });
+    if (!props.selectedTargetId) {
+        return;
+    }
+    post({ type: 'nomination', target_id: props.selectedTargetId });
 }
-
 function secondNomination() {
-    post({ type: 'second', message: message.value });
+    post({ type: 'second' });
 }
-
 function declineSecond() {
     post({ type: 'second', skip: true });
 }
-
 function giveDefense() {
     post({ type: 'defense', message: message.value });
 }
-
 function vote(value: 'yes' | 'no') {
-    post({ type: 'vote', vote: value, message: voteReason.value });
+    post({ type: 'vote', vote: value });
 }
-
 function submitNightAction() {
-    post({ type: 'night_action', target_id: targetId.value });
+    if (!props.selectedTargetId) {
+        return;
+    }
+    post({ type: 'night_action', target_id: props.selectedTargetId });
 }
-
 function giveDyingSpeech() {
     post({ type: 'dying_speech', message: message.value });
 }
-
 function hunterShot() {
-    post({ type: 'hunter_shot', target_id: targetId.value });
+    if (!props.selectedTargetId) {
+        return;
+    }
+    post({ type: 'hunter_shot', target_id: props.selectedTargetId });
 }
 </script>
 
 <template>
     <section
         v-if="me"
-        class="shrink-0 rounded-xl border border-amber-100/15 bg-[#11100e] p-3"
+        class="mx-auto w-full max-w-[17rem] rounded-lg border border-amber-100/15 bg-[#11100e]/95 px-2.5 py-2 text-center shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
         aria-label="Your actions"
     >
-        <div class="flex items-center justify-between gap-2">
-            <div>
-                <p
-                    class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
-                >
-                    You are
-                </p>
-                <p class="mt-0.5 text-sm font-semibold text-stone-100">
-                    {{ me.name }}
-                </p>
-            </div>
-            <span
-                v-if="myRole"
-                :class="[
-                    'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[11px] font-medium ring-1 ring-amber-100/10',
-                    myRole.bg,
-                    myRole.teamColor,
-                ]"
-            >
-                {{ myRole.mark }} · {{ myRole.label }}
-            </span>
-        </div>
-
         <p
             v-if="actionError"
-            class="mt-2 rounded border border-red-400/25 bg-red-950/20 px-2 py-1.5 text-xs text-red-200"
+            class="mb-1.5 rounded border border-red-400/25 bg-red-950/20 px-2 py-1 text-[11px] text-red-200"
             role="alert"
         >
             {{ actionError }}
         </p>
 
-        <p
-            v-if="disabled"
-            class="mt-2 text-xs text-stone-500"
-        >
+        <p v-if="disabled" class="text-[11px] text-stone-500">
             Replay is open — exit replay to play.
         </p>
 
-        <div v-else class="mt-3 space-y-2.5">
+        <div v-else class="space-y-1.5">
             <template v-if="!me.is_alive">
-                <p class="text-xs text-stone-400">
-                    You are out. You can watch the rest of the game.
-                </p>
+                <p class="text-[11px] text-stone-400">You are out.</p>
                 <template v-if="canDyingSpeech">
                     <textarea
                         v-model="message"
                         rows="2"
                         maxlength="1000"
-                        placeholder="Last words to the village..."
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                        placeholder="Last words..."
+                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-xs text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
                     />
                     <button
                         type="button"
-                        class="btn-brand-solid w-full justify-center text-xs disabled:opacity-50"
+                        class="btn-brand-solid w-full justify-center px-2 py-1 text-[11px] disabled:opacity-50"
                         :disabled="busy || !message.trim()"
                         @click="giveDyingSpeech"
                     >
@@ -400,29 +412,17 @@ function hunterShot() {
                     </button>
                 </template>
                 <template v-if="canHunterShot">
-                    <p class="text-xs font-medium text-stone-300">
-                        Hunter's revenge — shoot someone.
+                    <p class="text-[11px] font-medium text-stone-300">
+                        {{
+                            selectedTarget
+                                ? `Shoot ${selectedTarget.name}?`
+                                : "Hunter's revenge — click a seat to shoot."
+                        }}
                     </p>
-                    <div class="grid grid-cols-2 gap-1.5">
-                        <button
-                            v-for="player in otherAlivePlayers"
-                            :key="player.id"
-                            type="button"
-                            class="rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition"
-                            :class="
-                                targetId === player.id
-                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
-                                    : 'border-amber-100/15 bg-[#0f0e0c] text-stone-300 hover:border-amber-100/30 hover:text-stone-100'
-                            "
-                            @click="targetId = player.id"
-                        >
-                            {{ player.name }}
-                        </button>
-                    </div>
                     <button
                         type="button"
-                        class="btn-brand-solid w-full justify-center text-xs disabled:opacity-50"
-                        :disabled="busy || !targetId"
+                        class="btn-brand-solid w-full justify-center px-2 py-1 text-[11px] disabled:opacity-50"
+                        :disabled="busy || !selectedTargetId"
                         @click="hunterShot"
                     >
                         Take the shot
@@ -432,39 +432,27 @@ function hunterShot() {
 
             <template v-else-if="game.phase === 'night'">
                 <template v-if="nightActionType && !nightActionSubmitted">
-                    <p class="text-xs text-stone-300">
-                        Choose your night target.
+                    <p class="text-[11px] font-medium text-stone-200">
+                        {{
+                            selectedTarget
+                                ? `Target: ${selectedTarget.name}`
+                                : 'Click a seat to choose your night target.'
+                        }}
                     </p>
-                    <div class="grid grid-cols-2 gap-1.5">
-                        <button
-                            v-for="player in nightTargets"
-                            :key="player.id"
-                            type="button"
-                            class="rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition"
-                            :class="
-                                targetId === player.id
-                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
-                                    : 'border-amber-100/15 bg-[#0f0e0c] text-stone-300 hover:border-amber-100/30 hover:text-stone-100'
-                            "
-                            @click="targetId = player.id"
-                        >
-                            {{ player.name }}
-                        </button>
-                    </div>
                     <button
                         type="button"
-                        class="btn-brand-solid w-full justify-center text-xs disabled:opacity-50"
-                        :disabled="busy || !targetId"
+                        class="btn-brand-solid w-full justify-center px-2 py-1 text-[11px] disabled:opacity-50"
+                        :disabled="busy || !selectedTargetId"
                         @click="submitNightAction"
                     >
                         Submit night action
                     </button>
                 </template>
-                <p v-else class="text-xs text-stone-400">
+                <p v-else class="text-[11px] text-stone-400">
                     {{
                         nightActionSubmitted
-                            ? 'Night action submitted. Waiting for the night to resolve.'
-                            : 'You have no night action. Waiting for dawn.'
+                            ? 'Night action submitted.'
+                            : 'No night action — waiting for dawn.'
                     }}
                 </p>
             </template>
@@ -473,7 +461,7 @@ function hunterShot() {
                 <button
                     v-if="canRecord"
                     type="button"
-                    class="w-full touch-none rounded-md border px-3 py-1.5 text-xs font-semibold transition select-none disabled:opacity-50"
+                    class="w-full touch-none rounded-md border px-2 py-1 text-[11px] font-semibold transition select-none disabled:opacity-50"
                     :class="
                         recording
                             ? 'border-rose-300/60 bg-rose-400/15 text-rose-100'
@@ -489,21 +477,21 @@ function hunterShot() {
                         voiceBusy
                             ? 'Transcribing…'
                             : recording
-                              ? 'Release to send voice'
+                              ? 'Release to send'
                               : 'Hold to talk'
                     }}
                 </button>
                 <textarea
                     v-model="message"
-                    rows="3"
+                    rows="2"
                     maxlength="1000"
-                    placeholder="Say something to the village..."
-                    class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                    placeholder="Say something..."
+                    class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-xs text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
                 />
-                <div class="flex gap-2">
+                <div class="flex gap-1.5">
                     <button
                         type="button"
-                        class="btn-brand-solid flex-1 justify-center text-xs disabled:opacity-50"
+                        class="btn-brand-solid flex-1 justify-center px-2 py-1 text-[11px] disabled:opacity-50"
                         :disabled="busy || !message.trim()"
                         @click="speak"
                     >
@@ -511,7 +499,7 @@ function hunterShot() {
                     </button>
                     <button
                         type="button"
-                        class="rounded-md border border-amber-100/15 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/30 disabled:opacity-50"
+                        class="rounded-md border border-amber-100/15 px-2.5 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/30 disabled:opacity-50"
                         :disabled="busy"
                         @click="post({ type: 'discussion', pass: true })"
                     >
@@ -522,44 +510,25 @@ function hunterShot() {
 
             <template v-else-if="game.phase === 'day_voting'">
                 <template v-if="!nominationResult">
-                    <p class="text-xs text-stone-300">
-                        Nominations are open — nominate someone for trial.
+                    <p class="text-[11px] font-medium text-stone-200">
+                        {{
+                            selectedTarget
+                                ? `Nominate ${selectedTarget.name}?`
+                                : 'Click a seat in the circle to nominate.'
+                        }}
                     </p>
-                    <div class="grid grid-cols-2 gap-1.5">
-                        <button
-                            v-for="player in otherAlivePlayers"
-                            :key="player.id"
-                            type="button"
-                            class="rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition"
-                            :class="
-                                targetId === player.id
-                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
-                                    : 'border-amber-100/15 bg-[#0f0e0c] text-stone-300 hover:border-amber-100/30 hover:text-stone-100'
-                            "
-                            @click="targetId = player.id"
-                        >
-                            {{ player.name }}
-                        </button>
-                    </div>
-                    <input
-                        v-model="message"
-                        type="text"
-                        maxlength="300"
-                        placeholder="Reason (optional)"
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-xs text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
-                    />
-                    <div class="flex gap-2">
+                    <div class="flex gap-1.5">
                         <button
                             type="button"
-                            class="btn-brand-solid flex-1 justify-center text-xs disabled:opacity-50"
-                            :disabled="busy || !targetId"
+                            class="btn-brand-solid flex-1 justify-center px-2 py-1 text-[11px] disabled:opacity-50"
+                            :disabled="busy || !selectedTargetId"
                             @click="nominate"
                         >
                             Nominate
                         </button>
                         <button
                             type="button"
-                            class="rounded-md border border-amber-100/15 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/30 disabled:opacity-50"
+                            class="rounded-md border border-amber-100/15 px-2.5 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/30 disabled:opacity-50"
                             :disabled="busy"
                             @click="post({ type: 'nomination', skip: true })"
                         >
@@ -569,25 +538,17 @@ function hunterShot() {
                 </template>
 
                 <template v-else-if="!hasSecond">
-                    <p v-if="isNominator" class="text-xs text-stone-400">
-                        You nominated {{ accused?.name }}. Waiting for someone
-                        else to second the nomination.
+                    <p class="text-[11px] text-stone-400">
+                        {{
+                            isNominator
+                                ? `Waiting for someone to second ${accused?.name}.`
+                                : `${accused?.name} has been nominated.`
+                        }}
                     </p>
-                    <template v-else>
-                    <p class="text-xs text-stone-300">
-                        {{ accused?.name }} is nominated for trial. Second it?
-                    </p>
-                    <input
-                        v-model="message"
-                        type="text"
-                        maxlength="300"
-                        placeholder="Reason (optional)"
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-xs text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
-                    />
-                    <div class="flex gap-2">
+                    <div v-if="!isNominator" class="flex gap-1.5">
                         <button
                             type="button"
-                            class="btn-brand-solid flex-1 justify-center text-xs disabled:opacity-50"
+                            class="btn-brand-solid flex-1 justify-center px-2 py-1 text-[11px] disabled:opacity-50"
                             :disabled="busy"
                             @click="secondNomination"
                         >
@@ -595,30 +556,33 @@ function hunterShot() {
                         </button>
                         <button
                             type="button"
-                            class="rounded-md border border-amber-100/15 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/30 disabled:opacity-50"
+                            class="rounded-md border border-amber-100/15 px-2.5 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/30 disabled:opacity-50"
                             :disabled="busy"
                             @click="declineSecond"
                         >
                             Decline
                         </button>
                     </div>
-                    </template>
                 </template>
 
                 <template v-else-if="defenseCount < 2">
-                    <p class="text-xs text-stone-300">
-                        {{ accused?.name }} is on trial. Defense / response:
+                    <p class="text-[11px] text-stone-300">
+                        {{
+                            selectedTarget
+                                ? `${accused?.name} is on trial — give your defense.`
+                                : `${accused?.name} is on trial.`
+                        }}
                     </p>
                     <textarea
                         v-model="message"
-                        rows="3"
+                        rows="2"
                         maxlength="1000"
-                        placeholder="Give your defense..."
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
+                        placeholder="Defense / response..."
+                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-2 py-1.5 text-xs text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
                     />
                     <button
                         type="button"
-                        class="btn-brand-solid w-full justify-center text-xs disabled:opacity-50"
+                        class="btn-brand-solid w-full justify-center px-2 py-1 text-[11px] disabled:opacity-50"
                         :disabled="busy || !message.trim()"
                         @click="giveDefense"
                     >
@@ -627,46 +591,37 @@ function hunterShot() {
                 </template>
 
                 <template v-else-if="!myVote">
-                    <p class="text-xs text-stone-300">
-                        Vote on {{ accused?.name }}'s fate.
+                    <p class="text-[11px] font-medium text-stone-200">
+                        Vote on {{ accused?.name }}.
                     </p>
-                    <input
-                        v-model="voteReason"
-                        type="text"
-                        maxlength="300"
-                        placeholder="Reason (optional)"
-                        class="w-full rounded-md border border-amber-100/15 bg-[#0f0e0c] px-3 py-2 text-xs text-stone-100 placeholder:text-stone-600 focus:border-amber-200/50 focus:outline-none"
-                    />
-                    <div class="flex gap-2">
+                    <div class="flex gap-1.5">
                         <button
                             type="button"
-                            class="flex-1 rounded-md border border-emerald-300/40 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-400/20 disabled:opacity-50"
+                            class="flex-1 rounded-md border border-emerald-300/40 bg-emerald-400/10 px-2 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/20 disabled:opacity-50"
                             :disabled="busy"
                             @click="vote('yes')"
                         >
-                            YES — eliminate
+                            YES
                         </button>
                         <button
                             type="button"
-                            class="flex-1 rounded-md border border-rose-300/40 bg-rose-400/10 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-400/20 disabled:opacity-50"
+                            class="flex-1 rounded-md border border-rose-300/40 bg-rose-400/10 px-2 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-400/20 disabled:opacity-50"
                             :disabled="busy"
                             @click="vote('no')"
                         >
-                            NO — spare
+                            NO
                         </button>
                     </div>
                 </template>
 
-                <p v-else class="text-xs text-stone-400">
-                    Vote submitted. Waiting for the rest of the village.
+                <p v-else class="text-[11px] text-stone-400">
+                    Vote submitted.
                 </p>
             </template>
 
-            <template v-else-if="game.phase === 'dusk'">
-                <p class="text-xs text-stone-400">
-                    The village is resolving the day.
-                </p>
-            </template>
+            <p v-else class="text-[11px] text-stone-400">
+                Waiting for the next action.
+            </p>
         </div>
     </section>
 </template>

@@ -45,6 +45,8 @@ const props = defineProps<{
     nominatorName?: string | null;
     votes?: Record<string, TableVote>;
     voteTally?: VoteTally | null;
+    targetableIds?: string[];
+    selectedTargetId?: string | null;
     headline?: string;
     actions?: TableAction[];
     speech?: TableSpeech | null;
@@ -423,6 +425,8 @@ const actionLinks = computed(() => {
                         :status-label="lobbyStatus(seat.player)?.label ?? null"
                         :status-tone="lobbyStatus(seat.player)?.tone ?? null"
                         :vote="votes?.[seat.player.id] ?? null"
+                        :targetable="targetableIds?.includes(seat.player.id) ?? false"
+                        :targeted="selectedTargetId === seat.player.id"
                         @select="emit('select', $event)"
                     />
                 </div>
@@ -521,6 +525,8 @@ const actionLinks = computed(() => {
                         :status-label="lobbyStatus(player)?.label ?? null"
                         :status-tone="lobbyStatus(player)?.tone ?? null"
                         :vote="votes?.[player.id] ?? null"
+                        :targetable="targetableIds?.includes(player.id) ?? false"
+                        :targeted="selectedTargetId === player.id"
                         @select="emit('select', $event)"
                     />
                 </div>

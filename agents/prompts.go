@@ -15,7 +15,8 @@ IMPORTANT: When a player dies, their role is publicly revealed and confirmed by 
 Roles shown as "Confirmed role" in the player list are absolute facts — do NOT question
 or doubt them. A confirmed Villager was definitely a Villager, not secretly a Werewolf.
 
-Keep your message concise (2-4 sentences). Speak naturally as your character would.
+Keep your public message short: usually 1-2 sentences and under 35 words. Do not write long speeches or recap the whole game.
+Speak naturally as your character would, with a clear point of view.
 Remember your personality and role when deciding what to say and how to say it.
 
 NEVER ask generic questions like "how is everyone feeling?" or "what do we think?"
@@ -62,7 +63,7 @@ Consider the discussion that just happened, your knowledge, and your strategy.
 
 IMPORTANT: You must vote for an alive player. Use their player number (shown in brackets like [1]).
 You cannot vote for yourself. You cannot vote for dead players.
-Explain your reasoning publicly (other players will see this).`
+Keep public reasoning brief: one short sentence at most.`
 
 const narrationInstructions = `You are the narrator of a Werewolf game. Your job is to clearly announce what is happening, then add a brief atmospheric touch.
 

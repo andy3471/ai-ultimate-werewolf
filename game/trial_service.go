@@ -26,7 +26,7 @@ func NewTrialService(gameContext *GameContext) *TrialService {
 
 func (s *TrialService) CreateDefenseSpeech(ctx context.Context, game *models.Game, accused *models.Player, engine *Engine) error {
 	contextSuffix := "\n\n## YOU ARE ON TRIAL\nThe village has nominated you for elimination. This is your chance to defend yourself. Convince them you are not a werewolf!"
-	prompt := "You are on trial! Make your defense speech. Convince the village to spare you."
+	prompt := "You are on trial! Make a brief defense speech (1-2 sentences) to convince the village to spare you."
 
 	return s.createDefenseSpeech(ctx, game, accused, contextSuffix, prompt, engine)
 }

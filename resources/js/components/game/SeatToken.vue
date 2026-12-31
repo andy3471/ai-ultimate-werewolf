@@ -14,6 +14,8 @@ const props = defineProps<{
     statusLabel?: string | null;
     statusTone?: 'open' | 'claimed' | 'ready' | null;
     vote?: 'yes' | 'no' | null;
+    targetable?: boolean;
+    targeted?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -100,6 +102,11 @@ const tokenTone = computed(() => {
                     selected
                         ? 'outline-2 outline-offset-4 outline-amber-100/60'
                         : '',
+                    targeted
+                        ? 'outline-2 outline-offset-4 outline-emerald-300'
+                        : targetable && alive
+                          ? 'outline-1 outline-offset-4 outline-dashed outline-emerald-300/50'
+                          : '',
                     tokenTone,
                 ]"
             >

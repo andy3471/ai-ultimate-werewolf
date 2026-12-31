@@ -49,6 +49,8 @@ const starting = ref(false);
 const ending = ref(false);
 const showAllRoles = ref(false);
 const selectedPlayerId = ref<string | null>(null);
+const actionTargetIds = ref<string[]>([]);
+const actionTargetId = ref<string | null>(null);
 const replayActive = ref(false);
 const replayIndex = ref(0);
 const replayPlaying = ref(false);
@@ -741,6 +743,26 @@ function toggleSelectedPlayer(playerId: string) {
         selectedPlayerId.value === playerId ? null : playerId;
 }
 
+function setActionTargets(playerIds: string[]) {
+    actionTargetIds.value = playerIds;
+    if (actionTargetId.value && !playerIds.includes(actionTargetId.value)) {
+        actionTargetId.value = null;
+    }
+}
+
+function handleSeatSelect(playerId: string) {
+    if (replayActive.value || !isLive.value) {
+        toggleSelectedPlayer(playerId);
+        return;
+    }
+    if (actionTargetIds.value.includes(playerId)) {
+        actionTargetId.value = playerId;
+        selectedPlayerId.value = null;
+        return;
+    }
+    toggleSelectedPlayer(playerId);
+}
+
 let replayTimer: number | undefined;
 let replayAudio: HTMLAudioElement | null = null;
 let replayRun = 0;
@@ -1176,7 +1198,9 @@ function pollUntilStarted(attempts = 0) {
                         :vote-tally="trialState?.tally ?? null"
                         :actions="tableActions"
                         :speech="latestSpeech"
-                        @select="toggleSelectedPlayer"
+                        :targetable-ids="actionTargetIds"
+                        :selected-target-id="actionTargetId"
+                        @select="handleSeatSelect"
                     >
                         <template #center-action>
                             <div
@@ -1303,6 +1327,17 @@ function pollUntilStarted(attempts = 0) {
                                     Waiting for the host to start…
                                 </p>
                             </template>
+                            <HumanActionPanel
+                                v-if="
+                                    isLive &&
+                                    currentGame.viewer_player_id &&
+                                    !replayActive
+                                "
+                                :game="currentGame"
+                                :voice-enabled="voiceEnabled ?? false"
+                                :selected-target-id="actionTargetId"
+                                @targets="setActionTargets"
+                            />
                         </template>
                     </GameTable>
 
@@ -1496,12 +1531,6 @@ function pollUntilStarted(attempts = 0) {
                     <VoiceRoomControls
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
-                    />
-                    <HumanActionPanel
-                        v-if="isLive"
-                        :game="currentGame"
-                        :disabled="replayActive"
-                        :voice-enabled="voiceEnabled ?? false"
                     />
                     <div class="min-h-0 flex-1 overflow-hidden">
                         <GameLog

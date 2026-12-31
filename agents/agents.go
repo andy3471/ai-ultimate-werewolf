@@ -11,8 +11,8 @@ import (
 )
 
 type DiscussionResult struct {
-	Thinking          string `json:"thinking" description:"Your private inner monologue. Consider your strategy: what do you know, what should you reveal or hide, how should you influence the group?"`
-	Message           string `json:"message" description:"Your public statement to the group. This is what the other players will hear. If passing, leave this brief or empty."`
+	Thinking          string `json:"thinking" description:"Brief private strategy note. Keep it short."`
+	Message           string `json:"message" description:"Short public statement to the group, usually 1-2 sentences and under 35 words. This is what other players hear. If passing, leave blank."`
 	AddressedPlayerID int    `json:"addressed_player_id" description:"The player number (shown in brackets) you are directing a question or challenge to. Set to 0 if not addressing anyone specific."`
 	WantsToSpeak      bool   `json:"wants_to_speak" description:"Set to true to speak, false to pass (skip your turn). You must speak in the opening round."`
 }
@@ -20,7 +20,7 @@ type DiscussionResult struct {
 type NightActionResult struct {
 	Thinking        string `json:"thinking" description:"Your private internal thought process. Analyze the situation, consider your options, and reason about the best choice."`
 	TargetID        int    `json:"target_id" description:"The player number (shown in brackets) of the player you are targeting."`
-	PublicReasoning string `json:"public_reasoning" description:"A brief justification for your choice (stored for post-game review)."`
+	PublicReasoning string `json:"public_reasoning" description:"One very short sentence explaining your choice."`
 }
 
 type VoteResult struct {
