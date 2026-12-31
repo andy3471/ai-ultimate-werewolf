@@ -91,14 +91,16 @@ func TestKeeperConsoleSetupStartAndActions(t *testing.T) {
 		if state.CurrentPrompt == nil {
 			break
 		}
-		if len(state.CurrentPrompt.TargetIDs) == 0 {
-			t.Fatalf("prompt has no targets: %+v", state.CurrentPrompt)
-		}
-		client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
+		payload := map[string]any{
 			"type":      "night_action",
 			"player_id": state.CurrentPrompt.PlayerID,
-			"target_id": state.CurrentPrompt.TargetIDs[0],
-		}).AssertOK()
+		}
+		if len(state.CurrentPrompt.TargetIDs) == 0 {
+			payload["skip"] = true
+		} else {
+			payload["target_id"] = state.CurrentPrompt.TargetIDs[0]
+		}
+		client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", payload).AssertOK()
 	}
 	res := client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
 		"type": "resolve_night",

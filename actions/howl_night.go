@@ -79,12 +79,14 @@ func StartHowlNightGame(ctx context.Context, gameModel *models.Game) (*table.Gam
 	if err := saveHowlNightState(ctx, gameModel, state); err != nil {
 		return nil, err
 	}
-	if err := AdvanceAIKeeper(ctx, gameModel); err != nil {
-		return nil, err
-	}
-	state, err = LoadHowlNightGame(ctx, gameModel)
-	if err != nil {
-		return nil, err
+	if gameModel.KeeperMode == string(models.KeeperModeAI) && !hasHumanSeat(state) {
+		if err := advanceHowlGame(ctx, gameModel, false); err != nil {
+			return nil, err
+		}
+		state, err = LoadHowlNightGame(ctx, gameModel)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return state, nil
 }
@@ -95,10 +97,28 @@ func AdvanceAIKeeper(ctx context.Context, gameModel *models.Game) error {
 		gameModel.Status != models.StatusRunning {
 		return nil
 	}
-	return advanceHowlGame(ctx, gameModel)
+	return advanceHowlGame(ctx, gameModel, true)
 }
 
-func advanceHowlGame(ctx context.Context, gameModel *models.Game) error {
+func hasHumanSeat(state *table.Game) bool {
+	for _, player := range state.Players {
+		if player.Controller == table.ControllerHuman {
+			return true
+		}
+	}
+	return false
+}
+
+func hasLivingHuman(state *table.Game) bool {
+	for _, player := range state.Players {
+		if player.Controller == table.ControllerHuman && player.Alive {
+			return true
+		}
+	}
+	return false
+}
+
+func advanceHowlGame(ctx context.Context, gameModel *models.Game, limited bool) error {
 	state, err := LoadHowlNightGame(ctx, gameModel)
 	if err != nil {
 		return err
@@ -118,6 +138,9 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game) error {
 			break
 		}
 		if did {
+			if limited {
+				break
+			}
 			continue
 		}
 
@@ -160,7 +183,7 @@ func advanceHowlGame(ctx context.Context, gameModel *models.Game) error {
 				step = 500
 				continue
 			}
-			if !aiKeeper {
+			if !aiKeeper || hasLivingHuman(state) {
 				step = 500
 				continue
 			}
@@ -496,6 +519,11 @@ func SubmitHowlNightPlayerAction(ctx context.Context, gameModel *models.Game, pl
 		return CastHowlNightVote(ctx, gameModel, playerID, vote == "yes")
 	case "marksman_shot":
 		return HowlNightMarksmanShot(ctx, gameModel, playerID, targetID)
+	case "end_day":
+		if gameModel.KeeperMode != string(models.KeeperModeAI) {
+			return fmt.Errorf("only an AI Keeper can be asked to end the day")
+		}
+		return EndHowlNightDay(ctx, gameModel)
 	case "hunter_shot":
 		state, err := LoadHowlNightGame(ctx, gameModel)
 		if err != nil {

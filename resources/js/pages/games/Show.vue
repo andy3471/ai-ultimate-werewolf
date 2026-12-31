@@ -125,10 +125,12 @@ watch(
     },
 );
 
+let statePolling = false;
 async function pollGameState() {
-    if (seatBusy.value || starting.value) {
+    if (statePolling || seatBusy.value || starting.value) {
         return;
     }
+    statePolling = true;
     try {
         const response = await fetch(routes.games.state(props.game.id), {
             headers: { Accept: 'application/json' },
@@ -151,6 +153,8 @@ async function pollGameState() {
         currentRound.value = data.round;
     } catch {
         // Polling is the fallback when Reverb is unavailable.
+    } finally {
+        statePolling = false;
     }
 }
 
@@ -235,7 +239,7 @@ const {
 
 onMounted(() => {
     pollGameState();
-    statePollTimer = window.setInterval(pollGameState, 2500);
+    statePollTimer = window.setInterval(pollGameState, 1500);
 });
 
 onUnmounted(() => {
@@ -1730,6 +1734,7 @@ function pollUntilStarted(attempts = 0) {
                                     :is-keeper="isHowlKeeper"
                                     :selected-target-id="actionTargetId"
                                     :voice-enabled="voiceEnabled"
+                                    :keeper-mode="currentGame.keeper_mode"
                                     @targets="setActionTargets"
                                     @clear-target="actionTargetId = null"
                                     @update-state="updateHowlState"
@@ -2130,7 +2135,7 @@ function pollUntilStarted(attempts = 0) {
                             <li><span class="text-gray-200">Night:</span> roles wake in Setting order; only deaths (or no deaths) are announced at dawn.</li>
                             <li><span class="text-gray-200">Day:</span> living and dead players speak freely. Each living player may charge once per day.</li>
                             <li><span class="text-gray-200">Vote:</span> strict majority of living players is needed to banish. Dead players keep one Final Vote token for the whole game.</li>
-                            <li><span class="text-gray-200">Win:</span> Village wins when the Pack is gone; the Pack wins when only two players remain.</li>
+                            <li><span class="text-gray-200">Win:</span> Village wins when the Pack is gone; the Pack wins when no Village-aligned players remain. Night 1 has no kill.</li>
                             <li><span class="text-gray-200">Effects:</span> Drunk and Poisoned make abilities fail and can feed false hints. Only the Keeper sees who is affected.</li>
                         </ul>
                     </section>

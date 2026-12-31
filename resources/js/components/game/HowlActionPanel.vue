@@ -12,6 +12,7 @@ const props = defineProps<{
     isKeeper?: boolean;
     selectedTargetId?: string | null;
     voiceEnabled?: boolean;
+    keeperMode?: string;
 }>();
 
 const emit = defineEmits<{
@@ -102,6 +103,17 @@ const canRecord = computed(
         typeof navigator !== 'undefined' &&
         !!navigator.mediaDevices?.getUserMedia &&
         typeof MediaRecorder !== 'undefined',
+);
+const canEndDay = computed(
+    () =>
+        !props.isKeeper &&
+        props.keeperMode === 'ai' &&
+        !!me.value &&
+        me.value.alive &&
+        props.state.phase === 'day' &&
+        !charge.value &&
+        !props.state.pending_hunter &&
+        !props.state.pending_hunter_id,
 );
 const canPlayerCharge = computed(
     () =>
@@ -353,6 +365,9 @@ function speak() {
         return;
     }
     playerAction({ type: 'discussion', message: message.value });
+}
+function endDay() {
+    playerAction({ type: 'end_day' });
 }
 function openCharge() {
     if (!selectedTarget.value) {
@@ -935,7 +950,7 @@ const keeperAccuserName = computed(
                     </div>
                 </template>
                 <p v-else class="text-[11px] text-gray-400">
-                    Night falls — waiting for your wake or dawn.
+                    {{ keeperMode === 'ai' ? 'The table is taking its turn…' : 'Night falls — waiting for your wake or dawn.' }}
                 </p>
             </template>
 
@@ -1095,6 +1110,15 @@ const keeperAccuserName = computed(
                             You have already made your charge today.
                         </p>
                     </template>
+                    <button
+                        v-if="canEndDay"
+                        type="button"
+                        class="mt-1.5 w-full rounded-md border border-white/15 bg-black/30 px-2.5 py-1 text-[10px] font-medium text-gray-300 hover:bg-black/50 disabled:opacity-50"
+                        :disabled="busy"
+                        @click="endDay"
+                    >
+                        End day → night
+                    </button>
                 </template>
             </template>
 

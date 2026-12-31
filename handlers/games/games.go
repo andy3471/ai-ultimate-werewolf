@@ -337,9 +337,6 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := actions.AdvanceAIKeeper(r, loaded); err != nil {
-		return web.Fail(err)
-	}
 	user := models.CurrentUser(r)
 	canView, err := gameaccess.CanView(r, loaded, user)
 	if err != nil {

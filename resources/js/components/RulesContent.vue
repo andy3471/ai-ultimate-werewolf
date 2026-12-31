@@ -13,7 +13,7 @@ const props = withDefaults(
 const rules = [
     {
         title: 'Night',
-        body: 'The Keeper wakes roles in Setting order. The Pack chooses a victim; information and protective roles act privately. At dawn only deaths (or no deaths) are announced. Roles stay hidden until game over.',
+        body: 'The Keeper wakes roles in Setting order. On Night 1 the Pack wakes only to recognise each other — no kill. From Night 2 the Pack chooses a victim; information and protective roles act privately. At dawn only deaths (or no deaths) are announced. Roles stay hidden until game over.',
     },
     {
         title: 'Free discussion',

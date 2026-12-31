@@ -127,7 +127,7 @@ func howlAIContext(state *table.Game, player *table.Player) string {
 	}
 	lines = append(lines, "", "## Table rules reminder")
 	lines = append(lines,
-		"- Village wins when all Pack are dead. The Pack wins when only two players remain alive.",
+		"- Village wins when all Pack are dead. The Pack wins when no Village-aligned players remain alive.",
 		"- Living and dead players can speak during the day. Each living player may charge once per day; a strict majority of living players is needed to banish.",
 		"- Dead players keep one Final Vote for the whole game.",
 		"- Drunk and Poisoned can make abilities fail and create false information; not every hint is reliable.",

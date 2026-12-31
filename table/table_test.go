@@ -21,6 +21,11 @@ func testSetting() settings.Setting {
 
 func newTestGame(t *testing.T, roles []settings.RoleID, keeper Keeper) (*Game, map[string]*Player) {
 	t.Helper()
+	return newTestGameAtNight(t, roles, keeper, 2)
+}
+
+func newTestGameAtNight(t *testing.T, roles []settings.RoleID, keeper Keeper, night int) (*Game, map[string]*Player) {
+	t.Helper()
 	if keeper == nil {
 		keeper = FirstChoiceKeeper{}
 	}
@@ -36,6 +41,10 @@ func newTestGame(t *testing.T, roles []settings.RoleID, keeper Keeper) (*Game, m
 	if err != nil {
 		t.Fatalf("NewGame: %v", err)
 	}
+	if night != game.Night {
+		game.Night = night
+		game.beginNight()
+	}
 	byID := map[string]*Player{}
 	for _, player := range game.Players {
 		byID[player.ID] = player
@@ -50,11 +59,13 @@ func submitNightTargets(t *testing.T, game *Game, targets map[string]string) {
 		if prompt == nil {
 			return
 		}
-		if target, ok := targets[prompt.PlayerID]; ok && target != "" {
-			if err := game.SubmitNightAction(prompt.PlayerID, target); err != nil {
-				t.Fatalf("SubmitNightAction(%s -> %s): %v", prompt.PlayerID, target, err)
+		if len(prompt.TargetIDs) > 0 {
+			if target, ok := targets[prompt.PlayerID]; ok && target != "" {
+				if err := game.SubmitNightAction(prompt.PlayerID, target); err != nil {
+					t.Fatalf("SubmitNightAction(%s -> %s): %v", prompt.PlayerID, target, err)
+				}
+				continue
 			}
-			continue
 		}
 		if prompt.CanSkip {
 			if err := game.SkipNightAction(prompt.PlayerID); err != nil {
@@ -103,6 +114,34 @@ func TestStarterWerewolvesAmnesiacRoleDecision(t *testing.T) {
 	}
 	if prompt == nil || prompt.Role != settings.RoleTracker {
 		t.Fatalf("amnesiac night prompt = %+v", prompt)
+	}
+}
+
+func TestWolvesDoNotKillOnNightOne(t *testing.T) {
+	roles := []settings.RoleID{
+		settings.RoleWerewolf,
+		settings.RoleSeer,
+		settings.RoleBodyguard,
+		testPassiveRole,
+		settings.RoleHunter,
+	}
+	game, players := newTestGameAtNight(t, roles, nil, 1)
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p4",
+		"p2": "p1",
+		"p3": "p4",
+	})
+	result, err := game.ResolveNight(context.Background())
+	if err != nil {
+		t.Fatalf("ResolveNight: %v", err)
+	}
+	if len(result.Deaths) != 0 {
+		t.Fatalf("Night 1 deaths = %v, want none", result.Deaths)
+	}
+	for id, player := range players {
+		if !player.Alive {
+			t.Fatalf("%s died on Night 1", id)
+		}
 	}
 }
 
@@ -311,7 +350,7 @@ func TestSuccessfulChargeBanishesAndEndsDay(t *testing.T) {
 	if err := game.EndDay(context.Background()); err != nil {
 		t.Fatalf("EndDay: %v", err)
 	}
-	if game.Phase != PhaseNight || game.Night != 2 {
+	if game.Phase != PhaseNight || game.Night != 3 {
 		t.Fatalf("phase = %s night = %d", game.Phase, game.Night)
 	}
 }
@@ -505,7 +544,7 @@ func TestAmnesiacReceivesKeeperFalseInfo(t *testing.T) {
 	}
 }
 
-func TestPackWinsWhenTwoPlayersRemain(t *testing.T) {
+func TestPackWinsOnlyWhenNoVillageRemain(t *testing.T) {
 	roles := []settings.RoleID{
 		settings.RoleWerewolf,
 		settings.RoleBodyguard,
@@ -558,6 +597,23 @@ func TestPackWinsWhenTwoPlayersRemain(t *testing.T) {
 		"p3": "p1",
 	})
 	result, err := game.ResolveNight(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.GameOver || game.Status == StatusFinished {
+		t.Fatalf("one Pack and one Village alive should continue, got result=%+v", result)
+	}
+	if err := game.StartDay(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := game.EndDay(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	submitNightTargets(t, game, map[string]string{
+		"p1": "p3",
+		"p3": "p1",
+	})
+	result, err = game.ResolveNight(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

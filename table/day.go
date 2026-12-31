@@ -257,7 +257,7 @@ func (g *Game) ResolveCharge(ctx context.Context) (ChargeResult, error) {
 		result.PendingHunterID = accused.ID
 	case accused.Role == settings.RoleSaint && !g.playerHasActiveEffect(accused):
 		g.addEvent("saint_banished", "", accused.ID, fmt.Sprintf("%s was the Saint. The Pack wins.", accused.Name), nil)
-		g.finish(settings.TeamPack)
+		g.finish(settings.TeamPack, "The Saint was banished. The Pack wins.")
 	default:
 		g.checkWin()
 	}

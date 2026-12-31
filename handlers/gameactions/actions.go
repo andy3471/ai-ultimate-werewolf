@@ -28,7 +28,7 @@ type ActionRequest struct {
 
 func (f *ActionRequest) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Type, rule.Required, rule.In("discussion", "speak", "nomination", "second", "defense", "vote", "cast_vote", "open_charge", "night_action", "dying_speech", "hunter_shot", "marksman_shot")),
+		rule.Field(&f.Type, rule.Required, rule.In("discussion", "speak", "nomination", "second", "defense", "vote", "cast_vote", "open_charge", "night_action", "dying_speech", "hunter_shot", "marksman_shot", "end_day")),
 		rule.Field(&f.Message, rule.Max(1000)),
 		rule.Field(&f.Vote, rule.When(f.Vote != "", rule.In("yes", "no"))),
 	)
@@ -58,9 +58,6 @@ func Store(r *web.Request) *web.Response {
 	if gameModel.SettingID == settings.StarterWerewolvesID && gameModel.DayState != nil {
 		if err := actions.SubmitHowlNightPlayerAction(r, &gameModel, seat.ID, form.Type, form.Message, form.TargetID, form.Vote, form.Skip); err != nil {
 			return web.Invalid("action", err.Error())
-		}
-		if err := actions.AdvanceAIKeeper(r, &gameModel); err != nil {
-			return web.Fail(err)
 		}
 		if err := game.MarkGameViewer(r, gameModel.ID); err != nil {
 			return web.Fail(err)

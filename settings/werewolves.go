@@ -118,8 +118,8 @@ func StarterWerewolves() Setting {
 				Name:       "Werewolf",
 				Team:       TeamPack,
 				Category:   "pack",
-				Summary:    "Each night, choose a player to kill. The Pack wins when only two players remain.",
-				Ability:    "Each night, choose a living player other than yourself. They die unless protected. You win with the Pack when only two players remain alive.",
+				Summary:    "From Night 2, choose a player to kill. The Pack wins when no Village-aligned players remain.",
+				Ability:    "On Night 1 you wake only to recognise your Pack and no kill happens. From Night 2, choose a living player other than yourself each night. They die unless protected. You win with the Pack when no Village-aligned players remain alive.",
 				Provenance: "generic-open",
 			},
 			{

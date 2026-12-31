@@ -173,7 +173,7 @@ const roleGroups = computed(() => {
                     <div>
                         <p class="font-marker text-lg text-accent-cyan">03 · Dusk</p>
                         <p class="mt-2 text-sm leading-relaxed text-gray-400">
-                            A banishment ends the day. Dead players keep one Final Vote for the whole game. The Pack wins when only two remain.
+                            A banishment ends the day. Dead players keep one Final Vote for the whole game. The Pack wins when no Village-aligned players remain.
                         </p>
                     </div>
                 </div>

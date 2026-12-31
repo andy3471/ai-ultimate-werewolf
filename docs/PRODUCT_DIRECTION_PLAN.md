@@ -24,7 +24,7 @@
 - Day is free discussion; living and dead players keep talking. Each living player may charge once per day.
 - Strict majority of living players is needed to banish; one banishment per day.
 - Each dead player keeps one Final Vote token for the whole game.
-- Pack wins when only two players remain alive; Village wins when no Pack remain.
+- Pack wins when no Village-aligned players remain alive; Village wins when no Pack remain. Night 1 has no kill — the Pack only wakes to recognise each other.
 - Keeper rulings handle blocked abilities and Amnesiac false information via legal options.
 
 ## Lobby and seats

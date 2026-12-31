@@ -52,6 +52,20 @@ func (g *Game) beginNight() {
 				continue
 			}
 
+			if roleID == settings.RoleWerewolf && g.Night == 1 {
+				g.nightPrompts = append(g.nightPrompts, NightPrompt{
+					PlayerID:   player.ID,
+					PlayerName: player.Name,
+					ActualRole: player.Role,
+					Role:       roleID,
+					Prompt:     "Wake and recognise your Pack. There is no kill on Night 1.",
+					CanSkip:    true,
+					TargetIDs:  nil,
+				})
+				g.nightWoke[player.ID] = true
+				continue
+			}
+
 			targetIDs := g.nightTargetIDs(player, roleID)
 			if roleID == settings.RoleMedium && len(targetIDs) == 0 {
 				continue
@@ -187,6 +201,9 @@ func (g *Game) SkipNightAction(playerID string) error {
 		if prompt.Role == settings.RoleEmpath {
 			message = fmt.Sprintf("%s woke as Empath and read the room.", player.Name)
 		}
+		if prompt.Role == settings.RoleWerewolf && g.Night == 1 {
+			message = fmt.Sprintf("%s woke as Werewolf and learned the Pack. No kill on Night 1.", player.Name)
+		}
 		g.addKeeperEvent("keeper_action", playerID, "", message, map[string]any{"role": string(prompt.Role)})
 	}
 	g.nightPromptIndex++
@@ -259,7 +276,7 @@ func (g *Game) ResolveNight(ctx context.Context) (NightResult, error) {
 
 	kills := map[string]bool{}
 	for _, player := range g.sortedPlayers() {
-		if player.Role != settings.RoleWerewolf || blocked[player.ID] {
+		if g.Night == 1 || player.Role != settings.RoleWerewolf || blocked[player.ID] {
 			continue
 		}
 		choice := g.nightChoices[player.ID]

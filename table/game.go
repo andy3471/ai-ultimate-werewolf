@@ -354,32 +354,29 @@ func (g *Game) checkWin() settings.Team {
 		return g.Winner
 	}
 	packAlive := 0
-	alive := 0
+	villageAlive := 0
 	for _, player := range g.Players {
 		if !player.Alive {
 			continue
 		}
-		alive++
 		if g.teamFor(player.Role) == settings.TeamPack {
 			packAlive++
+		} else {
+			villageAlive++
 		}
 	}
 	switch {
-	case packAlive == 0:
-		g.finish(settings.TeamVillage)
-	case alive <= 2:
-		g.finish(settings.TeamPack)
+	case packAlive == 0 && villageAlive > 0:
+		g.finish(settings.TeamVillage, "The Village wins — every Pack role is gone.")
+	case villageAlive == 0 && packAlive > 0:
+		g.finish(settings.TeamPack, "The Pack wins — no Village-aligned players remain.")
 	}
 	return g.Winner
 }
 
-func (g *Game) finish(winner settings.Team) {
+func (g *Game) finish(winner settings.Team, message string) {
 	g.Status = StatusFinished
 	g.Phase = PhaseGameOver
 	g.Winner = winner
-	message := "The village wins."
-	if winner == settings.TeamPack {
-		message = "The Pack wins."
-	}
 	g.addEvent("game_end", "", "", message, map[string]any{"winner": string(winner)})
 }

@@ -148,9 +148,6 @@ func Store(r *web.Request) *web.Response {
 		if err := actions.HowlNightSpeak(r, &gameModel, seat.ID, text); err != nil {
 			return web.Invalid("voice", err.Error())
 		}
-		if err := actions.AdvanceAIKeeper(r, &gameModel); err != nil {
-			return web.Fail(err)
-		}
 		return web.Back()
 	}
 

@@ -92,6 +92,12 @@ func TestHowlNightFlowPersistsThroughKeeperActions(t *testing.T) {
 			break
 		}
 		target := targets[prompt.PlayerID]
+		if len(prompt.TargetIDs) == 0 && prompt.CanSkip {
+			if err := actions.SubmitHowlNightAction(client.Context(), &gameModel, prompt.PlayerID, "", true); err != nil {
+				t.Fatalf("skip night action: %v", err)
+			}
+			continue
+		}
 		if target == "" {
 			t.Fatalf("unexpected night prompt for %s (%s)", prompt.PlayerID, prompt.Role)
 		}
@@ -239,4 +245,97 @@ func TestAIKeeperRunsFullModerationLoop(t *testing.T) {
 	if persisted == 0 {
 		t.Fatal("expected howl events to be persisted for the log")
 	}
+}
+
+func TestAIKeeperWaitsForHumanInsteadOfInstantCharge(t *testing.T) {
+	client := tests.New(t)
+	fakeHowlAI(client)
+	owner := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.SettingID = settings.StarterWerewolvesID
+		g.KeeperMode = string(models.KeeperModeAI)
+		g.AutoFillAI = true
+	})
+	client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(0)), func(p *models.Player) {
+		p.Controller = models.PlayerControllerHuman
+		p.UserID = &owner.ID
+		p.Provider = ""
+		p.ModelName = ""
+		p.Personality = ""
+	})
+	for i := 1; i < 5; i++ {
+		client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)))
+	}
+	state, err := actions.StartHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if state.Phase != table.PhaseNight || state.CurrentNightPrompt() == nil {
+		t.Fatalf("human seat should start on an active night sequence, phase=%s", state.Phase)
+	}
+	for steps := 0; steps < 30 && state.Phase == table.PhaseNight; steps++ {
+		prompt := state.CurrentNightPrompt()
+		if prompt == nil {
+			break
+		}
+		actor := playerByID(t, state, prompt.PlayerID)
+		if actor.Controller == table.ControllerAI {
+			if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			target := ""
+			if len(prompt.TargetIDs) > 0 {
+				target = prompt.TargetIDs[0]
+			}
+			if err := actions.SubmitHowlNightAction(client.Context(), &gameModel, prompt.PlayerID, target, target == ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+				t.Fatal(err)
+			}
+		}
+		client.Refresh(&gameModel)
+		state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for steps := 0; steps < 30 && state.Phase != table.PhaseDay; steps++ {
+		if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+			t.Fatal(err)
+		}
+		client.Refresh(&gameModel)
+		state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state.Phase != table.PhaseDay && state.Phase != table.PhaseDusk {
+		t.Fatalf("phase = %s, want day/dusk", state.Phase)
+	}
+	for steps := 0; steps < 10; steps++ {
+		if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+			t.Fatal(err)
+		}
+		client.Refresh(&gameModel)
+		state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state.ActiveCharge != nil {
+		t.Fatal("AI Keeper should not instantly open a charge while a human is alive and has not acted")
+	}
+}
+
+func playerByID(t *testing.T, state *table.Game, id string) *table.Player {
+	t.Helper()
+	for _, player := range state.Players {
+		if player.ID == id {
+			return player
+		}
+	}
+	t.Fatalf("no player %s", id)
+	return nil
 }
