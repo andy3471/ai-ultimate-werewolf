@@ -19,5 +19,5 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(loaded.ToData())
+	return web.JSON(loaded.ToDataFor(models.CurrentUser(r)))
 }

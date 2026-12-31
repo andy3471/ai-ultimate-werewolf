@@ -83,7 +83,7 @@ func Index(r *web.Request) *web.Response {
 	games := make([]models.GameData, 0, len(gameModels))
 	for _, gameModel := range gameModels {
 		sort.SliceStable(gameModel.Players, func(i, j int) bool { return gameModel.Players[i].Order < gameModel.Players[j].Order })
-		games = append(games, gameModel.ToData())
+		games = append(games, gameModel.ToDataFor(user))
 	}
 
 	props := inertia.Props{"games": games, "filter": filter}
@@ -268,7 +268,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		"game":     loaded.ToData(),
+		"game":     loaded.ToDataFor(models.CurrentUser(r)),
 		"canStart": false,
 		"canEnd":   false,
 	}

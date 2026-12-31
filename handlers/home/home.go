@@ -13,11 +13,12 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	liveGames, err := actions.GamesByStatus(r, string(models.StatusRunning), 4)
+	viewer := models.CurrentUser(r)
+	liveGames, err := actions.GamesByStatus(r, viewer, string(models.StatusRunning), 4)
 	if err != nil {
 		return web.Fail(err)
 	}
-	recentGames, err := actions.GamesByStatus(r, string(models.StatusFinished), 6)
+	recentGames, err := actions.GamesByStatus(r, viewer, string(models.StatusFinished), 6)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -202,23 +202,46 @@ type GameData struct {
 	RoleDistribution map[string]int  `json:"role_distribution"`
 	Players          []PlayerData    `json:"players"`
 	Events           []GameEventData `json:"events"`
+	ViewerPlayerID   *string         `json:"viewer_player_id"`
 	CreatedAt        string          `json:"created_at"`
 }
 
 func (g Game) ToData() GameData {
+	return g.ToDataFor(nil)
+}
+
+func (g Game) ToDataFor(viewer *User) GameData {
 	var distribution map[string]int
 	if g.RoleDistribution != nil {
 		distribution = g.RoleDistribution.V
 	}
 
+	viewerPlayerID := g.viewerPlayerID(viewer)
+	viewerID := ""
+	if viewerPlayerID != nil {
+		viewerID = *viewerPlayerID
+	}
+	activeHumanGame := g.HasHumanPlayers() && !g.Status.IsTerminal()
+
 	players := make([]PlayerData, 0, len(g.Players))
 	for _, player := range g.Players {
-		players = append(players, player.ToData(true))
+		revealRole := !activeHumanGame
+		if viewerID != "" && player.ID == viewerID {
+			revealRole = true
+		}
+		players = append(players, player.ToData(revealRole))
 	}
 
 	events := make([]GameEventData, 0, len(g.Events))
 	for _, event := range g.Events {
-		events = append(events, event.ToData())
+		if activeHumanGame && !eventVisibleTo(event, viewerID) {
+			continue
+		}
+		eventData := event.ToData()
+		if activeHumanGame {
+			eventData.Thinking = nil
+		}
+		events = append(events, eventData)
 	}
 
 	return GameData{
@@ -233,8 +256,34 @@ func (g Game) ToData() GameData {
 		RoleDistribution: distribution,
 		Players:          players,
 		Events:           events,
+		ViewerPlayerID:   viewerPlayerID,
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
+}
+
+func (g Game) viewerPlayerID(viewer *User) *string {
+	if viewer == nil {
+		return nil
+	}
+	for _, player := range g.Players {
+		if player.IsHuman() && player.UserID != nil && *player.UserID == viewer.ID {
+			id := player.ID
+			return &id
+		}
+	}
+
+	return nil
+}
+
+func eventVisibleTo(event GameEvent, viewerPlayerID string) bool {
+	if event.IsPublic {
+		return true
+	}
+	if viewerPlayerID == "" || event.ActorPlayerID == nil {
+		return false
+	}
+
+	return *event.ActorPlayerID == viewerPlayerID
 }
 
 func ownerOnly(game *Game) auth.Ability[User] {

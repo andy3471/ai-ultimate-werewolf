@@ -178,7 +178,7 @@ func modelStats(ctx context.Context) ([]ModelStat, error) {
 	return stats, nil
 }
 
-func GamesByStatus(ctx context.Context, status string, limit int) ([]models.GameData, error) {
+func GamesByStatus(ctx context.Context, viewer *models.User, status string, limit int) ([]models.GameData, error) {
 	games, err := model.Query[models.Game]().
 		WhereEq("status", status).
 		With("players").
@@ -195,7 +195,7 @@ func GamesByStatus(ctx context.Context, status string, limit int) ([]models.Game
 		sort.SliceStable(games[i].Players, func(a, b int) bool {
 			return games[i].Players[a].Order < games[i].Players[b].Order
 		})
-		data = append(data, games[i].ToData())
+		data = append(data, games[i].ToDataFor(viewer))
 	}
 
 	return data, nil

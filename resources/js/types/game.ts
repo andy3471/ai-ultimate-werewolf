@@ -69,5 +69,6 @@ export type GameData = {
     role_distribution: Record<string, number> | null;
     players: PlayerData[];
     events: GameEventData[];
+    viewer_player_id: string | null;
     created_at: string;
 };
