@@ -124,17 +124,27 @@ func (r GameRole) Team() GameTeam {
 type Game struct {
 	model.Model
 
-	ID               string                   `json:"id" db:",uuid"`
-	Name             string                   `json:"name"`
-	UserID           string                   `json:"user_id"`
-	Status           GameStatus               `json:"status" db:",default"`
-	Phase            GamePhase                `json:"phase" db:",default"`
-	Round            int                      `json:"round" db:",default"`
-	PhaseStep        int                      `json:"phase_step" db:",default"`
-	Winner           *GameTeam                `json:"winner"`
-	RoleDistribution *db.JSON[map[string]int] `json:"role_distribution"`
-	CreatedAt        time.Time                `json:"created_at"`
-	UpdatedAt        time.Time                `json:"updated_at"`
+	ID                  string                   `json:"id" db:",uuid"`
+	Name                string                   `json:"name"`
+	UserID              string                   `json:"user_id"`
+	Status              GameStatus               `json:"status" db:",default"`
+	Phase               GamePhase                `json:"phase" db:",default"`
+	Round               int                      `json:"round" db:",default"`
+	PhaseStep           int                      `json:"phase_step" db:",default"`
+	Winner              *GameTeam                `json:"winner"`
+	RoleDistribution    *db.JSON[map[string]int] `json:"role_distribution"`
+	SettingID           string                   `json:"setting_id" db:",default"`
+	SettingVersion      string                   `json:"setting_version" db:",default"`
+	RulesetVersion      string                   `json:"ruleset_version" db:",default"`
+	KeeperMode          string                   `json:"keeper_mode" db:",default"`
+	KeeperUserID        *string                  `json:"keeper_user_id"`
+	DayNumber           int                      `json:"day_number" db:",default"`
+	BanishmentUsedToday bool                     `json:"banishment_used_today" db:",default"`
+	Visibility          string                   `json:"visibility" db:",default"`
+	ObservationMode     string                   `json:"observation_mode" db:",default"`
+	ShareLinkVersion    int                      `json:"share_link_version" db:",default"`
+	CreatedAt           time.Time                `json:"created_at"`
+	UpdatedAt           time.Time                `json:"updated_at"`
 
 	User    *User       `json:"user,omitzero" model:"belongs_to"`
 	Players []Player    `json:"players,omitzero" model:"has_many"`

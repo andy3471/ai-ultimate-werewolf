@@ -1,0 +1,276 @@
+package table
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"app/settings"
+)
+
+type Vote struct {
+	Yes        bool
+	Kind       string
+	TokenSpent bool
+}
+
+type Charge struct {
+	Sequence  int
+	AccuserID string
+	AccusedID string
+	Votes     map[string]Vote
+}
+
+type ChargeResult struct {
+	Sequence        int           `json:"sequence"`
+	AccuserID       string        `json:"accuser_id"`
+	AccusedID       string        `json:"accused_id"`
+	Yes             int           `json:"yes"`
+	No              int           `json:"no"`
+	Required        int           `json:"required"`
+	Passed          bool          `json:"passed"`
+	PendingHunterID string        `json:"pending_hunter_id,omitempty"`
+	Winner          settings.Team `json:"winner,omitempty"`
+	GameOver        bool          `json:"game_over"`
+}
+
+func (g *Game) StartDay(ctx context.Context) error {
+	if g.Phase != PhaseDawn {
+		return fmt.Errorf("day can only start after dawn")
+	}
+	if g.PendingHunterID != "" {
+		return fmt.Errorf("the dying shot is still pending")
+	}
+	if g.Status == StatusFinished {
+		return fmt.Errorf("the game is already over")
+	}
+
+	g.Phase = PhaseDay
+	g.Day = g.Night
+	g.ActiveCharge = nil
+	g.BanishmentUsedToday = false
+	g.chargeSequence = 0
+	for _, player := range g.Players {
+		player.ChargesUsedToday = 0
+	}
+	g.addEvent("day_started", "", "", fmt.Sprintf("Day %d begins.", g.Day), nil)
+	return nil
+}
+
+func (g *Game) EndDay(ctx context.Context) error {
+	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
+		return fmt.Errorf("day can only end during day or dusk")
+	}
+	if g.ActiveCharge != nil {
+		return fmt.Errorf("resolve the open charge before ending the day")
+	}
+	if g.PendingHunterID != "" {
+		return fmt.Errorf("resolve the dying shot before ending the day")
+	}
+	if g.Status == StatusFinished {
+		return fmt.Errorf("the game is already over")
+	}
+
+	g.Phase = PhaseNight
+	g.Night++
+	g.ActiveCharge = nil
+	g.BanishmentUsedToday = false
+	g.addEvent("night_started", "", "", fmt.Sprintf("Night %d falls.", g.Night), nil)
+	g.beginNight()
+	return nil
+}
+
+func (g *Game) Speak(playerID, text string) error {
+	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
+		return fmt.Errorf("players can only speak during the day")
+	}
+	player, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	message := strings.TrimSpace(text)
+	if message == "" {
+		return fmt.Errorf("speech cannot be empty")
+	}
+	if len([]rune(message)) > 1000 {
+		return fmt.Errorf("speech must be under 1000 characters")
+	}
+
+	g.addEvent("discussion", player.ID, "", message, map[string]any{"alive": player.Alive})
+	return nil
+}
+
+func (g *Game) OpenCharge(ctx context.Context, accuserID, accusedID string) error {
+	if g.Status != StatusRunning || g.Phase != PhaseDay {
+		return fmt.Errorf("charges can only be made during the day")
+	}
+	if g.ActiveCharge != nil {
+		return fmt.Errorf("a charge is already open")
+	}
+	if g.BanishmentUsedToday {
+		return fmt.Errorf("someone has already been banished today")
+	}
+	if g.PendingHunterID != "" {
+		return fmt.Errorf("resolve the dying shot before another charge")
+	}
+	accuser, err := g.requirePlayer(accuserID)
+	if err != nil {
+		return err
+	}
+	accused, err := g.requirePlayer(accusedID)
+	if err != nil {
+		return err
+	}
+	if !accuser.Alive {
+		return fmt.Errorf("dead players cannot make a charge")
+	}
+	if !accused.Alive {
+		return fmt.Errorf("dead players cannot be charged")
+	}
+	if accuser.ID == accused.ID {
+		return fmt.Errorf("a player cannot charge themselves")
+	}
+	if accuser.ChargesUsedToday > 0 {
+		return fmt.Errorf("%s has already made a charge today", accuser.Name)
+	}
+
+	accuser.ChargesUsedToday++
+	g.chargeSequence++
+	g.ActiveCharge = &Charge{
+		Sequence:  g.chargeSequence,
+		AccuserID: accuser.ID,
+		AccusedID: accused.ID,
+		Votes:     map[string]Vote{},
+	}
+	g.addEvent("charge_opened", accuser.ID, accused.ID, fmt.Sprintf("%s charged %s.", accuser.Name, accused.Name), map[string]any{
+		"sequence": g.chargeSequence,
+	})
+	return nil
+}
+
+func (g *Game) CastVote(ctx context.Context, voterID string, yes bool) error {
+	if g.Status != StatusRunning || g.Phase != PhaseDay {
+		return fmt.Errorf("votes can only be cast during the day")
+	}
+	if g.ActiveCharge == nil {
+		return fmt.Errorf("there is no open charge to vote on")
+	}
+	voter, err := g.requirePlayer(voterID)
+	if err != nil {
+		return err
+	}
+	if _, voted := g.ActiveCharge.Votes[voter.ID]; voted {
+		return fmt.Errorf("%s has already voted on this charge", voter.Name)
+	}
+
+	vote := Vote{Yes: yes, Kind: "living"}
+	if !voter.Alive {
+		if voter.FinalVoteUsed {
+			return fmt.Errorf("%s has already used their final vote", voter.Name)
+		}
+		voter.FinalVoteUsed = true
+		vote.Kind = "final"
+		vote.TokenSpent = true
+	}
+	g.ActiveCharge.Votes[voter.ID] = vote
+
+	choice := "no"
+	if yes {
+		choice = "yes"
+	}
+	g.addEvent("vote_cast", voter.ID, g.ActiveCharge.AccusedID, fmt.Sprintf("%s voted %s.", voter.Name, choice), map[string]any{
+		"vote": choice,
+	})
+	return nil
+}
+
+func (g *Game) ResolveCharge(ctx context.Context) (ChargeResult, error) {
+	if g.Status != StatusRunning || g.Phase != PhaseDay {
+		return ChargeResult{}, fmt.Errorf("charges can only be resolved during the day")
+	}
+	if g.ActiveCharge == nil {
+		return ChargeResult{}, fmt.Errorf("there is no open charge to resolve")
+	}
+
+	charge := g.ActiveCharge
+	g.ActiveCharge = nil
+	living := len(g.alivePlayers())
+	required := living/2 + 1
+	yes := 0
+	no := 0
+	for _, vote := range charge.Votes {
+		if vote.Yes {
+			yes++
+		} else {
+			no++
+		}
+	}
+	passed := yes >= required
+	accused, err := g.requirePlayer(charge.AccusedID)
+	if err != nil {
+		return ChargeResult{}, err
+	}
+	g.addEvent("charge_result", charge.AccuserID, accused.ID, fmt.Sprintf("Charge on %s: %d yes, %d no (needed %d).", accused.Name, yes, no, required), map[string]any{
+		"sequence": charge.Sequence,
+		"yes":      yes,
+		"no":       no,
+		"required": required,
+		"passed":   passed,
+	})
+
+	result := ChargeResult{
+		Sequence:  charge.Sequence,
+		AccuserID: charge.AccuserID,
+		AccusedID: accused.ID,
+		Yes:       yes,
+		No:        no,
+		Required:  required,
+		Passed:    passed,
+	}
+	if !passed {
+		result.Winner = g.Winner
+		result.GameOver = g.Status == StatusFinished
+		return result, nil
+	}
+
+	accused.Alive = false
+	g.BanishmentUsedToday = true
+	g.Phase = PhaseDusk
+	g.addEvent("banishment", "", accused.ID, fmt.Sprintf("%s was banished.", accused.Name), nil)
+	result.PendingHunterID = ""
+	if accused.Role == settings.RoleHunter && len(g.alivePlayers()) > 0 {
+		g.PendingHunterID = accused.ID
+		result.PendingHunterID = accused.ID
+	} else {
+		g.checkWin()
+	}
+	result.Winner = g.Winner
+	result.GameOver = g.Status == StatusFinished
+	return result, nil
+}
+
+func (g *Game) ResolveHunterShot(ctx context.Context, targetID string) error {
+	if g.PendingHunterID == "" {
+		return fmt.Errorf("there is no pending dying shot")
+	}
+	if g.Phase != PhaseDawn && g.Phase != PhaseDusk {
+		return fmt.Errorf("a dying shot can only be resolved during dawn or dusk")
+	}
+	target, err := g.requirePlayer(targetID)
+	if err != nil {
+		return err
+	}
+	if !target.Alive {
+		return fmt.Errorf("the dying shot must target a living player")
+	}
+	if target.ID == g.PendingHunterID {
+		return fmt.Errorf("the dying shot cannot target the dead shooter")
+	}
+
+	hunterID := g.PendingHunterID
+	g.PendingHunterID = ""
+	target.Alive = false
+	g.addEvent("dying_shot", hunterID, target.ID, fmt.Sprintf("%s was struck down by a dying shot.", target.Name), nil)
+	g.checkWin()
+	return nil
+}

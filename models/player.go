@@ -16,21 +16,24 @@ const (
 type Player struct {
 	model.Model
 
-	ID          string           `json:"id" db:",uuid"`
-	GameID      string           `json:"game_id"`
-	Name        string           `json:"name"`
-	Controller  PlayerController `json:"controller" db:",default"`
-	Provider    string           `json:"provider"`
-	ModelName   string           `json:"model" db:"model"`
-	Role        *GameRole        `json:"role"`
-	Order       int              `json:"order" db:",default"`
-	IsAlive     bool             `json:"is_alive"`
-	Voice       *string          `json:"voice"`
-	Personality string           `json:"personality"`
-	UserID      *string          `json:"user_id"`
-	ReadyAt     *time.Time       `json:"ready_at"`
-	CreatedAt   time.Time        `json:"created_at"`
-	UpdatedAt   time.Time        `json:"updated_at"`
+	ID               string           `json:"id" db:",uuid"`
+	GameID           string           `json:"game_id"`
+	Name             string           `json:"name"`
+	Controller       PlayerController `json:"controller" db:",default"`
+	Provider         string           `json:"provider"`
+	ModelName        string           `json:"model" db:"model"`
+	Role             *GameRole        `json:"role"`
+	PerceivedRole    *string          `json:"perceived_role"`
+	Order            int              `json:"order" db:",default"`
+	IsAlive          bool             `json:"is_alive"`
+	FinalVoteUsed    bool             `json:"final_vote_used" db:",default"`
+	ChargesUsedToday int              `json:"charges_used_today" db:",default"`
+	Voice            *string          `json:"voice"`
+	Personality      string           `json:"personality"`
+	UserID           *string          `json:"user_id"`
+	ReadyAt          *time.Time       `json:"ready_at"`
+	CreatedAt        time.Time        `json:"created_at"`
+	UpdatedAt        time.Time        `json:"updated_at"`
 
 	Game *Game `json:"game,omitzero" model:"belongs_to"`
 }

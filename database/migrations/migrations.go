@@ -14,4 +14,9 @@ var All = []db.Migration{
 	{Name: "2026_12_31_000000_add_name_to_games_table", Run: addNameToGamesTable},
 	{Name: "2026_12_31_000001_add_is_admin_to_users_table", Run: addIsAdminToUsersTable},
 	{Name: "2026_12_31_000002_add_human_seats_to_players_table", Run: addHumanSeatsToPlayersTable},
+	{Name: "2026_12_31_000003_add_monster_tales_to_games_table", Run: addMonsterTalesToGamesTable},
+	{Name: "2026_12_31_000004_add_monster_tales_to_players_table", Run: addMonsterTalesToPlayersTable},
+	{Name: "2026_12_31_000005_create_game_votes_table", Run: createGameVotesTable},
+	{Name: "2026_12_31_000006_create_game_keeper_decisions_table", Run: createGameKeeperDecisionsTable},
+	{Name: "2026_12_31_000007_create_game_share_links_table", Run: createGameShareLinksTable},
 }
