@@ -31,6 +31,16 @@ func performNightAction(ctx context.Context, execution *RoleExecutionContext, op
 	}
 
 	engine := execution.Engine
+	if actor.IsHuman() {
+		acted, err := hasEventForActor(ctx, execution.Game, actor.ID, opts.eventType)
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
+		return nil
+	}
 	contextText, err := engine.Context.BuildForPlayer(ctx, execution.Game, actor)
 	if err != nil {
 		return err

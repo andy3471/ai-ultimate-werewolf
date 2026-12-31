@@ -32,6 +32,7 @@ export const routes = {
         join: (gameId: string) => `/games/${gameId}/join`,
         ready: (gameId: string) => `/games/${gameId}/ready`,
         leave: (gameId: string) => `/games/${gameId}/seat`,
+        action: (gameId: string) => `/games/${gameId}/actions`,
         start: (gameId: string) => `/games/${gameId}/start`,
         end: (gameId: string) => `/games/${gameId}/end`,
         state: (gameId: string) => `/api/games/${gameId}/state`,

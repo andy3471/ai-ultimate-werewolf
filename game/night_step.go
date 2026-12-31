@@ -27,6 +27,9 @@ func (e *Engine) runNightStep(ctx context.Context, game *models.Game) (bool, err
 		if err := slots[step](); err != nil {
 			return false, err
 		}
+		if e.Waiting {
+			return false, nil
+		}
 		if step < len(slots)-1 {
 			return false, nil
 		}

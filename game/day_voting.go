@@ -111,12 +111,19 @@ func (e *Engine) runDayVotingStep(ctx context.Context, game *models.Game) (bool,
 func (e *Engine) resolveVotingStage(ctx context.Context, game *models.Game, alive []models.Player, nominationResult *models.GameEvent, boundaryID string) (DayVotingStage, error) {
 	playerCount := len(alive)
 	if nominationResult == nil {
-		hasNomination, err := hasVotingEvent(ctx, game, "nomination", boundaryID)
+		nomination, err := latestVotingEvent(ctx, game, "nomination", boundaryID)
 		if err != nil {
 			return "", err
 		}
-		if hasNomination {
-			return DayVotingBuildingNominationResult, nil
+		if nomination != nil {
+			if intData(nomination.Values(), "phase_step") != game.PhaseStep {
+				return DayVotingBuildingNominationResult, nil
+			}
+			windows := BeforeNominationResultWindows(playerCount)
+			if windows.IsCollectingNominations(game.PhaseStep) {
+				return DayVotingCollectingNominations, nil
+			}
+			return DayVotingNominationsExhausted, nil
 		}
 		windows := BeforeNominationResultWindows(playerCount)
 		if windows.IsCollectingNominations(game.PhaseStep) {
@@ -434,7 +441,7 @@ func (e *Engine) finishVoting(ctx context.Context, game *models.Game, alive []mo
 	if accused != nil {
 		accusedID = &accused.ID
 	}
-	if _, err := createEvent(ctx, game, string(game.Phase), "nomination_block", nil, accusedID, nil, false); err != nil {
+	if _, err := createEvent(ctx, game, string(game.Phase), "nomination_block", nil, accusedID, nil, true); err != nil {
 		return false, err
 	}
 

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/appearances"
+	"app/handlers/gameactions"
 	"app/handlers/gameends"
 	"app/handlers/gamejoins"
 	"app/handlers/gamepresences"
@@ -58,6 +59,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games/{game}/join", gamejoins.Store).Name("games.join")
 		route.Post("/games/{game}/ready", gamereadies.Store).Name("games.ready")
 		route.Delete("/games/{game}/seat", gamejoins.Destroy).Name("games.leave")
+		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")
 		route.Post("/games/{game}/end", gameends.Store).Name("games.end")
 

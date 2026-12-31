@@ -51,6 +51,16 @@ func (*Hunter) StandardDeckCopies(int) int        { return 1 }
 func (*Hunter) StandardDeckCompositionOrder() int { return 40 }
 
 func (*Hunter) OnElimination(ctx context.Context, game *models.Game, eliminated *models.Player, engine *Engine) error {
+	if eliminated.IsHuman() {
+		acted, err := hasEventForActor(ctx, game, eliminated.ID, "hunter_shot")
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
+		return nil
+	}
 	contextText, err := engine.Context.BuildForPlayer(ctx, game, eliminated)
 	if err != nil {
 		return err

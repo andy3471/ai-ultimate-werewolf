@@ -89,6 +89,16 @@ func (s *DiscussionService) CreateDiscussionMessage(ctx context.Context, game *m
 	if err != nil {
 		return err
 	}
+	if speaker.IsHuman() {
+		acted, err := hasHumanActionAtStep(ctx, game, speaker.ID, game.PhaseStep, "discussion", "discussion_pass")
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
+		return nil
+	}
 	contextText, err := s.context.BuildForPlayer(ctx, game, speaker)
 	if err != nil {
 		return err

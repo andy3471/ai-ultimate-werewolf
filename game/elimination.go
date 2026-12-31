@@ -26,6 +26,16 @@ func (s *EliminationService) GiveDyingSpeech(ctx context.Context, game *models.G
 	if player.Role == nil {
 		return nil
 	}
+	if player.IsHuman() {
+		acted, err := hasEventForActor(ctx, game, player.ID, "dying_speech")
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
+		return nil
+	}
 	role, err := s.roles.Get(*player.Role)
 	if err != nil {
 		return err

@@ -26,8 +26,16 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if loaded.HasHumanPlayers() {
-		return web.Invalid("players", "Human-seat games are not playable yet.")
+	for _, player := range loaded.Players {
+		if !player.IsHuman() {
+			continue
+		}
+		if player.UserID == nil {
+			return web.Invalid("players", "All human seats must be claimed before starting.")
+		}
+		if player.ReadyAt == nil {
+			return web.Invalid("players", "All human players must be ready before starting.")
+		}
 	}
 
 	if err := game.MarkGameViewer(r, gameModel.ID); err != nil {

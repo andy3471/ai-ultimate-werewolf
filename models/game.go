@@ -223,10 +223,22 @@ func (g Game) ToDataFor(viewer *User) GameData {
 	}
 	activeHumanGame := g.HasHumanPlayers() && !g.Status.IsTerminal()
 
+	viewerIsWerewolf := false
+	if viewerID != "" {
+		for _, player := range g.Players {
+			if player.ID == viewerID && player.Role != nil && *player.Role == RoleWerewolf {
+				viewerIsWerewolf = true
+				break
+			}
+		}
+	}
 	players := make([]PlayerData, 0, len(g.Players))
 	for _, player := range g.Players {
 		revealRole := !activeHumanGame
 		if viewerID != "" && player.ID == viewerID {
+			revealRole = true
+		}
+		if viewerIsWerewolf && player.Role != nil && *player.Role == RoleWerewolf {
 			revealRole = true
 		}
 		players = append(players, player.ToData(revealRole))

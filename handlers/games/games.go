@@ -174,7 +174,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("players", fmt.Sprintf("You can use at most %d expensive model(s) per game.", expensiveLimit))
 	}
 	if form.Start && hasHumanSeats(form.Players) {
-		return web.Invalid("players", "Human-seat games are not playable yet. Save the lobby instead.")
+		return web.Invalid("players", "Save human-seat games as a lobby so players can claim and ready their seats first.")
 	}
 
 	engine := game.NewEngine()

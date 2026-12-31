@@ -39,6 +39,16 @@ func (s *TrialService) createDefenseSpeech(ctx context.Context, game *models.Gam
 	if speaker.Role == nil {
 		return nil
 	}
+	if speaker.IsHuman() {
+		acted, err := hasHumanActionAtStep(ctx, game, speaker.ID, game.PhaseStep, "defense_speech")
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
+		return nil
+	}
 	role, err := engine.Roles.Get(*speaker.Role)
 	if err != nil {
 		return err
@@ -65,6 +75,16 @@ func (s *TrialService) createDefenseSpeech(ctx context.Context, game *models.Gam
 
 func (s *TrialService) CreateTrialVote(ctx context.Context, game *models.Game, voter, accused *models.Player, engine *Engine) error {
 	if voter.Role == nil {
+		return nil
+	}
+	if voter.IsHuman() {
+		acted, err := hasHumanActionAtStep(ctx, game, voter.ID, game.PhaseStep, "vote")
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
 		return nil
 	}
 	role, err := engine.Roles.Get(*voter.Role)

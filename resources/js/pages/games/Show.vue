@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import GameBackdrop from '@/components/game/GameBackdrop.vue';
 import GameLog from '@/components/game/GameLog.vue';
 import GameTable from '@/components/game/GameTable.vue';
+import HumanActionPanel from '@/components/game/HumanActionPanel.vue';
 import RoleTooltip from '@/components/game/RoleTooltip.vue';
 import { useAudioQueue } from '@/composables/useAudioQueue';
 import { useGameChannel } from '@/composables/useGameChannel';
@@ -278,7 +279,9 @@ const playerMap = computed(() => {
 const isPending = computed(
     () => currentGame.value.status === 'pending' && !currentPhase.value,
 );
-const showStartButton = computed(() => isPending.value && props.canStart);
+const showStartButton = computed(
+    () => isPending.value && props.canStart && humansReadyToStart.value,
+);
 const isEnded = computed(
     () => liveEnded.value || currentGame.value.status === 'ended',
 );
@@ -328,6 +331,18 @@ const openHumanSeats = computed(
         seatPlayers.value.filter(
             (player) => player.controller === 'human' && !player.user_id,
         ).length,
+);
+const humanSeats = computed(() =>
+    seatPlayers.value.filter((player) => player.controller === 'human'),
+);
+const allHumansClaimed = computed(
+    () => !hasHumanSeats.value || humanSeats.value.every((player) => !!player.user_id),
+);
+const allHumansReady = computed(
+    () => !hasHumanSeats.value || humanSeats.value.every((player) => !!player.ready_at),
+);
+const humansReadyToStart = computed(
+    () => !hasHumanSeats.value || (allHumansClaimed.value && allHumansReady.value),
 );
 const canClaimSeat = computed(
     () =>
@@ -452,8 +467,9 @@ const seatPlayers = computed<PlayerData[]>(() => {
         const eliminated =
             !player.is_alive || eliminatedPlayerIds.value.has(player.id);
         const revealed = revealedRoles.value.get(player.id) ?? null;
+        const isOwn = player.id === currentGame.value.viewer_player_id;
         const visibleRole =
-            showAllRoles.value || eliminated || revealed
+            isOwn || showAllRoles.value || eliminated || revealed
                 ? (revealed ?? player.role)
                 : null;
 
@@ -1165,10 +1181,24 @@ function pollUntilStarted(attempts = 0) {
                                 >
                                     {{ seatError }}
                                 </p>
+                                <button
+                                    v-if="showStartButton"
+                                    type="button"
+                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                    :disabled="starting"
+                                    @click="startGame"
+                                >
+                                    {{ starting ? 'Starting…' : 'Start game' }}
+                                </button>
                                 <template v-if="mySeat">
                                     <button
                                         type="button"
-                                        class="btn-brand-solid disabled:cursor-not-allowed disabled:opacity-60"
+                                        class="rounded-md border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60"
+                                        :class="
+                                            mySeat.ready_at
+                                                ? 'border-amber-100/25 bg-black/35 text-stone-300 hover:bg-black/55'
+                                                : 'btn-brand-solid'
+                                        "
                                         :disabled="seatBusy"
                                         @click="toggleReady"
                                     >
@@ -1204,17 +1234,20 @@ function pollUntilStarted(attempts = 0) {
                                     Log in to claim a human seat
                                 </Link>
                                 <p
-                                    v-else-if="openHumanSeats === 0"
+                                    v-else-if="openHumanSeats === 0 && !mySeat"
                                     class="text-xs text-stone-400"
                                 >
                                     All human seats are claimed.
                                 </p>
                                 <p
-                                    v-if="props.canStart"
+                                    v-if="props.canStart && !humansReadyToStart"
                                     class="max-w-[17rem] text-[10px] leading-relaxed text-stone-500"
                                 >
-                                    Save this lobby to collect players. Starting
-                                    human-seat games comes next.
+                                    {{
+                                        allHumansClaimed
+                                            ? 'Waiting for all human players to ready up.'
+                                            : 'Waiting for all human seats to be claimed.'
+                                    }}
                                 </p>
                             </div>
                             <template v-else>
@@ -1449,15 +1482,22 @@ function pollUntilStarted(attempts = 0) {
                 </div>
 
                 <aside
-                    class="relative z-30 mx-4 mb-4 h-[34rem] xl:absolute xl:top-4 xl:right-4 xl:bottom-4 xl:mx-0 xl:mb-0 xl:h-auto xl:w-[24.5rem]"
+                    class="relative z-30 mx-4 mb-4 flex flex-col gap-3 xl:absolute xl:top-4 xl:right-4 xl:bottom-4 xl:mx-0 xl:mb-0 xl:w-[24.5rem]"
                 >
-                    <GameLog
-                        class="h-full"
-                        :events="logEvents"
-                        :players="playerMap"
-                        :empty-title="logEmptyTitle"
-                        :empty-description="logEmptyDescription"
+                    <HumanActionPanel
+                        v-if="isLive"
+                        :game="currentGame"
+                        :disabled="replayActive"
                     />
+                    <div class="min-h-0 flex-1 overflow-hidden">
+                        <GameLog
+                            class="h-full"
+                            :events="logEvents"
+                            :players="playerMap"
+                            :empty-title="logEmptyTitle"
+                            :empty-description="logEmptyDescription"
+                        />
+                    </div>
                 </aside>
             </div>
 

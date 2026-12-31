@@ -29,6 +29,16 @@ func (s *NominationService) CreateNomination(ctx context.Context, game *models.G
 	if player.Role == nil {
 		return nil
 	}
+	if player.IsHuman() {
+		acted, err := hasHumanActionAtStep(ctx, game, player.ID, game.PhaseStep, "nomination", "nomination_skip")
+		if err != nil {
+			return err
+		}
+		if !acted {
+			engine.Wait()
+		}
+		return nil
+	}
 	role, err := engine.Roles.Get(*player.Role)
 	if err != nil {
 		return err
@@ -132,6 +142,16 @@ func (s *NominationService) CreateNominationResult(ctx context.Context, game *mo
 
 func (s *NominationService) CreateNominationSecond(ctx context.Context, game *models.Game, seconder, accused *models.Player, nominatorID string, engine *Engine) (bool, error) {
 	if seconder.ID == nominatorID || seconder.Role == nil {
+		return false, nil
+	}
+	if seconder.IsHuman() {
+		acted, err := hasHumanActionAtStep(ctx, game, seconder.ID, game.PhaseStep, "nomination_second", "nomination_skip")
+		if err != nil {
+			return false, err
+		}
+		if !acted {
+			engine.Wait()
+		}
 		return false, nil
 	}
 	role, err := engine.Roles.Get(*seconder.Role)

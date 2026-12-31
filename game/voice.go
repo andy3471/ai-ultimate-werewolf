@@ -116,6 +116,9 @@ func (s *VoiceService) AssignVoices(ctx context.Context, game *models.Game) erro
 	used := []string{}
 	for index := range players {
 		player := &players[index]
+		if player.IsHuman() {
+			continue
+		}
 		hash := crc32.ChecksumIEEE([]byte(player.Name))
 		preferredIndex := int(hash % uint32(len(voices)))
 		voiceID := ""

@@ -28,6 +28,7 @@ type Engine struct {
 	Trial               *TrialService
 	Setup               *GameSetupService
 	PendingDelaySeconds int
+	Waiting             bool
 }
 
 func NewEngine() *Engine {
@@ -60,6 +61,7 @@ func (e *Engine) StartGame(ctx context.Context, game *models.Game) error {
 
 func (e *Engine) RunStep(ctx context.Context, game *models.Game) (int, error) {
 	e.PendingDelaySeconds = 0
+	e.Waiting = false
 	if err := refreshGame(ctx, game); err != nil {
 		return 0, err
 	}
@@ -71,14 +73,21 @@ func (e *Engine) RunStep(ctx context.Context, game *models.Game) (int, error) {
 	if err != nil {
 		return 0, e.recordRunError(ctx, game, err)
 	}
-	if !transitioned {
+	if !transitioned && !e.Waiting {
 		game.PhaseStep++
 		if err := model.Save(ctx, game); err != nil {
 			return 0, err
 		}
 	}
+	if e.Waiting {
+		return 0, nil
+	}
 
 	return max(phaseDelaySeconds, e.PendingDelaySeconds), nil
+}
+
+func (e *Engine) Wait() {
+	e.Waiting = true
 }
 
 func (e *Engine) recordRunError(ctx context.Context, game *models.Game, cause error) error {
