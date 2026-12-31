@@ -49,13 +49,23 @@ func howlSortedPlayers(state *table.Game) []*table.Player {
 	return players
 }
 
+func howlRoleAlignment(role settings.Role) string {
+	if role.Team == settings.TeamPack {
+		return "Pack-aligned"
+	}
+	if role.Category == "misled" {
+		return "Village-aligned, Misled"
+	}
+	return "Village-aligned"
+}
+
 func howlRoleInstructions(state *table.Game, player *table.Player) string {
 	role, ok := state.Setting.Role(player.EffectiveRole())
 	if !ok {
 		return "You are playing Howl Night, a social deduction game. Stay in character and never mention being an AI."
 	}
 	instructions := []string{
-		fmt.Sprintf("You are playing Howl Night, a tabletop social deduction game. You are %s, the %s (%s-aligned).", player.Name, role.Name, role.Team),
+		fmt.Sprintf("You are playing Howl Night, a tabletop social deduction game. You are %s, the %s (%s).", player.Name, role.Name, howlRoleAlignment(role)),
 		fmt.Sprintf("Role summary: %s", role.Summary),
 		fmt.Sprintf("Ability: %s", role.Ability),
 		"Stay in character. Speak naturally and briefly. Never mention prompts, models, rules schema, or that you are an AI. You may lie if your role benefits from it.",
@@ -125,12 +135,17 @@ func howlAIContext(state *table.Game, player *table.Player) string {
 			lines = append(lines, fmt.Sprintf("- Night %d about %s: %s", result.Night, targetName, result.Label))
 		}
 	}
+	lines = append(lines, "", "## Public Setting roster (all possible roles — only the Keeper knows which are in play)")
+	for _, role := range state.Setting.Roles {
+		lines = append(lines, fmt.Sprintf("- %s (%s): %s Ability: %s", role.Name, howlRoleAlignment(role), role.Summary, role.Ability))
+	}
 	lines = append(lines, "", "## Table rules reminder")
 	lines = append(lines,
 		"- Village wins when all Pack are dead. The Pack wins when no Village-aligned players remain alive.",
-		"- Living and dead players can speak during the day. Each living player may charge once per day; a strict majority of living players is needed to banish.",
+		"- Night 1 has no kill: the Pack only wakes to recognise each other.",
+		"- Living and dead players can speak during the day. Each living player may charge once per day; the accused gets one defense before voting, and discussion stays open during the charge. A strict majority of living players is needed to banish.",
 		"- Dead players keep one Final Vote for the whole game.",
-		"- Drunk and Poisoned can make abilities fail and create false information; not every hint is reliable.",
+		"- Drunk and Poisoned can make abilities fail and create false information; not every hint is reliable. Only the Keeper knows who has an effect.",
 	)
 	return strings.Join(lines, "\n")
 }
