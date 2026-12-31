@@ -9,7 +9,6 @@ import (
 var Player = factory.New(func(fake *factory.Faker) models.Player {
 	return models.Player{
 		Name:        fake.Unique().FirstName(),
-		Controller:  models.PlayerControllerAI,
 		Provider:    "openai",
 		ModelName:   "gpt-4o-mini",
 		Personality: "balanced",

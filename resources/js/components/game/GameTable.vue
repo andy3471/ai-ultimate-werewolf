@@ -95,22 +95,6 @@ const ACTION_STYLES: Record<
     },
 };
 
-
-function lobbyStatus(
-    player: PlayerData,
-): { label: string; tone: 'open' | 'claimed' | 'ready' } | null {
-    if (props.phase !== 'lobby' || player.controller !== 'human') {
-        return null;
-    }
-    if (!player.user_id) {
-        return { label: 'Open seat', tone: 'open' };
-    }
-    if (player.ready_at) {
-        return { label: 'Ready', tone: 'ready' };
-    }
-    return { label: 'Claimed', tone: 'claimed' };
-}
-
 const positionedPlayers = computed(() => {
     const total = props.players.length;
     if (total === 0) {
@@ -420,8 +404,6 @@ const actionLinks = computed(() => {
                         :selected="seat.player.id === selectedPlayerId"
                         :nominee="seat.player.id === nomineeId"
                         :nominee-label="nomineeLabel"
-                        :status-label="lobbyStatus(seat.player)?.label ?? null"
-                        :status-tone="lobbyStatus(seat.player)?.tone ?? null"
                         :vote="votes?.[seat.player.id] ?? null"
                         @select="emit('select', $event)"
                     />
@@ -518,8 +500,6 @@ const actionLinks = computed(() => {
                         :selected="player.id === selectedPlayerId"
                         :nominee="player.id === nomineeId"
                         :nominee-label="nomineeLabel"
-                        :status-label="lobbyStatus(player)?.label ?? null"
-                        :status-tone="lobbyStatus(player)?.tone ?? null"
                         :vote="votes?.[player.id] ?? null"
                         @select="emit('select', $event)"
                     />

@@ -13,5 +13,4 @@ var All = []db.Migration{
 	{Name: "2026_12_30_020000_prepare_existing_database", Run: prepareExistingDatabase},
 	{Name: "2026_12_31_000000_add_name_to_games_table", Run: addNameToGamesTable},
 	{Name: "2026_12_31_000001_add_is_admin_to_users_table", Run: addIsAdminToUsersTable},
-	{Name: "2026_12_31_000002_add_human_seats_to_players_table", Run: addHumanSeatsToPlayersTable},
 }

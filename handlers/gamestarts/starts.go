@@ -22,13 +22,6 @@ func Store(r *web.Request) *web.Response {
 	if gameModel.Status.IsTerminal() {
 		return web.Back().With("error", "Game has already ended.")
 	}
-	loaded, err := game.Load(r, gameModel.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if loaded.HasHumanPlayers() {
-		return web.Invalid("players", "Human-seat games are not playable yet.")
-	}
 
 	if err := game.MarkGameViewer(r, gameModel.ID); err != nil {
 		return web.Fail(err)

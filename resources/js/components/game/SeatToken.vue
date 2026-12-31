@@ -11,8 +11,6 @@ const props = defineProps<{
     selected?: boolean;
     nominee?: boolean;
     nomineeLabel?: string | null;
-    statusLabel?: string | null;
-    statusTone?: 'open' | 'claimed' | 'ready' | null;
     vote?: 'yes' | 'no' | null;
 }>();
 
@@ -26,20 +24,8 @@ const roleInfo = computed(() =>
     props.player.role ? roleMeta(props.player.role) : null,
 );
 const model = computed(() =>
-    props.player.controller === 'human'
-        ? 'Human'
-        : modelLabel(props.player.provider, props.player.model),
+    modelLabel(props.player.provider, props.player.model),
 );
-const statusToneClass = computed(() => {
-    switch (props.statusTone) {
-        case 'open':
-            return 'border-amber-300/50 bg-[#2a1f12] text-amber-100';
-        case 'ready':
-            return 'border-emerald-300/50 bg-[#10261d] text-emerald-100';
-        default:
-            return 'border-sky-300/40 bg-[#121a24] text-sky-100';
-    }
-});
 const tokenTone = computed(() => {
     if (!alive.value) {
         return 'border-stone-100/10 bg-[#11100e] text-stone-500';
@@ -75,15 +61,6 @@ const tokenTone = computed(() => {
                 class="absolute -top-7 left-1/2 z-10 -translate-x-1/2 rounded-full border border-orange-300/50 bg-[#2a1a12] px-2 py-0.5 text-[9px] font-bold tracking-[0.12em] whitespace-nowrap text-orange-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
             >
                 {{ nomineeLabel || 'On trial' }}
-            </span>
-            <span
-                v-else-if="statusLabel && alive"
-                :class="[
-                    'absolute -top-7 left-1/2 z-10 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9px] font-bold tracking-[0.12em] whitespace-nowrap uppercase shadow-[0_4px_12px_rgba(0,0,0,0.4)]',
-                    statusToneClass,
-                ]"
-            >
-                {{ statusLabel }}
             </span>
             <span
                 v-if="active && alive"
@@ -172,11 +149,7 @@ const tokenTone = computed(() => {
         <span
             :class="[
                 'mt-1 max-w-full truncate text-[10px] font-medium opacity-75',
-                alive
-                    ? player.controller === 'human'
-                        ? 'text-stone-400'
-                        : providerColor(player.provider)
-                    : 'text-stone-600',
+                alive ? providerColor(player.provider) : 'text-stone-600',
             ]"
             :title="model"
         >

@@ -30,15 +30,12 @@ export type GameEventType =
 export type PlayerData = {
     id: string;
     name: string;
-    controller: 'ai' | 'human';
     provider: string;
     model: string;
     role: GameRole | null;
     is_alive: boolean;
     personality: string;
     order: number;
-    user_id: string | null;
-    ready_at: string | null;
 };
 
 export type GameEventData = {

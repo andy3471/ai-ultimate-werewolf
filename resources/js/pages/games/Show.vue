@@ -37,10 +37,6 @@ const props = defineProps<{
 
 const page = usePage();
 const authed = computed(() => Boolean(page.props.auth?.user));
-const currentUserId = computed(() => {
-    const user = page.props.auth?.user as { id?: string } | undefined;
-    return user?.id ? String(user.id) : '';
-});
 
 const starting = ref(false);
 const ending = ref(false);
@@ -307,87 +303,6 @@ const showEndButton = computed(
         !isFinished.value &&
         !isAbandoned.value,
 );
-
-const hasHumanSeats = computed(() =>
-    seatPlayers.value.some((player) => player.controller === 'human'),
-);
-const mySeat = computed(() => {
-    if (!currentUserId.value) {
-        return null;
-    }
-    return (
-        seatPlayers.value.find(
-            (player) =>
-                player.controller === 'human' &&
-                player.user_id === currentUserId.value,
-        ) ?? null
-    );
-});
-const openHumanSeats = computed(
-    () =>
-        seatPlayers.value.filter(
-            (player) => player.controller === 'human' && !player.user_id,
-        ).length,
-);
-const canClaimSeat = computed(
-    () =>
-        authed.value &&
-        isPending.value &&
-        !mySeat.value &&
-        openHumanSeats.value > 0,
-);
-const seatError = computed(() => {
-    const errors = page.props.errors as Record<string, string> | undefined;
-    return errors?.seat ?? errors?.players ?? null;
-});
-const seatBusy = ref(false);
-
-function joinSeat() {
-    if (seatBusy.value) {
-        return;
-    }
-    seatBusy.value = true;
-    router.post(
-        routes.games.join(props.game.id),
-        {},
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                seatBusy.value = false;
-            },
-        },
-    );
-}
-
-function toggleReady() {
-    if (!mySeat.value || seatBusy.value) {
-        return;
-    }
-    seatBusy.value = true;
-    router.post(
-        routes.games.ready(props.game.id),
-        { ready: !mySeat.value.ready_at },
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                seatBusy.value = false;
-            },
-        },
-    );
-}
-
-function leaveSeat() {
-    if (!mySeat.value || seatBusy.value) {
-        return;
-    }
-    seatBusy.value = true;
-    router.delete(routes.games.leave(props.game.id), {
-        preserveScroll: true,
-        onFinish: () => {
-            seatBusy.value = false;
-        },
-    });
-}
 
 const statusMeta = computed(() => {
     if (replayActive.value) {
@@ -1154,113 +1069,48 @@ function pollUntilStarted(attempts = 0) {
                         @select="toggleSelectedPlayer"
                     >
                         <template #center-action>
-                            <div
-                                v-if="isPending && hasHumanSeats"
-                                class="flex flex-col items-center gap-2"
+                            <button
+                                v-if="showStartButton"
+                                type="button"
+                                class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
+                                :disabled="starting"
+                                @click="startGame"
                             >
-                                <p
-                                    v-if="seatError"
-                                    class="max-w-[17rem] text-xs text-red-200/90"
-                                    role="alert"
+                                <span
+                                    v-if="starting"
+                                    class="inline-flex items-center gap-2"
                                 >
-                                    {{ seatError }}
-                                </p>
-                                <template v-if="mySeat">
-                                    <button
-                                        type="button"
-                                        class="btn-brand-solid disabled:cursor-not-allowed disabled:opacity-60"
-                                        :disabled="seatBusy"
-                                        @click="toggleReady"
+                                    <svg
+                                        class="h-4 w-4 animate-spin"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        aria-hidden="true"
                                     >
-                                        {{
-                                            mySeat.ready_at
-                                                ? 'Not ready'
-                                                : 'Ready up'
-                                        }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="rounded-md border border-amber-100/15 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/55 disabled:opacity-50"
-                                        :disabled="seatBusy"
-                                        @click="leaveSeat"
-                                    >
-                                        Leave seat
-                                    </button>
-                                </template>
-                                <button
-                                    v-else-if="canClaimSeat"
-                                    type="button"
-                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:opacity-60"
-                                    :disabled="seatBusy"
-                                    @click="joinSeat"
-                                >
-                                    Claim human seat
-                                </button>
-                                <Link
-                                    v-else-if="!authed"
-                                    :href="routes.login"
-                                    class="text-xs font-medium text-sky-200 underline decoration-sky-200/40 underline-offset-2 hover:text-sky-100"
-                                >
-                                    Log in to claim a human seat
-                                </Link>
-                                <p
-                                    v-else-if="openHumanSeats === 0"
-                                    class="text-xs text-stone-400"
-                                >
-                                    All human seats are claimed.
-                                </p>
-                                <p
-                                    v-if="props.canStart"
-                                    class="max-w-[17rem] text-[10px] leading-relaxed text-stone-500"
-                                >
-                                    Save this lobby to collect players. Starting
-                                    human-seat games comes next.
-                                </p>
-                            </div>
-                            <template v-else>
-                                <button
-                                    v-if="showStartButton"
-                                    type="button"
-                                    class="btn-brand-solid disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-400"
-                                    :disabled="starting"
-                                    @click="startGame"
-                                >
-                                    <span
-                                        v-if="starting"
-                                        class="inline-flex items-center gap-2"
-                                    >
-                                        <svg
-                                            class="h-4 w-4 animate-spin"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            aria-hidden="true"
-                                        >
-                                            <circle
-                                                class="opacity-25"
-                                                cx="12"
-                                                cy="12"
-                                                r="10"
-                                                stroke="currentColor"
-                                                stroke-width="4"
-                                            />
-                                            <path
-                                                class="opacity-75"
-                                                fill="currentColor"
-                                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                            />
-                                        </svg>
-                                        Starting…
-                                    </span>
-                                    <span v-else>Start game</span>
-                                </button>
-                                <p
-                                    v-else-if="isPending"
-                                    class="text-xs text-stone-400"
-                                >
-                                    Waiting for the host to start…
-                                </p>
-                            </template>
+                                        <circle
+                                            class="opacity-25"
+                                            cx="12"
+                                            cy="12"
+                                            r="10"
+                                            stroke="currentColor"
+                                            stroke-width="4"
+                                        />
+                                        <path
+                                            class="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                        />
+                                    </svg>
+                                    Starting…
+                                </span>
+                                <span v-else>Start game</span>
+                            </button>
+                            <p
+                                v-else-if="isPending"
+                                class="text-xs text-stone-400"
+                            >
+                                Waiting for the host to start…
+                            </p>
                         </template>
                     </GameTable>
 

@@ -79,15 +79,6 @@ func TestMigrationsUpgradeLegacyPHPDatabase(t *testing.T) {
 	if err != nil || len(players) != 1 {
 		t.Fatalf("legacy players lost: %v %v", len(players), err)
 	}
-	if players[0].Controller != models.PlayerControllerAI {
-		t.Fatalf("legacy player controller = %q, want ai", players[0].Controller)
-	}
-	for _, column := range []string{"controller", "user_id", "ready_at"} {
-		hasColumn, err := schema.HasColumn(ctx, "players", column)
-		if err != nil || !hasColumn {
-			t.Fatalf("players.%s missing: %v %v", column, hasColumn, err)
-		}
-	}
 
 	for _, table := range []string{"jobs", "failed_jobs", "sessions", "cache", "cache_locks"} {
 		count, err := db.Table(table).Count(ctx)
