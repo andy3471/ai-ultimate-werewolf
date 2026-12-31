@@ -38,18 +38,18 @@ type Seat struct {
 }
 
 type Player struct {
-	ID                  string
-	Name                string
-	Controller          string
-	Order               int
-	Role                settings.RoleID
-	PerceivedRole       settings.RoleID
-	Alive               bool
-	FinalVoteUsed       bool
-	ChargesUsedToday    int
-	AlphaUsed           bool
-	MediumUsed          bool
-	BodyguardLastTarget string
+	ID                  string          `json:"id"`
+	Name                string          `json:"name"`
+	Controller          string          `json:"controller"`
+	Order               int             `json:"order"`
+	Role                settings.RoleID `json:"role"`
+	PerceivedRole       settings.RoleID `json:"perceived_role,omitempty"`
+	Alive               bool            `json:"alive"`
+	FinalVoteUsed       bool            `json:"final_vote_used"`
+	ChargesUsedToday    int             `json:"charges_used_today"`
+	AlphaUsed           bool            `json:"alpha_used"`
+	MediumUsed          bool            `json:"medium_used"`
+	BodyguardLastTarget string          `json:"bodyguard_last_target,omitempty"`
 }
 
 func (p *Player) EffectiveRole() settings.RoleID {

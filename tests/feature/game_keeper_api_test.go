@@ -1,0 +1,117 @@
+package feature_test
+
+import (
+	"encoding/json"
+	"testing"
+
+	"go.laravel.com/model"
+
+	"app/database/factories"
+	"app/models"
+	"app/settings"
+	"app/tests"
+)
+
+type keeperPromptResponse struct {
+	PlayerID  string   `json:"player_id"`
+	Role      string   `json:"role"`
+	TargetIDs []string `json:"target_ids"`
+}
+
+type keeperActionResponse struct {
+	CurrentPrompt *keeperPromptResponse `json:"current_prompt"`
+}
+
+func TestKeeperConsoleSetupStartAndActions(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	other := client.Create(factories.User)
+	gameModel := client.Create(factories.Game.For(owner), func(g *models.Game) {
+		g.SettingID = settings.StarterWerewolvesID
+		g.SettingVersion = "1"
+		g.RulesetVersion = "v1"
+		g.KeeperMode = string(models.KeeperModeHuman)
+		g.KeeperUserID = &owner.ID
+		g.Status = models.StatusPending
+		g.Phase = models.PhaseLobby
+	})
+	for i := 0; i < 5; i++ {
+		client.Create(factories.Player.For(gameModel).State(factories.PlayerOrder(i)))
+	}
+
+	validRoles := []string{
+		string(settings.RoleWerewolf),
+		string(settings.RoleSeer),
+		string(settings.RoleBodyguard),
+		string(settings.RoleVillager),
+		string(settings.RoleAmnesiac),
+	}
+	// Non-keepers cannot use keeper endpoints.
+	client.ActingAs(&other).PostJSON("/api/games/"+gameModel.ID+"/keeper/setup", map[string]any{"roles": validRoles}).AssertForbidden()
+	client.ActingAs(&other).Get("/api/games/" + gameModel.ID + "/keeper").AssertForbidden()
+
+	// Invalid casts are rejected by the Setting validator.
+	invalidRoles := []string{"seer", "bodyguard", "tracker", "medium", "villager"}
+	client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/setup", map[string]any{"roles": invalidRoles}).
+		AssertStatus(422).
+		AssertInvalid("roles")
+
+	client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/setup", map[string]any{"roles": validRoles}).AssertOK()
+	client.Refresh(&gameModel)
+	if gameModel.SetupRoles == nil || len(gameModel.SetupRoles.V) != 5 {
+		t.Fatalf("setup roles = %+v", gameModel.SetupRoles)
+	}
+
+	// Keeper console is unavailable before start, then exposes the wake prompt.
+	client.ActingAs(&owner).Get("/api/games/"+gameModel.ID+"/keeper").
+		AssertOK().
+		AssertJSONPath("started", false)
+	client.ActingAs(&owner).WithoutRedirects().Post("/games/"+gameModel.ID+"/start", nil).AssertStatus(302)
+	client.Refresh(&gameModel)
+	if gameModel.Status != models.StatusRunning || gameModel.Phase != models.PhaseNight || gameModel.DayState == nil {
+		t.Fatalf("started game = status:%s phase:%s", gameModel.Status, gameModel.Phase)
+	}
+
+	// Walk the night prompts using the Keeper action endpoint.
+	for steps := 0; steps < 10; steps++ {
+		res := client.ActingAs(&owner).Get("/api/games/" + gameModel.ID + "/keeper").AssertOK()
+		var state struct {
+			Started       bool                  `json:"started"`
+			CurrentPrompt *keeperPromptResponse `json:"current_prompt"`
+		}
+		if err := json.Unmarshal([]byte(res.Body), &state); err != nil {
+			t.Fatal(err)
+		}
+		if !state.Started {
+			t.Fatal("expected started game")
+		}
+		if state.CurrentPrompt == nil {
+			break
+		}
+		if len(state.CurrentPrompt.TargetIDs) == 0 {
+			t.Fatalf("prompt has no targets: %+v", state.CurrentPrompt)
+		}
+		client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
+			"type":      "night_action",
+			"player_id": state.CurrentPrompt.PlayerID,
+			"target_id": state.CurrentPrompt.TargetIDs[0],
+		}).AssertOK()
+	}
+	res := client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
+		"type": "resolve_night",
+	}).AssertOK()
+	var resolved keeperActionResponse
+	if err := json.Unmarshal([]byte(res.Body), &resolved); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&owner).PostJSON("/api/games/"+gameModel.ID+"/keeper/actions", map[string]any{
+		"type": "start_day",
+	}).AssertOK()
+	client.Refresh(&gameModel)
+	if gameModel.Phase != models.PhaseDayDiscussion {
+		t.Fatalf("phase = %s, want day", gameModel.Phase)
+	}
+	if err := model.Save(client.Context(), &gameModel); err != nil {
+		t.Fatal(err)
+	}
+}

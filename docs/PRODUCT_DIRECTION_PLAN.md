@@ -370,10 +370,16 @@ Human-first is a code default change, not only labeling:
 
 - Host chooses Setting and total seats; the Keeper chooses the exact cast from the Setting pool.
 - Human seats have no name field: they display as `Open seat` until claimed, then use the
-  player's account name. AI seats are the only seats with generated names (from a broad
-  name pool, editable/rerollable).
+  player's account name. The server ignores client-supplied names for human seats. AI seats
+  are the only seats with generated names (from a broad name pool, editable/rerollable).
 - Seats default to human; host can convert individual empty seats to AI seats.
 - Keeper selection: **human Keeper** (default when available) or **AI Keeper** (opt-in).
+- On the setup page, the Keeper selector lives **inside the circle** as the centered
+  action hub (replacing the phase seal while configuring the table), with a visible
+  Human/AI indicator and description.
+- The setup sidebar is split into clearly separate cards: **Table settings** (privacy,
+  observation, table-wide info) and **Selected seat** (seat type/name/provider/model/
+  personality only), never mixing seat-level and table-level controls.
 - Host can host as Keeper, claim a player seat, or fill a seat and assign another Keeper.
 - Start requires all human seats claimed and ready + a Keeper assigned.
 - AI seats can be filled at start (model/provider/personality) or auto-filled when the host
@@ -397,7 +403,8 @@ Human-first is a code default change, not only labeling:
 
 - `games`: `setting_id`, `setting_version`, `ruleset_version`, `visibility`
   (`public` | `private`), `observation_mode` (`participants` | `watch_link` | `public`),
-  `keeper_mode` (`human` | `ai`), `keeper_user_id`, `day_number`, `day_state` JSON,
+  `keeper_mode` (`human` | `ai`), `keeper_user_id`, `day_number`, `day_state` JSON
+  (persisted headless-engine snapshot), `setup_roles` JSON (Keeper-chosen cast),
   `banishment_used_today`, `share_link_version`.
 - `players`: actual `role`, `perceived_role`, `is_alive`, `final_vote_used`,
   `charges_used_today`, `controller` (`human` | `ai`).
@@ -434,6 +441,21 @@ Human-first is a code default change, not only labeling:
   `game_over_full_reveal`.
 - Post-game reveal includes all roles and Keeper decisions; replay visibility follows the
   game's share policy.
+
+## Implementation Snapshot (progress log)
+
+- **Settings / engine:** `settings` package with Howl Night (`starter-werewolves`), legal
+  setup validation, and no auto-recommended cast; `table` package headless engine with
+  snapshot/restore; `actions/howl_night.go` persists state in `games.day_state` and
+  exposes Keeper actions (night, day, speech, charge, vote, hunter shot).
+- **Lobby / privacy:** human-first seat defaults, Open seat naming + AI-only generated
+  names, human/AI Keeper selector in the setup circle, private/public games with scoped
+  revocable share links, participants-only observation by default.
+- **Keeper API:** `/api/games/{game}/keeper` (state), `/keeper/setup` (Keeper-chosen cast),
+  `/keeper/actions` (wake/day/charge/vote actions); Howl Night start branches to the new
+  state engine while classic AI-only path stays intact.
+- **UI:** Create/Show/Homepage/Index human-first updates, center Keeper HUD/indicator, share
+  link panel, placeholder cartoon/icon plan documented for future assets.
 
 ## Delivery Milestones
 

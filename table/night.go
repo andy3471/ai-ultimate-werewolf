@@ -9,13 +9,13 @@ import (
 )
 
 type NightPrompt struct {
-	PlayerID   string
-	PlayerName string
-	ActualRole settings.RoleID
-	Role       settings.RoleID
-	Prompt     string
-	CanSkip    bool
-	TargetIDs  []string
+	PlayerID   string          `json:"player_id"`
+	PlayerName string          `json:"player_name"`
+	ActualRole settings.RoleID `json:"actual_role"`
+	Role       settings.RoleID `json:"role"`
+	Prompt     string          `json:"prompt"`
+	CanSkip    bool            `json:"can_skip"`
+	TargetIDs  []string        `json:"target_ids"`
 }
 
 type nightChoice struct {

@@ -13,6 +13,7 @@ import (
 	"app/handlers/gameactions"
 	"app/handlers/gameends"
 	"app/handlers/gamejoins"
+	"app/handlers/gamekeeper"
 	"app/handlers/gamepresences"
 	"app/handlers/gamereadies"
 	"app/handlers/games"
@@ -64,6 +65,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/games/{game}/actions", gameactions.Store).Name("games.actions.store").Middleware(middleware.ThrottlePerMinute(60))
 		route.Post("/games/{game}/voice", gamevoices.Store).Name("games.voice.store").Middleware(middleware.ThrottlePerMinute(30))
 		route.Post("/games/{game}/voice-token", gamevoices.Token).Name("games.voice.token").Middleware(middleware.ThrottlePerMinute(30))
+		route.Get("/api/games/{game}/keeper", gamekeeper.Show).Name("games.keeper.show")
+		route.Post("/api/games/{game}/keeper/setup", gamekeeper.Setup).Name("games.keeper.setup")
+		route.Post("/api/games/{game}/keeper/actions", gamekeeper.Action).Name("games.keeper.actions")
 		route.Post("/games/{game}/share-links", gamesharelinks.Store).Name("games.share-links.store")
 		route.Delete("/games/{game}/share-links/{link}", gamesharelinks.Destroy).Name("games.share-links.destroy")
 		route.Post("/games/{game}/start", gamestarts.Store).Name("games.start")

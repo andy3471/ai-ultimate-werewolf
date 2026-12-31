@@ -575,35 +575,104 @@ const roleBreakdown = computed(() => {
                         :description="`${players.length} players at the table · 5–12 seats`"
                         headline="New game"
                         :selected-player-id="`slot-${selectedIndex}`"
+                        :center-action-active="true"
                         @select="selectSlot"
                     >
                         <template #center-action>
-                            <div
-                                v-if="players.length < 12"
-                                class="flex flex-wrap items-center justify-center gap-1.5"
-                            >
-                                <button
-                                    type="button"
-                                    class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/25 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/55"
-                                    @click="addPlayer"
+                            <div class="flex flex-col items-center gap-2.5">
+                                <div
+                                    class="rounded-xl border border-amber-100/20 bg-[#11100e]/95 px-2.5 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
                                 >
-                                    + Add human seat
-                                </button>
-                                <button
-                                    v-if="hasProviders"
-                                    type="button"
-                                    class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/15 bg-black/25 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/50"
-                                    @click="addAIPlayer"
+                                    <div
+                                        class="mb-1 flex items-center justify-center gap-1.5 text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                    >
+                                        <span>Keeper</span>
+                                        <span
+                                            class="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] tracking-normal normal-case"
+                                            :class="
+                                                keeperMode === 'human'
+                                                    ? 'border-emerald-300/40 bg-emerald-400/10 text-emerald-100'
+                                                    : 'border-sky-300/40 bg-sky-400/10 text-sky-100'
+                                            "
+                                        >
+                                            <span
+                                                class="h-1.5 w-1.5 rounded-full"
+                                                :class="
+                                                    keeperMode === 'human'
+                                                        ? 'bg-emerald-300'
+                                                        : 'bg-sky-300'
+                                                "
+                                            />
+                                            {{
+                                                keeperMode === 'human'
+                                                    ? 'Human'
+                                                    : 'AI'
+                                            }}
+                                        </span>
+                                    </div>
+                                    <div
+                                        class="inline-flex rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-2.5 py-1 text-[11px] font-medium transition"
+                                            :class="
+                                                keeperMode === 'human'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="keeperMode = 'human'"
+                                        >
+                                            Human
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-2.5 py-1 text-[11px] font-medium transition"
+                                            :class="
+                                                keeperMode === 'ai'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="keeperMode = 'ai'"
+                                        >
+                                            AI
+                                        </button>
+                                    </div>
+                                    <p class="mt-1.5 max-w-[14rem] text-[10px] leading-relaxed text-stone-500">
+                                        {{
+                                            keeperMode === 'human'
+                                                ? 'You run the game as Keeper.'
+                                                : 'AI Keeper handles rules and rulings.'
+                                        }}
+                                    </p>
+                                </div>
+                                <div
+                                    v-if="players.length < 12"
+                                    class="flex flex-wrap items-center justify-center gap-1.5"
                                 >
-                                    + Add AI seat
-                                </button>
+                                    <button
+                                        type="button"
+                                        class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/25 bg-black/35 px-3 py-1.5 text-xs font-medium text-stone-100 transition hover:bg-black/55"
+                                        @click="addPlayer"
+                                    >
+                                        + Add human seat
+                                    </button>
+                                    <button
+                                        v-if="hasProviders"
+                                        type="button"
+                                        class="inline-flex items-center gap-1.5 rounded-md border border-amber-100/15 bg-black/25 px-3 py-1.5 text-xs font-medium text-stone-300 transition hover:bg-black/50"
+                                        @click="addAIPlayer"
+                                    >
+                                        + Add AI seat
+                                    </button>
+                                </div>
+                                <p
+                                    v-else-if="!hasProviders && hasAI"
+                                    class="text-xs text-amber-200/80"
+                                >
+                                    Add a provider key to seat AI players.
+                                </p>
                             </div>
-                            <p
-                                v-else-if="!hasProviders && hasAI"
-                                class="text-xs text-amber-200/80"
-                            >
-                                Add a provider key to seat AI players.
-                            </p>
                         </template>
                     </GameTable>
                 </div>
@@ -619,7 +688,7 @@ const roleBreakdown = computed(() => {
                         >
                             <div>
                                 <h2 class="text-sm font-semibold text-stone-100">
-                                    Table setup
+                                    Setup
                                 </h2>
                                 <p class="mt-0.5 text-[11px] text-stone-500">
                                     {{ players.length }} / 12 players ·
@@ -678,7 +747,159 @@ const roleBreakdown = computed(() => {
                                 </p>
                             </div>
 
-                            <template v-if="selectedSlot">
+                                                        <section
+                                class="space-y-3 rounded-lg border border-amber-100/10 bg-black/25 p-3"
+                            >
+                                <h3
+                                    class="text-xs font-semibold text-stone-200"
+                                >
+                                    Table settings
+                                </h3>
+                            <div
+                                class="space-y-3"
+                            >
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Access</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                visibility === 'private'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="visibility = 'private'"
+                                        >
+                                            Private link
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
+                                            :class="
+                                                visibility === 'public'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="visibility = 'public'"
+                                        >
+                                            Public listed
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <span
+                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
+                                        >Who can watch</span
+                                    >
+                                    <div
+                                        class="grid grid-cols-3 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
+                                            :class="
+                                                observationMode ===
+                                                'participants'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="
+                                                observationMode =
+                                                    'participants'
+                                            "
+                                        >
+                                            Players
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
+                                            :class="
+                                                observationMode ===
+                                                'watch_link'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="observationMode = 'watch_link'"
+                                        >
+                                            Watch link
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
+                                            :class="
+                                                observationMode === 'public'
+                                                    ? 'bg-amber-100/15 text-stone-50'
+                                                    : 'text-stone-400 hover:text-stone-200'
+                                            "
+                                            @click="observationMode = 'public'"
+                                        >
+                                            Public
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
+                                v-if="roleBreakdown.length > 0"
+                                class="border-t border-amber-100/10 pt-3"
+                            >
+                                <p
+                                    class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
+                                >
+                                    Role mix at {{ players.length }} players
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-1.5">
+                                    <RoleTooltip
+                                        v-for="role in roleBreakdown"
+                                        :key="role.name"
+                                        :role="role.name"
+                                    >
+                                        <span
+                                            :class="[
+                                                'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100',
+                                                role.bg,
+                                            ]"
+                                        >
+                                            <span
+                                                class="text-[10px] font-semibold text-stone-300/70"
+                                                aria-hidden="true"
+                                                >{{ role.icon }}</span
+                                            >
+                                            <span
+                                                >{{ role.count }}×
+                                                {{ role.name }}</span
+                                            >
+                                        </span>
+                                    </RoleTooltip>
+                                </div>
+                            </div>
+
+                            <p class="text-[11px] leading-relaxed text-stone-500">
+                                {{
+                                    visibility === 'private'
+                                        ? 'Private games are unlisted and only people with the share link can find the lobby.'
+                                        : 'Public lobbies appear on the homepage for players to join.'
+                                }}
+                                Human games are not watchable unless you explicitly enable a watch link or public watch.
+                            </p>
+                            </section>
+
+                            <section
+                                class="space-y-3 rounded-lg border border-amber-100/15 bg-black/25 p-3"
+                            >
+                                <h3
+                                    class="text-xs font-semibold text-stone-200"
+                                >
+                                    Selected seat
+                                </h3>
+<template v-if="selectedSlot">
                                 <div
                                     class="flex items-center justify-between gap-2"
                                 >
@@ -874,182 +1095,7 @@ const roleBreakdown = computed(() => {
                                 </label>
                             </template>
 
-                            <div
-                                class="space-y-3 border-t border-amber-100/10 pt-3"
-                            >
-                                <div>
-                                    <span
-                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
-                                        >Keeper</span
-                                    >
-                                    <div
-                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
-                                            :class="
-                                                keeperMode === 'human'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="keeperMode = 'human'"
-                                        >
-                                            Human Keeper
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
-                                            :class="
-                                                keeperMode === 'ai'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="keeperMode = 'ai'"
-                                        >
-                                            AI Keeper
-                                        </button>
-                                    </div>
-                                    <p class="mt-1 text-[11px] text-stone-500">
-                                        {{
-                                            keeperMode === 'human'
-                                                ? 'You will run the game as Keeper.'
-                                                : 'AI Keeper is optional and will handle rules and rulings.'
-                                        }}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <span
-                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
-                                        >Access</span
-                                    >
-                                    <div
-                                        class="grid grid-cols-2 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
-                                            :class="
-                                                visibility === 'private'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="visibility = 'private'"
-                                        >
-                                            Private link
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded px-2 py-1.5 text-xs font-medium transition"
-                                            :class="
-                                                visibility === 'public'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="visibility = 'public'"
-                                        >
-                                            Public listed
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <span
-                                        class="mb-1 block text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase"
-                                        >Who can watch</span
-                                    >
-                                    <div
-                                        class="grid grid-cols-3 gap-1 rounded-md border border-amber-100/15 bg-[#0f0e0c] p-1"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
-                                            :class="
-                                                observationMode ===
-                                                'participants'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="
-                                                observationMode =
-                                                    'participants'
-                                            "
-                                        >
-                                            Players
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
-                                            :class="
-                                                observationMode ===
-                                                'watch_link'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="observationMode = 'watch_link'"
-                                        >
-                                            Watch link
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded px-1.5 py-1.5 text-[10px] font-medium transition"
-                                            :class="
-                                                observationMode === 'public'
-                                                    ? 'bg-amber-100/15 text-stone-50'
-                                                    : 'text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="observationMode = 'public'"
-                                        >
-                                            Public
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div
-                                v-if="roleBreakdown.length > 0"
-                                class="border-t border-amber-100/10 pt-3"
-                            >
-                                <p
-                                    class="text-[10px] font-medium tracking-[0.16em] text-stone-500 uppercase"
-                                >
-                                    Role mix at {{ players.length }} players
-                                </p>
-                                <div class="mt-2 flex flex-wrap gap-1.5">
-                                    <RoleTooltip
-                                        v-for="role in roleBreakdown"
-                                        :key="role.name"
-                                        :role="role.name"
-                                    >
-                                        <span
-                                            :class="[
-                                                'inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium text-stone-100',
-                                                role.bg,
-                                            ]"
-                                        >
-                                            <span
-                                                class="text-[10px] font-semibold text-stone-300/70"
-                                                aria-hidden="true"
-                                                >{{ role.icon }}</span
-                                            >
-                                            <span
-                                                >{{ role.count }}×
-                                                {{ role.name }}</span
-                                            >
-                                        </span>
-                                    </RoleTooltip>
-                                </div>
-                            </div>
-
-                            <p class="text-[11px] leading-relaxed text-stone-500">
-                                {{
-                                    visibility === 'private'
-                                        ? 'Private games are unlisted and only people with the share link can find the lobby.'
-                                        : 'Public lobbies appear on the homepage for players to join.'
-                                }}
-                                Human games are not watchable unless you explicitly enable a watch link or public watch.
-                            </p>
+                            </section>
                         </div>
 
                         <div
