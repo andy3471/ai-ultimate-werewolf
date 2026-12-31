@@ -48,6 +48,7 @@ const props = withDefaults(
         shareLinks?: ShareLink[];
         setting?: SettingData | null;
         keeperName?: string;
+        keeperSetupRoles?: string[];
         voiceEnabled?: boolean;
     }>(),
     {
@@ -56,6 +57,7 @@ const props = withDefaults(
         shareLinks: () => [],
         setting: null,
         keeperName: '',
+        keeperSetupRoles: () => [],
     },
 );
 
@@ -70,7 +72,7 @@ const starting = ref(false);
 const ending = ref(false);
 const settingOpen = ref(false);
 const chatOpen = ref(false);
-const selectedRoles = ref<string[]>([...(props.game.setup_roles ?? [])]);
+const selectedRoles = ref<string[]>([...(props.keeperSetupRoles ?? [])]);
 const castError = ref('');
 const shareBusy = ref(false);
 const shareError = ref('');
@@ -1059,7 +1061,10 @@ async function startGame() {
     starting.value = true;
     markPresence();
     castError.value = '';
-    if (currentGame.value.setting_id === 'starter-werewolves') {
+    const currentIsKeeper =
+        !!currentUserId.value &&
+        currentGame.value.keeper_user_id === currentUserId.value;
+    if (currentGame.value.setting_id === 'starter-werewolves' && currentIsKeeper) {
         castError.value = '';
         try {
             const response = await fetch(`/api/games/${currentGame.value.id}/keeper/setup`, {
@@ -1224,7 +1229,7 @@ function pollUntilStarted(attempts = 0) {
         >
             <GameBackdrop :phase="phase" />
             <div class="relative z-10 min-h-[calc(100vh-4rem)]">
-                <div class="relative min-h-[calc(100vh-4rem)] xl:mr-[27rem]">
+                <div class="relative min-h-[calc(100vh-4rem)]">
                     <header class="absolute inset-x-0 top-0 z-30 p-4 sm:p-6">
                         <div
                             class="flex flex-wrap items-start justify-between gap-4"
@@ -1299,21 +1304,6 @@ function pollUntilStarted(attempts = 0) {
 
                             <div class="flex shrink-0 items-center gap-2">
                                 <button
-                                    v-if="setting"
-                                    type="button"
-                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
-                                    @click="settingOpen = !settingOpen"
-                                >
-                                    ☰ Setting
-                                </button>
-                                <button
-                                    type="button"
-                                    class="inline-flex items-center gap-2 rounded-md border border-amber-100/20 bg-black/35 px-3 py-2 text-sm font-medium text-stone-100 transition hover:bg-black/55"
-                                    @click="chatOpen = !chatOpen"
-                                >
-                                    Chat log
-                                </button>
-                                <button
                                     v-if="!replayActive && !isLive && visibleEvents.length > 0"
                                     type="button"
                                     class="inline-flex items-center gap-2 rounded-md border border-amber-200/40 bg-amber-100/10 px-3 py-2 text-sm font-medium text-amber-50 transition hover:bg-amber-100/15"
@@ -1337,42 +1327,7 @@ function pollUntilStarted(attempts = 0) {
                                 >
                                     {{ ending ? 'Ending…' : 'End game' }}
                                 </button>
-                                <button
-                                    type="button"
-                                    class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
-                                    :class="
-                                        muted
-                                            ? 'border-amber-100/10 bg-black/35 text-stone-500 hover:text-stone-300'
-                                            : 'border-amber-100/20 bg-black/35 text-stone-100 hover:bg-black/55'
-                                    "
-                                    :title="
-                                        muted ? 'Unmute voices' : 'Mute voices'
-                                    "
-                                    @click="toggleMute"
-                                >
-                                    <svg
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        class="h-4 w-4"
-                                        viewBox="0 0 20 20"
-                                        fill="currentColor"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            v-if="!muted"
-                                            fill-rule="evenodd"
-                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
-                                            clip-rule="evenodd"
-                                        />
-                                        <path
-                                            v-else
-                                            fill-rule="evenodd"
-                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
-                                            clip-rule="evenodd"
-                                        />
-                                    </svg>
-                                    {{ muted ? 'Muted' : 'Voices on' }}
-                                </button>
-                            </div>
+</div>
                         </div>
                     </header>
 
@@ -1458,7 +1413,7 @@ function pollUntilStarted(attempts = 0) {
                         :speech="latestSpeech"
                         :targetable-ids="actionTargetIds"
                         :selected-target-id="actionTargetId"
-                        :center-action-active="showHumanActions"
+                        :center-action-active="isPending || showHumanActions"
                         @select="handleSeatSelect"
                     >
                         <template #center-action>
@@ -1474,19 +1429,19 @@ function pollUntilStarted(attempts = 0) {
                                     {{ seatError }}
                                 </p>
                                 <div
-                                    class="w-full max-w-[18rem] rounded-lg border border-amber-100/15 bg-black/30 px-3 py-2 text-center"
+                                    class="mx-auto flex h-60 w-60 flex-col items-center justify-center overflow-hidden rounded-full border border-amber-100/25 bg-[#14120f] px-6 py-4 text-center shadow-[0_0_0_6px_#12110f,0_0_0_7px_rgba(214,178,112,0.22)]"
                                 >
-                                    <p class="text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                    <p class="text-[10px] font-medium tracking-[0.2em] text-stone-400 uppercase">
                                         Keeper
                                     </p>
-                                    <p class="mt-0.5 text-xs font-medium text-stone-200">
-                                        {{ keeperClaimedByMe ? 'You are Keeper' : keeperClaimed ? `${keeperName || 'Human'} is Keeper` : 'Open seat · becomes AI if unclaimed at start' }}
+                                    <p class="mt-1 text-[11px] leading-snug font-medium text-stone-200">
+                                        {{ keeperClaimedByMe ? 'You are Keeper' : keeperClaimed ? `${keeperName || 'Human'} is Keeper` : 'Open seat · AI if unclaimed' }}
                                     </p>
-                                    <div class="mt-1 flex justify-center gap-1.5">
+                                    <div class="mt-1.5 flex justify-center gap-1.5">
                                         <button
                                             v-if="canClaimKeeper"
                                             type="button"
-                                            class="rounded-md border border-amber-100/20 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-stone-200 transition hover:bg-black/50 disabled:opacity-50"
+                                            class="rounded-md border border-amber-100/20 bg-black/35 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:bg-black/55 disabled:opacity-50"
                                             :disabled="seatBusy"
                                             @click="claimKeeper"
                                         >
@@ -1495,39 +1450,37 @@ function pollUntilStarted(attempts = 0) {
                                         <button
                                             v-if="keeperClaimedByMe"
                                             type="button"
-                                            class="rounded-md border border-amber-100/15 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
+                                            class="rounded-md border border-amber-100/15 bg-black/30 px-2 py-1 text-[10px] font-medium text-stone-300 transition hover:bg-black/50 disabled:opacity-50"
                                             :disabled="seatBusy"
                                             @click="leaveKeeper"
                                         >
                                             Leave Keeper
                                         </button>
                                     </div>
-                                </div>
-                                <div
-                                    v-if="setting && currentGame.setting_id === setting.id && canManage"
-                                    class="w-full max-w-[19rem] rounded-lg border border-amber-100/15 bg-black/30 px-2.5 py-2 text-center"
-                                >
-                                    <p class="text-[10px] font-medium tracking-[0.14em] text-stone-500 uppercase">
-                                        Keeper cast · {{ selectedRoles.length }} / {{ currentGame.players.length }}
-                                    </p>
-                                    <div class="mt-1.5 flex max-h-28 flex-wrap justify-center gap-1 overflow-y-auto">
-                                        <button
-                                            v-for="role in setting.roles"
-                                            :key="role.id"
-                                            type="button"
-                                            class="rounded border px-1.5 py-0.5 text-[10px] font-medium transition"
-                                            :class="
-                                                (selectedRoleCounts[role.id] ?? 0) > 0
-                                                    ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
-                                                    : 'border-amber-100/15 bg-black/20 text-stone-400 hover:text-stone-200'
-                                            "
-                                            @click="toggleCastRole(role.id)"
-                                        >
-                                            {{ role.name }}
-                                            <span v-if="(selectedRoleCounts[role.id] ?? 0) > 0">×{{ selectedRoleCounts[role.id] }}</span>
-                                        </button>
-                                    </div>
-                                    <p v-if="castError" class="mt-1 text-[10px] text-red-200">{{ castError }}</p>
+                                    <template
+                                        v-if="keeperClaimedByMe && setting && currentGame.setting_id === setting.id"
+                                    >
+                                        <p class="mt-2 text-[9px] font-medium tracking-[0.14em] text-stone-500 uppercase">
+                                            Cast {{ selectedRoles.length }} / {{ currentGame.players.length }}
+                                        </p>
+                                        <div class="mt-1 flex max-h-16 w-full flex-wrap justify-center gap-0.5 overflow-y-auto">
+                                            <button
+                                                v-for="role in setting.roles"
+                                                :key="role.id"
+                                                type="button"
+                                                class="rounded border px-1 py-0.5 text-[9px] font-medium transition"
+                                                :class="
+                                                    (selectedRoleCounts[role.id] ?? 0) > 0
+                                                        ? 'border-amber-200/60 bg-amber-200/15 text-amber-50'
+                                                        : 'border-amber-100/15 bg-black/20 text-stone-400 hover:text-stone-200'
+                                                "
+                                                @click="toggleCastRole(role.id)"
+                                            >
+                                                {{ role.name }}<span v-if="(selectedRoleCounts[role.id] ?? 0) > 0">×{{ selectedRoleCounts[role.id] }}</span>
+                                            </button>
+                                        </div>
+                                    </template>
+                                    <p v-if="castError" class="mt-1 text-[9px] text-red-200">{{ castError }}</p>
                                 </div>
                                 <div v-if="canManage && currentGame.auto_fill_ai" class="flex justify-center gap-1.5">
                                     <button
@@ -1868,6 +1821,24 @@ function pollUntilStarted(attempts = 0) {
 
             </div>
 
+            <button
+                v-if="setting && !settingOpen"
+                type="button"
+                class="fixed top-1/2 left-0 z-30 -translate-y-1/2 rounded-r-lg border border-l-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                aria-label="Open Setting"
+                @click="settingOpen = true"
+            >
+                <span class="block rotate-180 [writing-mode:vertical-rl]">Setting</span>
+            </button>
+            <button
+                v-if="!chatOpen"
+                type="button"
+                class="fixed top-1/2 right-0 z-30 -translate-y-1/2 rounded-l-lg border border-r-0 border-amber-100/20 bg-[#11100e]/95 px-2 py-4 text-[11px] font-medium tracking-wide text-stone-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:bg-black/70 hover:text-white"
+                aria-label="Open chat log"
+                @click="chatOpen = true"
+            >
+                <span class="block [writing-mode:vertical-rl]">Chat log</span>
+            </button>
             <div
                 v-if="settingOpen"
                 class="fixed inset-0 z-40 bg-black/40"
@@ -1926,7 +1897,45 @@ function pollUntilStarted(attempts = 0) {
                     <button type="button" class="rounded px-1.5 py-0.5 text-xs text-stone-500 transition hover:text-stone-200" aria-label="Close chat log" @click="chatOpen = false">✕</button>
                 </div>
 
-                    <VoiceRoomControls
+                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-amber-100/10 bg-black/20 px-3 py-2">
+                    <span class="text-[11px] text-stone-500">Table audio</span>
+                    <button
+                                    type="button"
+                                    class="inline-flex shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition"
+                                    :class="
+                                        muted
+                                            ? 'border-amber-100/10 bg-black/35 text-stone-500 hover:text-stone-300'
+                                            : 'border-amber-100/20 bg-black/35 text-stone-100 hover:bg-black/55'
+                                    "
+                                    :title="
+                                        muted ? 'Unmute voices' : 'Mute voices'
+                                    "
+                                    @click="toggleMute"
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        class="h-4 w-4"
+                                        viewBox="0 0 20 20"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            v-if="!muted"
+                                            fill-rule="evenodd"
+                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
+                                            clip-rule="evenodd"
+                                        />
+                                        <path
+                                            v-else
+                                            fill-rule="evenodd"
+                                            d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.707 7.293a1 1 0 010 1.414L11.414 10l1.293 1.293a1 1 0 01-1.414 1.414L10 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L8.586 10 7.293 8.707a1 1 0 011.414-1.414L10 8.586l1.293-1.293a1 1 0 011.414 0z"
+                                            clip-rule="evenodd"
+                                        />
+                                    </svg>
+                                    {{ muted ? 'Muted' : 'Voices on' }}
+                                </button>
+                </div>
+<VoiceRoomControls
                         v-if="(voiceEnabled ?? false) && isLive && authed"
                         :game-id="currentGame.id"
                     />

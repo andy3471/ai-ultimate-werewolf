@@ -159,7 +159,7 @@ func loadManagerGame(r *web.Request) (models.Game, error) {
 	if err != nil {
 		return models.Game{}, err
 	}
-	if err := auth.Authorize(r, models.ManageGame(&gameModel)); err != nil {
+	if err := auth.Authorize(r, models.KeepGame(&gameModel)); err != nil {
 		return models.Game{}, err
 	}
 	if gameModel.SettingID != settings.StarterWerewolvesID {

@@ -245,7 +245,6 @@ type GameData struct {
 	KeeperMode       string          `json:"keeper_mode"`
 	KeeperUserID     *string         `json:"keeper_user_id"`
 	AutoFillAI       bool            `json:"auto_fill_ai"`
-	SetupRoles       []string        `json:"setup_roles"`
 	CreatedAt        string          `json:"created_at"`
 }
 
@@ -321,7 +320,6 @@ func (g Game) ToDataFor(viewer *User) GameData {
 		KeeperMode:       g.KeeperMode,
 		KeeperUserID:     g.KeeperUserID,
 		AutoFillAI:       g.AutoFillAI,
-		SetupRoles:       setupRoles(g),
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
@@ -373,6 +371,15 @@ func ManageGame(game *Game) auth.Ability[User] {
 	}
 }
 
+func KeepGame(game *Game) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if game.KeeperUserID != nil && *game.KeeperUserID == user.ID {
+			return nil
+		}
+		return auth.Deny("Only the Keeper can do that.")
+	}
+}
+
 func ViewGame(_ *Game) auth.Ability[User] {
 	return func(_ context.Context, _ *User) error {
 		return nil
@@ -383,11 +390,4 @@ func CreateGame() auth.Ability[User] {
 	return func(_ context.Context, _ *User) error {
 		return nil
 	}
-}
-
-func setupRoles(g Game) []string {
-	if g.SetupRoles == nil {
-		return []string{}
-	}
-	return append([]string(nil), g.SetupRoles.V...)
 }

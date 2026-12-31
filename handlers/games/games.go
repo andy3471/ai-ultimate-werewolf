@@ -376,6 +376,11 @@ func Show(r *web.Request) *web.Response {
 	if publicSetting, ok := settings.Public(loaded.SettingID); ok {
 		props["setting"] = publicSetting
 	}
+	if user != nil && loaded.KeeperUserID != nil && *loaded.KeeperUserID == user.ID && loaded.SetupRoles != nil {
+		props["keeperSetupRoles"] = append([]string(nil), loaded.SetupRoles.V...)
+	} else {
+		props["keeperSetupRoles"] = []string{}
+	}
 	if user != nil {
 		canStart, err := auth.Can(r, models.StartGame(loaded))
 		if err != nil {
