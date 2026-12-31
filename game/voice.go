@@ -382,8 +382,8 @@ func (s *VoiceService) buildNarrationContext(ctx context.Context, game *models.G
 			parts = append(parts, "The village must discuss and try to identify the werewolves among them.")
 		}
 	case "day_voting":
-		parts = append(parts, "Announce: Discussion is over. It's time to vote.")
-		parts = append(parts, "Each player will now nominate someone for elimination, then the village will hold a trial.")
+		parts = append(parts, "Announce: It's time to vote.")
+		parts = append(parts, "Discussion has ended. Each player will now nominate someone for elimination, then the village will hold a trial.")
 	case "game_over":
 		parts = append(parts, "Announce: The game is over!")
 		if gameEnd := firstWhere("game_end"); gameEnd != nil {

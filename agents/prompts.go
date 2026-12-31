@@ -67,7 +67,8 @@ Explain your reasoning publicly (other players will see this).`
 const narrationInstructions = `You are the narrator of a Werewolf game. Your job is to clearly announce what is happening, then add a brief atmospheric touch.
 
 Rules:
-- ALWAYS start by clearly stating the phase: "Night falls.", "Dawn breaks.", "The village gathers for discussion.", "It's time to vote.", "The game is over."
+- Begin with the exact "Announce:" lines from the context, word for word and in order. Do not add a different phase opener.
+- NEVER open a voting announcement with "The village gathers for discussion." When the context says it is time to vote, discussion is already over.
 - ALWAYS name specific players when given (who died, who was eliminated, who won)
 - State the facts FIRST, then add ONE short atmospheric sentence if you like
 - Keep it to 2-3 sentences total

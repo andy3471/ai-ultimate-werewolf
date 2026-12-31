@@ -9,6 +9,9 @@ const props = defineProps<{
     active?: boolean;
     addressed?: boolean;
     selected?: boolean;
+    nominee?: boolean;
+    nomineeLabel?: string | null;
+    vote?: 'yes' | 'no' | null;
 }>();
 
 const emit = defineEmits<{
@@ -23,6 +26,24 @@ const roleInfo = computed(() =>
 const model = computed(() =>
     modelLabel(props.player.provider, props.player.model),
 );
+const tokenTone = computed(() => {
+    if (!alive.value) {
+        return 'border-stone-100/10 bg-[#11100e] text-stone-500';
+    }
+    if (props.vote === 'yes') {
+        return 'border-emerald-300 bg-[#12231c] text-emerald-50 ring-2 ring-emerald-400/35 ring-offset-2 ring-offset-[#12110f]';
+    }
+    if (props.vote === 'no') {
+        return 'border-rose-300 bg-[#261416] text-rose-50 ring-2 ring-rose-400/35 ring-offset-2 ring-offset-[#12110f]';
+    }
+    if (props.active) {
+        return 'border-amber-200 bg-[#30261a] text-amber-50 ring-2 ring-amber-200/40 ring-offset-2 ring-offset-[#12110f]';
+    }
+    if (props.nominee) {
+        return 'border-orange-300 bg-[#2b1b13] text-orange-50 ring-2 ring-orange-300/50 ring-offset-2 ring-offset-[#12110f]';
+    }
+    return 'border-amber-100/25 bg-[#1d1a15] text-stone-100';
+});
 </script>
 
 <template>
@@ -35,6 +56,12 @@ const model = computed(() =>
         @click="emit('select', player.id)"
     >
         <div class="relative">
+            <span
+                v-if="nominee && alive"
+                class="absolute -top-7 left-1/2 z-10 -translate-x-1/2 rounded-full border border-orange-300/50 bg-[#2a1a12] px-2 py-0.5 text-[9px] font-bold tracking-[0.12em] whitespace-nowrap text-orange-100 uppercase shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
+            >
+                {{ nomineeLabel || 'On trial' }}
+            </span>
             <span
                 v-if="active && alive"
                 class="speaker-ping pointer-events-none absolute -inset-2 rounded-full border border-amber-200/50"
@@ -50,11 +77,7 @@ const model = computed(() =>
                     selected
                         ? 'outline-2 outline-offset-4 outline-amber-100/60'
                         : '',
-                    active && alive
-                        ? 'border-amber-200 bg-[#30261a] text-amber-50 ring-2 ring-amber-200/40 ring-offset-2 ring-offset-[#12110f]'
-                        : alive
-                          ? 'border-amber-100/25 bg-[#1d1a15] text-stone-100'
-                          : 'border-stone-100/10 bg-[#11100e] text-stone-500',
+                    tokenTone,
                 ]"
             >
                 <span class="text-xl font-semibold tracking-tight">
@@ -92,6 +115,23 @@ const model = computed(() =>
                     {{ roleInfo.mark }}
                 </span>
             </RoleTooltip>
+            <span
+                v-if="vote && alive"
+                :class="[
+                    'vote-badge absolute -top-2 -left-2 z-20 inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase shadow-[0_4px_10px_rgba(0,0,0,0.45)]',
+                    vote === 'yes'
+                        ? 'border-emerald-300/60 bg-[#10261d] text-emerald-100'
+                        : 'border-rose-300/60 bg-[#2b1418] text-rose-100',
+                ]"
+                :aria-label="
+                    vote === 'yes'
+                        ? 'Voted YES to eliminate'
+                        : 'Voted NO to spare'
+                "
+            >
+                <span aria-hidden="true">{{ vote === 'yes' ? '✓' : '✕' }}</span>
+                {{ vote === 'yes' ? 'Yes' : 'No' }}
+            </span>
         </div>
 
         <span
@@ -119,6 +159,21 @@ const model = computed(() =>
 </template>
 
 <style scoped>
+.vote-badge {
+    animation: vote-pop 260ms ease-out;
+}
+
+@keyframes vote-pop {
+    0% {
+        transform: scale(0.75);
+        opacity: 0;
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
 .speaker-ping {
     animation: speaker-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }

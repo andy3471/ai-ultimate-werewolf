@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { phaseMeta } from '@/lib/game';
 import type { PlayerData } from '@/types';
 import SeatToken from './SeatToken.vue';
+import TrialStatus from './TrialStatus.vue';
 
 type TableAction = {
     id: string;
@@ -19,6 +20,15 @@ type TableSpeech = {
     label?: string | null;
 };
 
+type TableVote = 'yes' | 'no';
+
+type VoteTally = {
+    yes: number;
+    no: number;
+    required: number;
+    waiting: number;
+};
+
 const props = defineProps<{
     players: PlayerData[];
     phase: string;
@@ -29,6 +39,12 @@ const props = defineProps<{
     narratorActive?: boolean;
     addressedPlayerId?: string | null;
     selectedPlayerId?: string | null;
+    nomineeId?: string | null;
+    nomineeLabel?: string | null;
+    nomineeName?: string | null;
+    nominatorName?: string | null;
+    votes?: Record<string, TableVote>;
+    voteTally?: VoteTally | null;
     headline?: string;
     actions?: TableAction[];
     speech?: TableSpeech | null;
@@ -343,20 +359,29 @@ const actionLinks = computed(() => {
                 </div>
 
                 <div
-                    class="absolute top-[calc(50%+6.25rem)] left-1/2 z-10 w-72 -translate-x-1/2 text-center"
+                    class="absolute top-[calc(50%+5.75rem)] left-1/2 z-10 w-72 -translate-x-1/2 text-center"
                 >
-                    <p
-                        v-if="narration"
-                        class="mx-auto max-w-[17rem] font-serif text-sm leading-relaxed text-stone-200/90 italic"
-                    >
-                        {{ narration }}
-                    </p>
-                    <p
-                        v-else
-                        class="mx-auto max-w-[17rem] text-xs leading-relaxed text-stone-400"
-                    >
-                        {{ description }}
-                    </p>
+                    <TrialStatus
+                        v-if="nomineeId && nomineeName"
+                        :label="nomineeLabel || 'On trial'"
+                        :nominee-name="nomineeName"
+                        :nominator-name="nominatorName"
+                        :tally="voteTally"
+                    />
+                    <template v-else>
+                        <p
+                            v-if="narration"
+                            class="mx-auto max-w-[17rem] font-serif text-sm leading-relaxed text-stone-200/90 italic"
+                        >
+                            {{ narration }}
+                        </p>
+                        <p
+                            v-else
+                            class="mx-auto max-w-[17rem] text-xs leading-relaxed text-stone-400"
+                        >
+                            {{ description }}
+                        </p>
+                    </template>
 
                     <div class="mt-3 empty:hidden">
                         <slot name="center-action" />
@@ -377,6 +402,9 @@ const actionLinks = computed(() => {
                         :active="seat.player.id === activePlayerId"
                         :addressed="seat.player.id === addressedPlayerId"
                         :selected="seat.player.id === selectedPlayerId"
+                        :nominee="seat.player.id === nomineeId"
+                        :nominee-label="nomineeLabel"
+                        :vote="votes?.[seat.player.id] ?? null"
                         @select="emit('select', $event)"
                     />
                 </div>
@@ -421,6 +449,15 @@ const actionLinks = computed(() => {
                 <slot name="center-action" />
             </div>
 
+            <TrialStatus
+                v-if="nomineeId && nomineeName"
+                :label="nomineeLabel || 'On trial'"
+                :nominee-name="nomineeName"
+                :nominator-name="nominatorName"
+                :tally="voteTally"
+                class="mx-auto mt-4 w-full max-w-sm"
+            />
+
             <div
                 v-if="speech"
                 class="mx-auto mt-5 w-full max-w-sm rounded-lg border border-amber-100/20 bg-[#1a1712] px-3 py-2 text-left"
@@ -461,6 +498,9 @@ const actionLinks = computed(() => {
                         :active="player.id === activePlayerId"
                         :addressed="player.id === addressedPlayerId"
                         :selected="player.id === selectedPlayerId"
+                        :nominee="player.id === nomineeId"
+                        :nominee-label="nomineeLabel"
+                        :vote="votes?.[player.id] ?? null"
                         @select="emit('select', $event)"
                     />
                 </div>

@@ -438,7 +438,7 @@ func (e *Engine) finishVoting(ctx context.Context, game *models.Game, alive []mo
 		return false, err
 	}
 
-	return true, e.TransitionToPhase(ctx, game, models.PhaseDayDiscussion, true)
+	return true, e.TransitionToPhase(ctx, game, models.PhaseDayDiscussion, false)
 }
 
 func (e *Engine) accusedFromNomination(ctx context.Context, game *models.Game, nominationResult *models.GameEvent) (*models.Player, error) {

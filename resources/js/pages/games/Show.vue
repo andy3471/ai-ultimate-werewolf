@@ -384,6 +384,123 @@ const aliveCount = computed(
     () => seatPlayers.value.filter((player) => player.is_alive).length,
 );
 
+type TableVote = 'yes' | 'no';
+
+type TrialState = {
+    nomineeId: string;
+    nomineeName: string | null;
+    nomineeLabel: string;
+    nominatorName: string | null;
+    votes: Record<string, TableVote>;
+    tally: {
+        yes: number;
+        no: number;
+        required: number;
+        waiting: number;
+    };
+};
+
+const trialState = computed<TrialState | null>(() => {
+    if (phase.value !== 'day_voting') {
+        return null;
+    }
+
+    const source = replayActive.value
+        ? (replayPrefixEvents.value ?? [])
+        : allEvents.value;
+    const roundEvents = source.filter(
+        (event) =>
+            event.round === round.value && event.phase === 'day_voting',
+    );
+
+    let sessionStart = 0;
+    for (let i = roundEvents.length - 1; i >= 0; i--) {
+        if (roundEvents[i]?.type === 'nomination_block') {
+            sessionStart = i + 1;
+            break;
+        }
+    }
+    const session = roundEvents.slice(sessionStart);
+
+    const nominationResult = [...session]
+        .reverse()
+        .find(
+            (event) =>
+                event.type === 'nomination_result' &&
+                Boolean(event.target_player_id),
+        );
+    const latestNomination = [...session]
+        .reverse()
+        .find(
+            (event) =>
+                event.type === 'nomination' &&
+                Boolean(event.target_player_id),
+        );
+    const nomineeEvent = nominationResult ?? latestNomination;
+    if (!nomineeEvent?.target_player_id) {
+        return null;
+    }
+
+    const nomineeId = nomineeEvent.target_player_id;
+    const hasSecond = session.some(
+        (event) =>
+            event.type === 'nomination_second' &&
+            event.target_player_id === nomineeId,
+    );
+
+    const votes: Record<string, TableVote> = {};
+    for (const event of session) {
+        if (event.type !== 'vote' || !event.actor_player_id) {
+            continue;
+        }
+        const rawVote = event.data?.vote;
+        const vote: TableVote =
+            rawVote === 'yes' || rawVote === 'no'
+                ? rawVote
+                : event.target_player_id === nomineeId
+                  ? 'yes'
+                  : 'no';
+        votes[event.actor_player_id] = vote;
+    }
+
+    let yes = 0;
+    let no = 0;
+    for (const vote of Object.values(votes)) {
+        if (vote === 'yes') {
+            yes++;
+        } else {
+            no++;
+        }
+    }
+
+    const nominatorId =
+        nominationResult &&
+        typeof nominationResult.data?.nominator_id === 'string'
+            ? nominationResult.data.nominator_id
+            : latestNomination?.actor_player_id;
+
+    return {
+        nomineeId,
+        nomineeName: playerMap.value[nomineeId]?.name ?? null,
+        nomineeLabel: nominationResult
+            ? hasSecond
+                ? 'On trial'
+                : 'Awaiting second'
+            : 'Nominated',
+        nominatorName:
+            nominatorId && playerMap.value[nominatorId]
+                ? playerMap.value[nominatorId].name
+                : null,
+        votes,
+        tally: {
+            yes,
+            no,
+            required: Math.floor(aliveCount.value / 2) + 1,
+            waiting: Math.max(0, aliveCount.value - Object.keys(votes).length),
+        },
+    };
+});
+
 const activePlayerId = computed(() => {
     const event = displayedEvent.value;
     if (!event || event.type === 'narration') {
@@ -941,6 +1058,12 @@ function pollUntilStarted(attempts = 0) {
                         :narrator-active="narratorActive"
                         :addressed-player-id="addressedPlayerId"
                         :selected-player-id="selectedPlayerId"
+                        :nominee-id="trialState?.nomineeId ?? null"
+                        :nominee-label="trialState?.nomineeLabel ?? null"
+                        :nominee-name="trialState?.nomineeName ?? null"
+                        :nominator-name="trialState?.nominatorName ?? null"
+                        :votes="trialState?.votes ?? {}"
+                        :vote-tally="trialState?.tally ?? null"
                         :actions="tableActions"
                         :speech="latestSpeech"
                         @select="toggleSelectedPlayer"
