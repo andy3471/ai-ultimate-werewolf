@@ -221,6 +221,23 @@ func aiGenerateChargeReaction(ctx context.Context, state *table.Game, player *ta
 	return strings.TrimSpace(result.Message), nil
 }
 
+func aiGenerateReply(ctx context.Context, state *table.Game, player *table.Player, humanLine string, humanName string) (string, error) {
+	cfg, err := loadHowlAIConfig(ctx, state.ID, player.ID)
+	if err != nil {
+		return "", err
+	}
+	contextText := howlAIContext(state, player)
+	prompt := fmt.Sprintf("It is day in Howl Night. %s just said to the table: %q. Respond directly to them with one short line — under 35 words, with a clear reaction or question. Do not use bracketed player numbers.", humanName, humanLine)
+	result, err := agents.Discussion(ctx, cfg.Provider, cfg.ModelName, howlRoleInstructions(state, player), cfg.Personality, contextText, prompt)
+	if err != nil {
+		return "", err
+	}
+	if !result.WantsToSpeak {
+		return "", nil
+	}
+	return strings.TrimSpace(result.Message), nil
+}
+
 func aiChooseNightTarget(ctx context.Context, state *table.Game, prompt *table.NightPrompt) (string, error) {
 	if len(prompt.TargetIDs) == 0 {
 		return "", nil

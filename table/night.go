@@ -144,7 +144,7 @@ func (g *Game) CurrentNightPrompt() *NightPrompt {
 	return &prompt
 }
 
-func (g *Game) SubmitNightAction(playerID, targetID string) error {
+func (g *Game) SubmitNightAction(ctx context.Context, playerID, targetID string) error {
 	if g.Phase != PhaseNight {
 		return fmt.Errorf("night actions are only allowed at night")
 	}
@@ -174,11 +174,14 @@ func (g *Game) SubmitNightAction(playerID, targetID string) error {
 		}
 		g.addKeeperEvent("keeper_action", playerID, targetID, fmt.Sprintf("%s woke as %s and chose %s.", player.Name, g.roleName(prompt.Role), targetName), map[string]any{"role": string(prompt.Role)})
 	}
+	if err := g.revealInfoResultNow(ctx, prompt, playerID, targetID); err != nil {
+		return err
+	}
 	g.nightPromptIndex++
 	return nil
 }
 
-func (g *Game) SkipNightAction(playerID string) error {
+func (g *Game) SkipNightAction(ctx context.Context, playerID string) error {
 	if g.Phase != PhaseNight {
 		return fmt.Errorf("night actions are only allowed at night")
 	}
@@ -204,8 +207,70 @@ func (g *Game) SkipNightAction(playerID string) error {
 		}
 		g.addKeeperEvent("keeper_action", playerID, "", message, map[string]any{"role": string(prompt.Role)})
 	}
+	if prompt.Role == settings.RoleSeer {
+		if err := g.revealInfoResultNow(ctx, prompt, playerID, ""); err != nil {
+			return err
+		}
+	}
 	g.nightPromptIndex++
 	return nil
+}
+
+func (g *Game) revealInfoResultNow(ctx context.Context, prompt *NightPrompt, playerID, targetID string) error {
+	switch prompt.Role {
+	case settings.RoleSeer, settings.RoleTracker, settings.RoleMedium:
+	default:
+		return nil
+	}
+	if g.hasPrivateResultForNight(playerID) {
+		return nil
+	}
+	player := g.findPlayer(playerID)
+	if player == nil {
+		return nil
+	}
+	result, err := g.resolveInfoResult(ctx, player, prompt.Role, targetID, g.playerBlockedNow(playerID))
+	if err != nil {
+		return err
+	}
+	g.privateResults = append(g.privateResults, result)
+	return nil
+}
+
+func (g *Game) hasPrivateResultForNight(playerID string) bool {
+	for _, result := range g.privateResults {
+		if result.PlayerID == playerID && result.Night == g.Night {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Game) playerBlockedNow(playerID string) bool {
+	player := g.findPlayer(playerID)
+	if player != nil && g.playerHasActiveEffect(player) {
+		return true
+	}
+	limit := g.nightPromptIndex
+	if limit > len(g.nightPrompts) {
+		limit = len(g.nightPrompts)
+	}
+	for i := 0; i < limit; i++ {
+		prompt := g.nightPrompts[i]
+		choice := g.nightChoices[prompt.PlayerID]
+		if choice.Skipped || choice.TargetID != playerID {
+			continue
+		}
+		actor := g.findPlayer(prompt.PlayerID)
+		if actor == nil {
+			continue
+		}
+		switch actor.Role {
+		case settings.RoleAlphaWolf, settings.RoleVenomfang, settings.RoleBrewer:
+			return true
+		}
+	}
+	return false
 }
 
 func (g *Game) NightReady() bool {
@@ -301,12 +366,19 @@ func (g *Game) ResolveNight(ctx context.Context) (NightResult, error) {
 		default:
 			continue
 		}
+		if g.hasPrivateResultForNight(player.ID) {
+			continue
+		}
 		result, err := g.resolveInfoResult(ctx, player, roleID, targetID, blocked[player.ID])
 		if err != nil {
 			return NightResult{}, err
 		}
-		infoResults = append(infoResults, result)
 		g.privateResults = append(g.privateResults, result)
+	}
+	for _, result := range g.privateResults {
+		if result.Night == g.Night {
+			infoResults = append(infoResults, result)
+		}
 	}
 
 	deaths := make([]string, 0)

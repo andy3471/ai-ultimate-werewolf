@@ -105,6 +105,45 @@ func (g *Game) Speak(playerID, text string) error {
 	return nil
 }
 
+func (g *Game) Reply(playerID, text string, replyTo int) error {
+	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
+		return fmt.Errorf("players can only speak during the day")
+	}
+	player, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	message := strings.TrimSpace(text)
+	if message == "" {
+		return fmt.Errorf("speech cannot be empty")
+	}
+	if len([]rune(message)) > 1000 {
+		return fmt.Errorf("speech must be under 1000 characters")
+	}
+	data := map[string]any{"alive": player.Alive, "reply_to_sequence": replyTo}
+	if g.ActiveCharge != nil {
+		data["charge_sequence"] = g.ActiveCharge.Sequence
+	}
+	g.addEvent("discussion", player.ID, "", message, data)
+	return nil
+}
+
+func (g *Game) SkipReply(playerID string, replyTo int) error {
+	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
+		return fmt.Errorf("players can only pass during the day")
+	}
+	player, err := g.requirePlayer(playerID)
+	if err != nil {
+		return err
+	}
+	data := map[string]any{"alive": player.Alive, "reply_to_sequence": replyTo}
+	if g.ActiveCharge != nil {
+		data["charge_sequence"] = g.ActiveCharge.Sequence
+	}
+	g.addEvent("discussion_pass", player.ID, "", "", data)
+	return nil
+}
+
 func (g *Game) SkipDiscussion(playerID string) error {
 	if g.Phase != PhaseDay && g.Phase != PhaseDusk {
 		return fmt.Errorf("players can only pass during the day")

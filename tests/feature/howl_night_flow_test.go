@@ -340,6 +340,40 @@ func TestAIKeeperWaitsForHumanInsteadOfInstantCharge(t *testing.T) {
 	if state.ActiveCharge != nil {
 		t.Fatal("AI Keeper should not instantly open a charge while a human is alive and has not acted")
 	}
+
+	human := playerByID(t, state, state.Players[0].ID)
+	for _, player := range state.Players {
+		if player.Controller == table.ControllerHuman {
+			human = player
+			break
+		}
+	}
+	if err := actions.HowlNightSpeak(client.Context(), &gameModel, human.ID, "I believe Mara is safe."); err != nil {
+		t.Fatalf("human speak: %v", err)
+	}
+	client.Refresh(&gameModel)
+	state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(state.Events)
+	if err := actions.AdvanceAIKeeper(client.Context(), &gameModel); err != nil {
+		t.Fatalf("advance after human speech: %v", err)
+	}
+	client.Refresh(&gameModel)
+	state, err = actions.LoadHowlNightGame(client.Context(), &gameModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replied := false
+	for _, event := range state.Events[before:] {
+		if event.Type == "discussion" && event.ActorID != human.ID && event.Data["reply_to_sequence"] != nil {
+			replied = true
+		}
+	}
+	if !replied {
+		t.Fatal("an AI seat should respond after a human day message")
+	}
 }
 
 func playerByID(t *testing.T, state *table.Game, id string) *table.Player {

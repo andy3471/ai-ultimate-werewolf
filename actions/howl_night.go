@@ -232,13 +232,13 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 			target = aiNightTarget(state, prompt)
 		}
 		if target != "" {
-			if err := state.SubmitNightAction(prompt.PlayerID, target); err != nil {
+			if err := state.SubmitNightAction(ctx, prompt.PlayerID, target); err != nil {
 				return false, err
 			}
 			return true, nil
 		}
 		if prompt.CanSkip {
-			if err := state.SkipNightAction(prompt.PlayerID); err != nil {
+			if err := state.SkipNightAction(ctx, prompt.PlayerID); err != nil {
 				return false, err
 			}
 			return true, nil
@@ -338,6 +338,31 @@ func advanceHowlAISeats(ctx context.Context, state *table.Game, aiKeeper bool) (
 					choice = aiVoteChoiceFallback(state, player)
 				}
 				if err := state.CastVote(ctx, player.ID, choice); err != nil {
+					return false, err
+				}
+				return true, nil
+			}
+		}
+		if humanEvent := latestHumanDiscussion(state); humanEvent != nil && replyCountFor(state, humanEvent.Sequence) < 2 {
+			humanName := "the table"
+			if actor := howlPlayerByID(state, humanEvent.ActorID); actor != nil {
+				humanName = actor.Name
+			}
+			for _, player := range state.Players {
+				if player.Controller != table.ControllerAI || !player.Alive || hasRepliedTo(state, player.ID, humanEvent.Sequence) {
+					continue
+				}
+				text, replyErr := aiGenerateReply(ctx, state, player, humanEvent.Message, humanName)
+				if replyErr != nil || strings.TrimSpace(text) == "" {
+					if replyErr != nil {
+						slog.WarnContext(ctx, "howl_ai_reply_failed", "game_id", state.ID, "player_id", player.ID, "error", replyErr)
+					}
+					if err := state.SkipReply(player.ID, humanEvent.Sequence); err != nil {
+						return false, err
+					}
+					return true, nil
+				}
+				if err := state.Reply(player.ID, text, humanEvent.Sequence); err != nil {
 					return false, err
 				}
 				return true, nil
@@ -506,6 +531,56 @@ func hasSpokenOnCharge(state *table.Game, playerID string) bool {
 	return false
 }
 
+func latestHumanDiscussion(state *table.Game) *table.Event {
+	for i := len(state.Events) - 1; i >= 0; i-- {
+		event := state.Events[i]
+		if event.Type != "discussion" || event.Day != state.Day || event.ActorID == "" {
+			continue
+		}
+		actor := howlPlayerByID(state, event.ActorID)
+		if actor != nil && actor.Controller == table.ControllerHuman {
+			copy := event
+			return &copy
+		}
+	}
+	return nil
+}
+
+func sequenceValue(value any) (int, bool) {
+	switch typed := value.(type) {
+	case int:
+		return typed, true
+	case float64:
+		return int(typed), true
+	}
+	return 0, false
+}
+
+func hasRepliedTo(state *table.Game, playerID string, sequence int) bool {
+	for _, event := range state.Events {
+		if event.ActorID != playerID || (event.Type != "discussion" && event.Type != "discussion_pass") {
+			continue
+		}
+		if value, ok := sequenceValue(event.Data["reply_to_sequence"]); ok && value == sequence {
+			return true
+		}
+	}
+	return false
+}
+
+func replyCountFor(state *table.Game, sequence int) int {
+	count := 0
+	for _, event := range state.Events {
+		if event.Type != "discussion" && event.Type != "discussion_pass" {
+			continue
+		}
+		if value, ok := sequenceValue(event.Data["reply_to_sequence"]); ok && value == sequence {
+			count++
+		}
+	}
+	return count
+}
+
 func hasSpokenToday(state *table.Game, playerID string) bool {
 	for _, event := range state.Events {
 		if (event.Type == "discussion" || event.Type == "discussion_pass") && event.Day == state.Day && event.ActorID == playerID {
@@ -633,11 +708,11 @@ func ResolveAIHowlNightPrompt(ctx context.Context, gameModel *models.Game) error
 		target = aiNightTarget(state, prompt)
 	}
 	if target != "" {
-		if err := state.SubmitNightAction(prompt.PlayerID, target); err != nil {
+		if err := state.SubmitNightAction(ctx, prompt.PlayerID, target); err != nil {
 			return err
 		}
 	} else if prompt.CanSkip {
-		if err := state.SkipNightAction(prompt.PlayerID); err != nil {
+		if err := state.SkipNightAction(ctx, prompt.PlayerID); err != nil {
 			return err
 		}
 	} else {
@@ -694,9 +769,9 @@ func SubmitHowlNightAction(ctx context.Context, gameModel *models.Game, playerID
 		return err
 	}
 	if skip {
-		err = state.SkipNightAction(playerID)
+		err = state.SkipNightAction(ctx, playerID)
 	} else {
-		err = state.SubmitNightAction(playerID, targetID)
+		err = state.SubmitNightAction(ctx, playerID, targetID)
 	}
 	if err != nil {
 		return err

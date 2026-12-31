@@ -61,14 +61,14 @@ func submitNightTargets(t *testing.T, game *Game, targets map[string]string) {
 		}
 		if len(prompt.TargetIDs) > 0 {
 			if target, ok := targets[prompt.PlayerID]; ok && target != "" {
-				if err := game.SubmitNightAction(prompt.PlayerID, target); err != nil {
+				if err := game.SubmitNightAction(context.Background(), prompt.PlayerID, target); err != nil {
 					t.Fatalf("SubmitNightAction(%s -> %s): %v", prompt.PlayerID, target, err)
 				}
 				continue
 			}
 		}
 		if prompt.CanSkip {
-			if err := game.SkipNightAction(prompt.PlayerID); err != nil {
+			if err := game.SkipNightAction(context.Background(), prompt.PlayerID); err != nil {
 				t.Fatalf("SkipNightAction(%s): %v", prompt.PlayerID, err)
 			}
 			continue
@@ -159,6 +159,9 @@ func TestNightProtectionAndPrivateSeerResult(t *testing.T) {
 		"p2": "p1",
 		"p3": "p4",
 	})
+	if immediate := game.PrivateResultsFor("p2"); len(immediate) != 1 {
+		t.Fatalf("seer result should be available during the night, got %+v", immediate)
+	}
 	result, err := game.ResolveNight(context.Background())
 	if err != nil {
 		t.Fatalf("ResolveNight: %v", err)
